@@ -23,7 +23,10 @@ jobs:
       - name: Test Python parser and row mapping
         run: .venv/bin/python -m unittest discover -s tests -v
       - name: Generate ephemeral database password
-        run: printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+        run: |
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          printf 'POSTGRES_PASSWORD=%s\n' "$password" >> "$GITHUB_ENV"
       - name: Start PostgreSQL
         run: docker compose up -d --wait
       - name: Validate PostgreSQL schema

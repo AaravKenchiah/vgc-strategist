@@ -75,3 +75,23 @@ Snapshot SHA-256: raw `841bb229017b0159c803fe36656f2c2ed952d19d6d8161edd5101b7a8
 - Audit ratings, repeated teams, semantic duplicates and incomplete series. Group train/test splits by known series.
 - Load the collected M-D data into a persistent PostgreSQL instance (not yet executed for M-D). The M-B loader was already verified in CI.
 - Add verified legality and Champions stat allocation sources; OTS omits stat allocations, which are not inferred from replay logs.
+
+## PostgreSQL verification
+
+The current-format smoke workflow [51232855680](https://github.com/AaravKenchiah/vgc-strategist/actions/runs/51232855680) directly collected five BO1 and five BO3 records, accepted all ten, inserted ten in PostgreSQL 16 and skipped all ten as duplicates on rerun. Exact row comparison verified 120 previews, 72 disclosed sets, 288 moves, 79 observed selections, and all three derived views. The runner removed the temporary database and raw files.
+
+To verify the full private checkpoint (not the same sample used by CI), place both ignored JSON files in `data/raw/`, start the local Compose database, and run:
+
+```bash
+python -m src.verify_load --require-both-formats
+```
+
+The verifier prints only counts, scopes comparisons by input battle IDs, requires a duplicate-only second load, detects changed values even with equal counts, and fails on conflicting identities. Parser rejections remain visible in the report; rejected records are not inserted. Other datasets already in the database are not removed.
+
+## Expanded checkpoint (December 22 Pacific time)
+
+Collected 25 additional BO3 games before noon UTC on each of December 10 and December 17. No further collection errors occurred. Total: 175 raw records, 174 accepted (149 BO3, 25 BO1); one original incomplete opening remains rejected. Accepted records yield 348 sides, 2,088 previews, 1,800 matched OTS sets, 7,200 moves, 1,328 confirmed selections, 293 complete sides and 55 partial sides. All 298 accepted BO3 sides have full OTS. 82 raw records have a replay-level rating.
+
+BO3 coverage: 76 known series, six UTC upload dates. The December 19 time split has 100 train games / 50 series and 49 holdout games / 26 series, with zero known crossing series. Six species compositions and 12 disclosed set signatures overlap across the split; report repeated-team and unseen-team evaluation separately. This is still a bounded, biased public sample, not a representative population.
+
+Raw SHA-256: `2045027fa5b1474a1fbe481cd446f31215585cd553f18a53e58e8a8576194c96`; manifest SHA-256: `29169fad708361f56c5459c88f86c18f49a392e9c0a27dcac0faa0579725bc08`. The full checkpoint was audited in Python, not yet loaded into local PostgreSQL.

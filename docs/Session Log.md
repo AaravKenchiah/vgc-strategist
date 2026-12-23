@@ -104,3 +104,11 @@ updated: 2026-12-22
 - Local tests: 30 passed, three PostgreSQL integration tests skipped; M-D has not yet been loaded into a persistent database.
 - Set January 18, 2027 MVP deadline; approved a gross monthly AWS billing budget of $10 with actual alerts at $5, $8, $10. AWS budget configuration remains unconfirmed; no cloud services provisioned.
 - Next: verify M-D PostgreSQL load, expand BO3 collection in bounded batches, build leakage-safe features. See [[M-D Collection]] and [[Winter Break Plan]].
+
+## 2026-12-22 | Current-format ingestion verification and additional sampling
+
+- Developer confirmed account budget creation; no VGC AWS resources have been provisioned.
+- Added `src.verify_load` for exact row reconciliation across six tables and three views, scoped to input IDs, with a duplicate-only second load; added synthetic coverage and corruption detection tests.
+- [Schema CI run 51232855581](https://github.com/AaravKenchiah/vgc-strategist/actions/runs/51232855581) passed the 35-test suite including four live PostgreSQL integration tests, schema checks and historical load. [M-D smoke CI run 51232855680](https://github.com/AaravKenchiah/vgc-strategist/actions/runs/51232855680) fetched and accepted five BO1 and five BO3 games, inserted ten, verified all row values, and skipped all ten on repeat. Both used temporary PostgreSQL; no raw logs were published. Mask ephemeral database passwords in future CI logs.
+- Expanded the private checkpoint by 50 BO3 games over two more upload dates: 175 collected, 174 accepted, 149 accepted BO3, 76 distinct series and six UTC dates. Candidate split: 100 train and 49 holdout BO3 games; no known series overlap. Six team compositions and 12 disclosed signatures repeat across train/holdout.
+- Next: run full private snapshot verification against persistent local Compose PostgreSQL, continue bounded BO3 sampling and prepare preview-only feature tables.
