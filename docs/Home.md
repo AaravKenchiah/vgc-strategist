@@ -18,10 +18,10 @@ updated: 2026-12-22
 
 Completed: repository initialization, local clone, Python virtual environment, download of 324 historical Regulation M-B battles, successful execution of the exploration script, and a tested opening-pair feasibility report covering all 324 games, and a normalized PostgreSQL schema with local Compose configuration. PostgreSQL schema checks passed in GitHub Actions. The replay parser and transactional loader are implemented; all 324 M-B games were parsed and loaded into PostgreSQL in CI, and the repeated load added no duplicates. See [[ETL Feasibility]] for the verified counts and remaining audit work.
 
-**Next action:** Expand the current 175-game M-D snapshot toward 1,000 accepted BO3 games; run the full private checkpoint verifier in local PostgreSQL, then design leakage-safe feature tables and baselines. A separate 10-game M-D PostgreSQL smoke test passed in CI.
+**Next action:** Expand the current 250-game M-D snapshot toward 1,000 accepted BO3 games. The full 246 accepted games have been reconciled in isolated standalone PostgreSQL; the four analytical views pass SQL/Python parity. Next: investigate rejected identity replacements, implement leakage-safe training feature tables, and run the same private snapshot through the normal local Docker/Psycopg interface.
 
 > [!warning] Current regulation versus test data
-> As of 2026-12-22, the official Pokémon Champions regulation is M-D. The local M-B data is only for parser development. We have collected 175 M-D games, of which 174 passed parsing (149 BO3); the sample is not a representative training dataset yet. See [[Data Sources]].
+> As of 2026-12-22, the official Pokémon Champions regulation is M-D. The local M-B data is only for parser development. We have collected 250 M-D games, of which 246 passed parsing (221 BO3); the sample is not a representative training dataset yet. See [[Data Sources]].
 
 ## Knowledge map
 
@@ -34,6 +34,7 @@ Completed: repository initialization, local clone, Python virtual environment, d
 - [[Lead Pair Report|Opening-pair feasibility results]]
 - [[ETL Feasibility|Replay ETL and quality audit]]
 - [[M-D Collection|Current-format collection and audit]]
+- [[Analytical Views|SQL and Python analytical reports]]
 - [[Session Log|Session checkpoints and progress]]
 
 ## Planned scope

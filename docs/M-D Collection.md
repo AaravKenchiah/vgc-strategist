@@ -95,3 +95,13 @@ Collected 25 additional BO3 games before noon UTC on each of December 10 and Dec
 BO3 coverage: 76 known series, six UTC upload dates. The December 19 time split has 100 train games / 50 series and 49 holdout games / 26 series, with zero known crossing series. Six species compositions and 12 disclosed set signatures overlap across the split; report repeated-team and unseen-team evaluation separately. This is still a bounded, biased public sample, not a representative population.
 
 Raw SHA-256: `2045027fa5b1474a1fbe481cd446f31215585cd553f18a53e58e8a8576194c96`; manifest SHA-256: `29169fad708361f56c5459c88f86c18f49a392e9c0a27dcac0faa0579725bc08`. The full checkpoint was audited in Python, not yet loaded into local PostgreSQL.
+
+## Nine-date checkpoint (December 22 Pacific time)
+
+Added 75 BO3 records in three batches before noon UTC December 12, 19 and 20. Total 250 collected (225 BO3 and 25 BO1); 246 accepted (221 BO3, 25 BO1). Four records are excluded: one incomplete opening and three unsupported identity replacements. All 442 accepted BO3 sides have full disclosed sets. 115 raw records have replay-level ratings. The accepted dataset has 111 known BO3 series, 492 sides, 2,952 preview members, 2,664 disclosed sets, 10,654 moves and 1,889 verified selected members. Complete sides: 425; partial sides: 67.
+
+Candidate time split (Dec 19 UTC): 124 train BO3 games / 62 series, 97 holdout BO3 games / 49 series, no known crossing series. 14 compositions and 16 disclosed signatures occur in both splits. The intentionally bounded sample is not an exhaustive census. Preserve unknown selection and rejection categories.
+
+Full checkpoint validated on PostgreSQL 16.2 standalone engine (no server socket): loaded 174 accepted games from the previous checkpoint, added 72 newly accepted games, and inserted zero rows on a subsequent repeat. Exact normalized rows and three outcome/selection views matched Python, and all four new analytical views agreed on every row. This is a separate SQL bulk-staging path; the normal Psycopg loader has been verified on historical and current smoke samples in CI but has not yet loaded all 246 M-D games on the Mac. See [[Analytical Views]].
+
+Raw SHA-256: `948c75ced17ad66db521d86a888d0dab150d019487e8250716b050a91ece5109`; manifest SHA-256: `64d694844bbc800d7308186642897dff792675d373b8a41af03ed23842ecf04b`.

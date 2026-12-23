@@ -84,6 +84,17 @@ The verifier checks the private checkpoint against PostgreSQL across all six nor
 
 See [M-D Collection](docs/M-D%20Collection.md) for the pilot audit and caveats.
 
+### Analytical reports
+
+Fresh Compose databases apply both SQL migrations. For an existing local database, apply `sql/002_analytics_views.sql` with the following command, then export and verify reports:
+
+```bash
+docker compose exec -T postgres psql -U vgc -d vgc -v ON_ERROR_STOP=1 < sql/002_analytics_views.sql
+python -m src.analytics --backend postgres --check-parity
+```
+
+Without a running database, `python -m src.analytics` generates the same four reports using an independent Python implementation. The CSVs are private ignored artifacts; each view preserves denominators, sample counts, regulation and format. See [Analytical Views](docs/Analytical%20Views.md) for the exact definitions, limitations, and optional offline PostgreSQL verification.
+
 ### Project structure
 
 - `data/raw/`: unchanged source files, excluded from Git.

@@ -26,7 +26,9 @@ Build a VGC practice and preparation assistant that generates a legal six-Pokém
 - [x] Measure preview, OTS, selection completeness, exact duplicates and regulation coverage in the historical sample.
 - [x] Collect and parse a public M-D replay pilot (25 BO1, 25 BO3).
 - [x] Verify a separate live M-D smoke sample in PostgreSQL, reconcile exact rows and confirm repeat-load idempotence.
-- [ ] Run full private M-D checkpoint verification in the persistent local Docker database.
+- [x] Load the full private M-D checkpoint in isolated standalone PostgreSQL and reconcile exact values.
+- [x] Implement and validate usage, lead pair, team composition and species matchup views.
+- [ ] Run full private M-D checkpoint verification with the normal Psycopg loader in the persistent local Docker database.
 - [ ] Expand current data across dates and evaluate semantic duplicates, representativeness and sampling bias.
 - [ ] Decide whether the data supports candidate models.
 
