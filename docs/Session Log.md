@@ -37,3 +37,19 @@ updated: 2026-12-22
 
 > [!note] Status
 > No replay parser, recommendation model, cloud pipeline or frontend has been implemented yet. The next technical decision is the schema.
+
+## 2026-12-22 | Setup branch and opening-pair baseline
+
+### Completed
+
+- Created the development branch `setup/replay-data`.
+- Implemented the narrow exploratory opening-pair report in `src/lead_pairs.py` and seven synthetic tests.
+- All seven tests passed. The real sample produced 324 included games, 648 side observations, 324 wins and 329 distinct format/pair combinations.
+- The generated CSV is at `data/processed/lead_pairs.csv` and remains ignored by Git.
+- Recorded the reproducible command, quality checks and limitations in [[Lead Pair Report]].
+
+### Next session
+
+- Discuss and agree on the full replay schema, especially battle and series identifiers, player-side grain, preview members, OTS, confirmed selection and unknown reserves.
+- Implement a general replay parser after the schema is agreed.
+- Audit completeness, semantic duplicates, BO3 series and current M-D data sources before introducing models.

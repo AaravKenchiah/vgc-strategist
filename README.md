@@ -26,6 +26,17 @@ python src/explore.py
 
 Use `python src/explore.py --full` to inspect the entire first battle log. The script uses only Python's standard library.
 
+### Opening-pair feasibility report
+
+With the historical M-B sample downloaded, run:
+
+```bash
+python -m unittest discover -s tests -v
+python src/lead_pairs.py
+```
+
+The report writes `data/processed/lead_pairs.csv` with format, sorted lead species, appearances, wins and win percentage, and prints game-quality counts. The input and generated report stay out of Git. The report is descriptive, not a recommendation model; small samples and repeated best-of-three games can distort win rates. See [the feasibility notes](docs/Lead%20Pair%20Report.md).
+
 ### Project structure
 
 - `data/raw/`: unchanged source files, excluded from Git.

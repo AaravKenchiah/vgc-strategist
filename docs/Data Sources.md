@@ -40,12 +40,13 @@ Champions uses stat points instead of traditional EV training. Team legality and
 
 ## Audit checklist
 
-- [ ] Count unique battles and duplicates.
-- [ ] Count full previews, initial lead labels, OTS and outcomes.
+- [ ] Audit duplicate battles and series beyond exact duplicate log checks (no exact duplicate logs were excluded in the opening-pair report).
+- [x] Count initial lead labels and outcomes: 324 of 324 games included in the opening-pair report.
+- [ ] Audit full preview and OTS completeness.
 - [ ] Measure confirmed four-Pokémon selections versus partial observations.
 - [ ] Determine rating availability and representativeness.
 - [ ] Identify BO3 series and potential train/test leakage.
 - [ ] Test current-format collection with rate limits, provenance and reproducibility.
 - [ ] Establish minimum viable baselines before committing to models.
 
-Related: [[Replay Format]], [[engineering-decisions]].
+Related: [[Replay Format]], [[engineering-decisions]], [[Lead Pair Report]].

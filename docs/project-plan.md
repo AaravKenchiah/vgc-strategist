@@ -16,6 +16,7 @@ Build a VGC practice and preparation assistant that generates a legal six-Pokém
 - [x] Identify a small historical dataset.
 - [x] Set up the project repository and exploration script.
 - [x] Inspect the first raw JSON battle locally. Full dataset audit is still pending.
+- [x] Generate and validate an exploratory opening-pair report from the sample.
 - [ ] Design a schema and specify how events map to records.
 - [ ] Implement and test a replay parser.
 - [ ] Measure data completeness, duplicates, regulation coverage and possible sampling bias.

@@ -80,3 +80,15 @@ This document records why each major decision was made, alternatives considered,
 **Tradeoff:** The repository is public, so only publishable technical context belongs in these notes. Use a separate private vault for sensitive material. Git synchronization must be performed before editing to avoid conflicts.
 
 See [[Home]] for the index and [[Session Log]] for checkpoints.
+
+## 008: Validate an opening-pair report before a general replay schema
+
+**Decision:** Use the existing M-B JSON sample and standard-library Python to extract only opening lead pairs, reported per format and unordered species pair. Count one observation per player side, with a winner label resolved from the replay. Exclude ambiguous openings, outcomes and repeated exact logs.
+
+**Why:** This is a small test of the data and a reproducible baseline. It keeps the existing dataset and avoids introducing DuckDB or a different older-regulation dataset just for this experiment.
+
+**Alternative:** Adopt an already-parsed Parquet dataset and query it in DuckDB, or design the complete replay schema first. The former would save parsing effort but would introduce a second data source and not validate our raw replay logs; the latter requires more schema decisions.
+
+**Tradeoff:** This script is deliberately not a full replay parser. It does not extract reserves, team sheets, stats or series identifiers. Exact duplicate log detection does not identify semantically duplicate replays. Different formats remain separate. Historical win rates, especially at low counts, are not recommendations or estimates of optimal lead choices.
+
+See [[Lead Pair Report]] for the verified sample counts.

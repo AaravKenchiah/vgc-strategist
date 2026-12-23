@@ -16,9 +16,9 @@ updated: 2026-12-22
 
 **Current milestone:** Data feasibility.
 
-Completed: repository initialization, local clone, Python virtual environment, download of 324 historical Regulation M-B battles, and successful execution of the exploration script. The full dataset has not been audited.
+Completed: repository initialization, local clone, Python virtual environment, download of 324 historical Regulation M-B battles, successful execution of the exploration script, and a tested opening-pair feasibility report covering all 324 games. The full dataset has not been audited.
 
-**Next action:** Agree on a structured data schema for a replay parser. Discuss table grain, identifiers, preview members, confirmed selections, missing information, and outcome labels before writing the parser. Then implement and test it on the sample.
+**Next action:** With the lead-pair proof of concept complete, agree on a structured data schema for a replay parser. Discuss table grain, identifiers, preview members, confirmed selections, missing information, and outcome labels before writing the parser. Then implement and test it on the sample.
 
 > [!warning] Current regulation versus test data
 > As of 2026-12-22, the official Pokémon Champions regulation is M-D. The local M-B data is only for parser development. We have not collected or validated a current M-D training dataset. See [[Data Sources]].
@@ -29,6 +29,7 @@ Completed: repository initialization, local clone, Python virtual environment, d
 - [[engineering-decisions|Engineering decisions and tradeoffs]]
 - [[Data Sources|Datasets and feasibility]]
 - [[Replay Format|Replay format and parsing notes]]
+- [[Lead Pair Report|Opening-pair feasibility results]]
 - [[Session Log|Session checkpoints and progress]]
 
 ## Planned scope
