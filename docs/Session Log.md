@@ -80,3 +80,11 @@ updated: 2026-12-22
 - GitHub Actions run [51221020213](https://github.com/AaravKenchiah/vgc-strategist/actions/runs/51221020213) passed: seven Python tests, PostgreSQL 16 startup and all schema SQL integrity checks.
 - The PostgreSQL validation blocker is resolved. The runner's database was removed; a persistent database has not been started on the developer's Mac.
 - Next: implement the replay parser and PostgreSQL loader in small tested commits, then audit the historical sample.
+
+## 2026-12-22 | Replay parsing and transactional ingestion
+
+- Implemented the replay parser, normalized row mapping, and Psycopg per-game transactional loader with an exact-log deduplication policy.
+- Local audit accepted all 324 M-B games: 648 sides, 3,888 preview members, 3,888 matched sets, 15,534 moves, 2,447 observed selections, 536 complete sides and 112 partial sides.
+- [GitHub Actions run 51222486853](https://github.com/AaravKenchiah/vgc-strategist/actions/runs/51222486853) passed all 23 Python tests (including three PostgreSQL integration tests), existing SQL integrity checks, historical sample checksum validation, PostgreSQL row reconciliation and a duplicate-safe rerun. The first load inserted 324 games and the second load skipped all 324.
+- Data is excluded from Git; the CI database was disposable. A persistent local database has not yet been initialized.
+- Next: assess representativeness and current M-D data availability, then plan leakage-safe feature extraction and prediction baselines. See [[ETL Feasibility]].

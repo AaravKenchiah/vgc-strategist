@@ -54,7 +54,19 @@ The local database is named `vgc`, listens on localhost port 5433 by default, an
 docker compose exec postgres psql -U vgc -d vgc -c '\dt vgc.*'
 ```
 
-Stop the server with `docker compose down`; the data volume remains intact. The SQL migration is run only on first initialization of a fresh volume. Never delete a volume containing needed data. No Python PostgreSQL driver is required yet because replay ingestion is not implemented. See [the replay schema design](docs/Replay%20Schema.md) for the relationships and validation rules. The [GitHub Actions workflow](.github/workflows/replay-schema.yml) runs both the Python suite and the PostgreSQL integration checks in an ephemeral Compose database. The initial workflow run passed. Your local database remains separate and persistent.
+Stop the server with `docker compose down`; the data volume remains intact. The SQL migration is run only on first initialization of a fresh volume. Never delete a volume containing needed data. See [the replay schema design](docs/Replay%20Schema.md) for the relationships and validation rules. The [GitHub Actions workflow](.github/workflows/replay-schema.yml) runs both the Python suite and the PostgreSQL integration checks in an ephemeral Compose database. The schema, parser, loader, historical reconciliation, and idempotent rerun checks passed in CI. Your local database remains separate and persistent.
+
+### Parse and load the historical replays
+
+From the repository root, with the downloaded sample and PostgreSQL running:
+
+```bash
+python -m src.replay_parser
+python -m pip install -r requirements.txt
+python -m src.load_replays
+```
+
+The parser-only command prints aggregate counts without any database. For loading, the CLI prompts for your private PostgreSQL password if `PGPASSWORD` is not set; connection parameters default to the Compose database and can be overridden with standard PostgreSQL environment variables (`PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`). One transaction per game makes partial inserts roll back. A repeat of an exact replay is a no-op; conflicting battle IDs or known series games are reported and never overwritten. See [ETL feasibility](docs/ETL%20Feasibility.md) for the sample audit and limitations.
 
 ### Project structure
 

@@ -43,12 +43,13 @@ Champions uses stat points instead of traditional EV training. Team legality and
 - [ ] Audit duplicate battles and series beyond exact duplicate log checks (no exact duplicate logs were excluded in the opening-pair report).
 - [x] Count initial lead labels and outcomes: 324 of 324 games included in the opening-pair report.
 - [x] Audit preview and OTS presence: all 648 sides have six preview entries and one distinct pre-start OTS payload.
-- [ ] Validate individual OTS fields and their match to preview members.
-- [ ] Measure confirmed four-Pokémon selections versus partial observations.
+- [x] Validate supported OTS fields and unique preview matching: 3,888 matched sets, 15,534 moves; stat allocation fields remain deferred.
+- [x] Measure confirmed selections: 536 complete sides and 112 partial sides out of 648.
 - [ ] Determine rating availability and representativeness.
 - [x] Identify explicitly marked BO3 series: 62 games across 35 distinct series IDs; 262 games lack a recognizable marker.
-- [ ] Verify game numbers and account for potential train/test leakage when splitting known series and unknown membership.
+- [x] Check recognized series game numbers for duplicates in this sample (none).
+- [ ] Account for potential train/test leakage when splitting known series and unknown membership.
 - [ ] Test current-format collection with rate limits, provenance and reproducibility.
 - [ ] Establish minimum viable baselines before committing to models.
 
-Related: [[Replay Format]], [[engineering-decisions]], [[Lead Pair Report]].
+Related: [[Replay Format]], [[engineering-decisions]], [[Lead Pair Report]], [[ETL Feasibility]].

@@ -16,9 +16,9 @@ updated: 2026-12-22
 
 **Current milestone:** Data feasibility.
 
-Completed: repository initialization, local clone, Python virtual environment, download of 324 historical Regulation M-B battles, successful execution of the exploration script, and a tested opening-pair feasibility report covering all 324 games, and a normalized PostgreSQL schema with local Compose configuration. PostgreSQL schema checks passed in GitHub Actions; the full dataset audit is pending.
+Completed: repository initialization, local clone, Python virtual environment, download of 324 historical Regulation M-B battles, successful execution of the exploration script, and a tested opening-pair feasibility report covering all 324 games, and a normalized PostgreSQL schema with local Compose configuration. PostgreSQL schema checks passed in GitHub Actions. The replay parser and transactional loader are implemented; all 324 M-B games were parsed and loaded into PostgreSQL in CI, and the repeated load added no duplicates. See [[ETL Feasibility]] for the verified counts and remaining audit work.
 
-**Next action:** Review [[Replay Schema]], then implement and test the replay parser and transactional loader on the historical sample. Use the automated PostgreSQL checks for development; a persistent local database can be initialized separately.
+**Next action:** Evaluate selection label coverage, sample bias and candidate current-regulation data sources. Design leakage-safe feature extraction and baselines only after these audits.
 
 > [!warning] Current regulation versus test data
 > As of 2026-12-22, the official Pokémon Champions regulation is M-D. The local M-B data is only for parser development. We have not collected or validated a current M-D training dataset. See [[Data Sources]].
@@ -31,6 +31,7 @@ Completed: repository initialization, local clone, Python virtual environment, d
 - [[Replay Format|Replay format and parsing notes]]
 - [[Replay Schema|PostgreSQL schema and event mapping]]
 - [[Lead Pair Report|Opening-pair feasibility results]]
+- [[ETL Feasibility|Replay ETL and quality audit]]
 - [[Session Log|Session checkpoints and progress]]
 
 ## Planned scope

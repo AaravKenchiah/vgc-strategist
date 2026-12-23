@@ -114,3 +114,13 @@ See [[Replay Schema]] for the data contract and [[Data Sources]] for the verifie
 **Tradeoff:** CI validates an isolated database, not a developer's Mac or a persistent deployment. Real replay ingestion and local developer setup remain separate. Standard hosted runners on this public repository do not require a paid runner.
 
 **Verified:** Initial workflow run 51221020213 completed successfully: seven Python tests, PostgreSQL startup, schema checks, and disposable database cleanup.
+
+## 011: Parse records independently, then load each replay atomically
+
+**Decision:** Split pure Python parsing and quality auditing from the PostgreSQL writer. Use a small Psycopg adapter with parameterized inserts and a transaction per battle. Preserve preview slot identity, resolve form changes from the active slot, and recognize forced switches and position swaps. Do not infer unknown team sheets or reserve selections.
+
+**Why:** Parsing can be tested without a database, and relational data can be reloaded from preserved raw input. A per-game transaction prevents incomplete children on failure. Exact replay hashes ensure safe reruns; a competing ID or known series game is flagged rather than overwritten.
+
+**Alternative:** Bulk COPY and staging tables would improve throughput on much larger data; the current sample is small. A single large transaction would provide all-or-nothing dataset import, but one invalid game would lose progress for every valid game. We prefer game-level atomicity and explicit failure reporting.
+
+**Tradeoff:** Parser identity support is intentionally conservative; unsupported Illusion replacement is rejected, later form aliases require witnessed changes, missing OTS remains unknown, and Champions stat allocation semantics are deferred. An exact log digest cannot prove semantic deduplication. Ratings, current regulation coverage, and sampling bias are still unvalidated.

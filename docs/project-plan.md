@@ -19,8 +19,10 @@ Build a VGC practice and preparation assistant that generates a legal six-Pokém
 - [x] Generate and validate an exploratory opening-pair report from the sample.
 - [x] Design a PostgreSQL schema and specify how events map to records.
 - [x] Initialize an ephemeral PostgreSQL instance and pass schema integrity checks in GitHub Actions.
-- [ ] Implement and test a replay parser.
-- [ ] Measure data completeness, duplicates, regulation coverage and possible sampling bias.
+- [x] Implement and locally test the replay parser on the historical sample.
+- [x] Verify the transactional loader and historical reconciliation on PostgreSQL (including a repeat load).
+- [x] Measure preview, OTS, selection completeness, exact duplicates and regulation coverage in the historical sample.
+- [ ] Audit semantic duplicates, representativeness and sampling bias.
 - [ ] Decide whether the data supports candidate models.
 
 Outputs: a working parser and a feasibility report with measured counts.
