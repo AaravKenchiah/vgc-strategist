@@ -1,0 +1,32 @@
+name: Replay schema checks
+
+on:
+  push:
+    branches: [main, "setup/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  schema-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Test Python lead analysis
+        run: python3 -m unittest discover -s tests -v
+      - name: Generate ephemeral database password
+        run: printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+      - name: Start PostgreSQL
+        run: docker compose up -d --wait
+      - name: Validate PostgreSQL schema
+        run: docker compose exec -T postgres psql -U vgc -d vgc -v ON_ERROR_STOP=1 < tests/test_replay_schema.sql
+      - name: Show database logs on failure
+        if: failure()
+        run: docker compose logs postgres
+      - name: Remove ephemeral test database
+        if: always()
+        run: docker compose down --volumes
