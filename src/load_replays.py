@@ -93,13 +93,14 @@ def main():
     parser.add_argument("--port", type=int, default=int(os.getenv("PGPORT", "5433")))
     parser.add_argument("--dbname", default=os.getenv("PGDATABASE", "vgc"))
     parser.add_argument("--user", default=os.getenv("PGUSER", "vgc"))
+    parser.add_argument("--source-dataset", default="VGC-Bench")
     args = parser.parse_args()
     try:
         import psycopg
     except ImportError:
         parser.error("install the PostgreSQL adapter with pip install -r requirements.txt")
     data = read_dataset(args.input)
-    replays, parse_quality = parse_dataset(data, args.input.name)
+    replays, parse_quality = parse_dataset(data, args.input.name, args.source_dataset)
     print(json.dumps({"input_games": len(data), "parse_quality": dict(parse_quality),
                       "parsed": audit(replays)}, indent=2), flush=True)
     password = os.getenv("PGPASSWORD") or getpass("PostgreSQL password: ")

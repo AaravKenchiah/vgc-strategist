@@ -122,6 +122,14 @@ class ReplayParserTests(unittest.TestCase):
             with self.assertRaisesRegex(ParseError, "duplicate JSON battle ID"):
                 read_dataset(p)
 
+    def test_md_bo3_format_and_source(self):
+        log = fixture().replace("Reg M-B", "Reg M-D (Bo3)")
+        results, quality = parse_dataset({"example": [1, log]}, "md.json", "Pokemon Showdown")
+        self.assertEqual(quality, {"accepted": 1})
+        self.assertEqual(results[0].regulation, "M-D")
+        self.assertEqual(results[0].source_dataset, "Pokemon Showdown")
+        self.assertTrue(results[0].format.endswith("(Bo3)"))
+
     def test_format_guard(self):
         with self.assertRaisesRegex(ParseError, "unsupported regulation"):
             parse(fixture().replace("[Gen 9 Champions] VGC 2026 Reg M-B", "unrelated doubles"))

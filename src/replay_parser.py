@@ -11,7 +11,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 SIDES = ("p1", "p2")
-FORMAT = re.compile(r"\[Gen 9 Champions\] VGC \d{4} Reg (M-[A-Z])")
+FORMAT = re.compile(r"\[Gen 9 Champions\] VGC \d{4} Reg (M-[A-Z])(?: \(Bo3\))?")
 SERIES = re.compile(r'Game (\d+).*?href="/(game-bestof3-[a-z0-9-]+)"')
 POSITION = re.compile(r"(p[12])([ab])(?::.*)?")
 
@@ -278,14 +278,14 @@ def read_dataset(path):
     return data
 
 
-def parse_dataset(data, source_file):
+def parse_dataset(data, source_file, source_dataset="VGC-Bench"):
     accepted = []
     quality = Counter()
     digests = set()
     series_games = set()
     for battle_id, record in data.items():
         try:
-            replay = parse_replay(battle_id, record, source_file)
+            replay = parse_replay(battle_id, record, source_file, source_dataset)
             if replay.replay_sha256 in digests:
                 quality["duplicate exact replay"] += 1
                 continue
@@ -335,9 +335,10 @@ def audit(replays):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--input", type=Path, default=ROOT / "data/raw/reg_mb.json")
+    cli.add_argument("--source-dataset", default="VGC-Bench")
     args = cli.parse_args()
     data = read_dataset(args.input)
-    replays, quality = parse_dataset(data, args.input.name)
+    replays, quality = parse_dataset(data, args.input.name, args.source_dataset)
     print(json.dumps({"input_games": len(data), "quality": dict(quality), **audit(replays)}, indent=2))
 
 
