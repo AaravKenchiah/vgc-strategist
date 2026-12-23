@@ -19,3 +19,6 @@ data/processed/*
 # OS/editor files
 .DS_Store
 .vscode/
+
+# Local Obsidian vault configuration (notes themselves are tracked)
+.obsidian/

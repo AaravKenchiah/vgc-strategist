@@ -1,0 +1,51 @@
+---
+title: Data Sources
+tags:
+  - vgc
+  - data-engineering
+  - data-quality
+updated: 2026-12-22
+---
+
+# Data Sources
+
+## Verified initial sample
+
+- [VGC-Bench dataset](https://huggingface.co/datasets/cameronangliss/vgc-battle-logs)
+- File: `logs_gen9championsvgc2026regmb.json`
+- Local path: `data/raw/reg_mb.json` (ignored by Git).
+- Actual downloaded size: 2,334,303 bytes.
+- Actual loaded count: 324 battles.
+- Format: historical Pokémon Champions Regulation M-B.
+- Python exploration confirmed a dictionary mapping battle IDs to a timestamp and a battle log string.
+- The first inspected record has both team previews, open team sheets, four initial switches, later switches and a winner.
+
+> [!warning] Limit of evidence
+> Inspecting one battle does not establish the completeness, quality, diversity, or representativeness of the whole file. Measure those during the feasibility audit. Do not train a production recommender on this sample.
+
+## Current target
+
+Regulation M-D started December 2, 2026. [Victory Road regulation schedule](https://victoryroad.pro/champions-regulations/) lists its end as March 3, 2027. Recheck the official rules and competitive schedule when the application is updated.
+
+Candidate current sources, not yet integrated:
+
+- [Pokémon Showdown replay archive](https://replay.pokemonshowdown.com/) for current match logs and outcomes.
+- [Smogon usage statistics](https://www.smogon.com/stats/) for aggregated sets and usage when available.
+- [Limitless](https://play.limitlesstcg.com/) for published tournament teams and standings when available.
+- [Pikalytics](https://www.pikalytics.com/team/) as an independent, current metagame reference; verify data access and reuse permissions before ingestion.
+- [Pokémon Showdown simulator](https://github.com/smogon/pokemon-showdown) for mechanics and team legality.
+- [Smogon damage calculator](https://github.com/smogon/damage-calc) for candidate matchup features, pending compatibility tests.
+
+Champions uses stat points instead of traditional EV training. Team legality and stat allocation must depend on the selected game and regulation.
+
+## Audit checklist
+
+- [ ] Count unique battles and duplicates.
+- [ ] Count full previews, initial lead labels, OTS and outcomes.
+- [ ] Measure confirmed four-Pokémon selections versus partial observations.
+- [ ] Determine rating availability and representativeness.
+- [ ] Identify BO3 series and potential train/test leakage.
+- [ ] Test current-format collection with rate limits, provenance and reproducibility.
+- [ ] Establish minimum viable baselines before committing to models.
+
+Related: [[Replay Format]], [[engineering-decisions]].

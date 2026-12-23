@@ -68,3 +68,15 @@ This document records why each major decision was made, alternatives considered,
 - How reliably can leads, team sheets, full selections and outcomes be extracted?
 - Are best-of-three games or repeated matchups leaking across train/test splits?
 - Which baseline methods and evaluation metrics are appropriate?
+
+## 007: Keep project knowledge in a Git-backed Obsidian vault
+
+**Decision:** Use `docs/` as the project vault. Version the notes with the code while keeping local Obsidian configuration out of Git.
+
+**Why:** Requirements, tradeoffs, evidence, and next actions can be recovered across development sessions without depending on chat history or a paid sync service.
+
+**Alternative:** Keep notes only in chat, or maintain a separate vault with its own paid sync.
+
+**Tradeoff:** The repository is public, so only publishable technical context belongs in these notes. Use a separate private vault for sensitive material. Git synchronization must be performed before editing to avoid conflicts.
+
+See [[Home]] for the index and [[Session Log]] for checkpoints.

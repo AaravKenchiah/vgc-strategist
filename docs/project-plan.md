@@ -15,7 +15,7 @@ Build a VGC practice and preparation assistant that generates a legal six-Pokém
 
 - [x] Identify a small historical dataset.
 - [x] Set up the project repository and exploration script.
-- [ ] Inspect the raw JSON locally.
+- [x] Inspect the first raw JSON battle locally. Full dataset audit is still pending.
 - [ ] Design a schema and specify how events map to records.
 - [ ] Implement and test a replay parser.
 - [ ] Measure data completeness, duplicates, regulation coverage and possible sampling bias.
@@ -32,3 +32,5 @@ Outputs: a working parser and a feasibility report with measured counts.
 5. A simple UI and deployment.
 
 We will introduce cloud infrastructure and external dependencies only after validating the data and choosing the simplest suitable architecture.
+
+See [[Home]] for current status, [[Data Sources]] for dataset provenance, and [[Session Log]] for development checkpoints.
