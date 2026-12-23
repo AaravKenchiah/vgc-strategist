@@ -10,6 +10,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./sql/001_replay_schema.sql:/docker-entrypoint-initdb.d/001_replay_schema.sql:ro
+      - ./sql/002_analytics_views.sql:/docker-entrypoint-initdb.d/002_analytics_views.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U vgc -d vgc"]
       interval: 5s

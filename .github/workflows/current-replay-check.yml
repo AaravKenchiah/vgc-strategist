@@ -6,6 +6,8 @@ on:
     paths:
       - ".github/workflows/current-replay-check.yml"
       - "src/verify_load.py"
+      - "src/analytics.py"
+      - "sql/002_analytics_views.sql"
   workflow_dispatch:
 
 permissions:
@@ -32,6 +34,7 @@ jobs:
         run: |
           export PGPASSWORD="$POSTGRES_PASSWORD"
           python3 -m src.verify_load --require-both-formats
+          python3 -m src.analytics --backend postgres --check-parity
       - name: Remove ephemeral database and raw replay files
         if: always()
         run: |
