@@ -104,3 +104,13 @@ See [[Lead Pair Report]] for the verified sample counts.
 **Tradeoff:** PostgreSQL needs a running server and eventually a client driver. The current workspace provides neither PostgreSQL nor Docker. The migration and transactional SQL integrity checks are authored, but live PostgreSQL execution is pending. Keep Champions stat allocations out of this migration until encoding is verified. Cross-row validity and semantic duplicates remain parser/quality checks.
 
 See [[Replay Schema]] for the data contract and [[Data Sources]] for the verified sample evidence.
+
+## 010: Validate PostgreSQL through continuous integration
+
+**Decision:** Run the existing Compose configuration and rollback-only SQL tests on a standard GitHub-hosted Ubuntu runner, using a randomly generated ephemeral password and deleting the runner's disposable database volume after each run.
+
+**Why:** The development workspace cannot run Docker. A repeatable CI check verifies the actual PostgreSQL migration and constraints without requiring a persistent cloud database or a manual local test for every commit.
+
+**Tradeoff:** CI validates an isolated database, not a developer's Mac or a persistent deployment. Real replay ingestion and local developer setup remain separate. Standard hosted runners on this public repository do not require a paid runner.
+
+**Verified:** Initial workflow run 51221020213 completed successfully: seven Python tests, PostgreSQL startup, schema checks, and disposable database cleanup.

@@ -54,7 +54,7 @@ The local database is named `vgc`, listens on localhost port 5433 by default, an
 docker compose exec postgres psql -U vgc -d vgc -c '\dt vgc.*'
 ```
 
-Stop the server with `docker compose down`; the data volume remains intact. The SQL migration is run only on first initialization of a fresh volume. Never delete a volume containing needed data. No Python PostgreSQL driver is required yet because replay ingestion is not implemented. See [the replay schema design](docs/Replay%20Schema.md) for the relationships and validation rules. The PostgreSQL integration checks have been authored but have not been executed in the current workspace, which lacks a PostgreSQL server and Docker.
+Stop the server with `docker compose down`; the data volume remains intact. The SQL migration is run only on first initialization of a fresh volume. Never delete a volume containing needed data. No Python PostgreSQL driver is required yet because replay ingestion is not implemented. See [the replay schema design](docs/Replay%20Schema.md) for the relationships and validation rules. The [GitHub Actions workflow](.github/workflows/replay-schema.yml) runs both the Python suite and the PostgreSQL integration checks in an ephemeral Compose database. The initial workflow run passed. Your local database remains separate and persistent.
 
 ### Project structure
 

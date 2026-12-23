@@ -72,3 +72,11 @@ updated: 2026-12-22
 2. Initialize the PostgreSQL container on a machine with Docker and execute the SQL checks documented in the README.
 3. Implement the replay parser and transactional PostgreSQL loader after schema review.
 4. Continue dataset completeness and leakage audits before selecting model features.
+
+## 2026-12-22 | GitHub synchronization and PostgreSQL CI validation
+
+- Published the setup branch via GitHub's API; direct Git transport remained blocked by a certificate error. All six original commit trees were checked against local trees, though the remote commits have different hashes.
+- Added an automated workflow using the existing Docker Compose setup, with an ephemeral database and cleanup.
+- GitHub Actions run [51221020213](https://github.com/AaravKenchiah/vgc-strategist/actions/runs/51221020213) passed: seven Python tests, PostgreSQL 16 startup and all schema SQL integrity checks.
+- The PostgreSQL validation blocker is resolved. The runner's database was removed; a persistent database has not been started on the developer's Mac.
+- Next: implement the replay parser and PostgreSQL loader in small tested commits, then audit the historical sample.
