@@ -1,0 +1,34 @@
+# Project plan
+
+## Goal
+
+Build a VGC practice and preparation assistant that generates a legal six-Pokémon team for a chosen regulation and recommends which four to bring against an opponent, including two leads and two reserves.
+
+### Non-goals for the first version
+
+- Conversational LLM copilot or paid API credits.
+- Real-time move recommendations.
+- Assistance in competitions or matches that forbid it.
+- Claiming that historically successful selections are proven optimal.
+
+## Milestone 1: Data feasibility
+
+- [x] Identify a small historical dataset.
+- [x] Set up the project repository and exploration script.
+- [ ] Inspect the raw JSON locally.
+- [ ] Design a schema and specify how events map to records.
+- [ ] Implement and test a replay parser.
+- [ ] Measure data completeness, duplicates, regulation coverage and possible sampling bias.
+- [ ] Decide whether the data supports candidate models.
+
+Outputs: a working parser and a feasibility report with measured counts.
+
+## Later milestones (proposed, subject to feasibility)
+
+1. A reproducible ingestion and transformation pipeline.
+2. Set analysis and regulation legality checks.
+3. A team generator using data and constraints.
+4. A lead and reserve recommender, evaluated against baselines.
+5. A simple UI and deployment.
+
+We will introduce cloud infrastructure and external dependencies only after validating the data and choosing the simplest suitable architecture.

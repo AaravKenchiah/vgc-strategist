@@ -1,0 +1,70 @@
+# Engineering decision log
+
+This document records why each major decision was made, alternatives considered, and what could cause us to change it. It is a living document rather than a claim that later technologies are already implemented.
+
+## 001: Begin with a small historical dataset
+
+**Decision:** Start with the 324-battle VGC-Bench Regulation M-B file.
+
+**Why:** It is small enough for quick feedback and manual verification. A parser can be developed and tested before scaling up.
+
+**Alternative:** Immediately scrape new battles or download the entire archive.
+
+**Tradeoff:** The small historical sample does not represent every regulation or current play. Broader data is required before training or evaluating generalizable models.
+
+## 002: Preserve raw data separately from transformations
+
+**Decision:** Use local raw and processed directories; keep both out of Git.
+
+**Why:** We can rerun transformations when a bug is fixed, while keeping the original source intact. Git tracks reproducible code instead of bulky data files.
+
+**Alternative:** Overwrite the source with a cleaned file.
+
+**Tradeoff:** Multiple data copies use more disk space. The empty directories are retained with placeholder files because Git does not track empty directories.
+
+## 003: Use Python's standard library first
+
+**Decision:** Inspect JSON using Python's built-in json and pathlib modules.
+
+**Why:** The first dataset is small and its structure must be understood before selecting processing tools.
+
+**Alternative:** Start with pandas or a distributed Spark cluster.
+
+**Tradeoff:** The simple loader reads the entire file into memory; large archives may need streaming or distributed processing later.
+
+## 004: Separate prediction from optimization
+
+**Decision:** Treat predicting what opponents are likely to select as a different problem from recommending our best selection.
+
+**Why:** Historical choices are observations, not proof of optimality. Win rates are affected by player skill, team strength, match context, and selection bias.
+
+**Alternative:** Recommend the most frequent historical leads directly.
+
+**Tradeoff:** A stronger recommender requires additional evaluation, potentially simulation and damage calculations. Exact candidate performance is not established yet.
+
+## 005: Defer cloud infrastructure and LLMs
+
+**Decision:** Build locally for the feasibility milestone.
+
+**Why:** No paid services are needed to determine whether the input data is usable. The project should demonstrate justified engineering choices, not unnecessary complexity.
+
+**Alternative:** Provision a cloud data lake and warehouse immediately.
+
+**Tradeoff:** Cloud experience comes later. After the data audit we can choose tools based on volume, reliability, automation, learning goals, and cost.
+
+## 006: Handle missing backline and set information explicitly
+
+**Decision:** Distinguish observed Pokémon from unrevealed selections. Do not guess hidden stat allocations or mark an unrevealed reserve as unselected.
+
+**Why:** Ending a battle before every Pokémon enters the field can censor the observed selection. Team sheets do not always reveal all stats.
+
+**Alternative:** Treat missing records as negatives or fill them without documenting assumptions.
+
+**Tradeoff:** Some training labels will remain partial; filtering to complete observations may introduce bias. Measure completeness before modeling.
+
+## Open questions
+
+- Which regulation(s) have enough usable and sufficiently recent examples?
+- How reliably can leads, team sheets, full selections and outcomes be extracted?
+- Are best-of-three games or repeated matchups leaking across train/test splits?
+- Which baseline methods and evaluation metrics are appropriate?
