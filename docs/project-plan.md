@@ -4,7 +4,9 @@
 
 Build a VGC practice and preparation assistant that generates a legal six-Pokémon team for a chosen regulation and recommends which four to bring against an opponent, including two leads and two reserves.
 
-### Non-goals for the first version
+#Target MVP date: January 18, 2027. See [[Winter Break Plan]] for dated milestones, scope priorities, and cost guardrail.
+
+## Non-goals for the first version
 
 - Conversational LLM copilot or paid API credits.
 - Real-time move recommendations.

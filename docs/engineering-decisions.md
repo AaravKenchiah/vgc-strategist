@@ -132,3 +132,19 @@ See [[Replay Schema]] for the data contract and [[Data Sources]] for the verifie
 **Why:** VGC-Bench does not currently contain M-D. The live archive allows reproducible ongoing collection without scraping HTML or using paid services. A replay-level optional rating supports later coverage audits, not a per-player rating or pre-battle predictive input.
 
 **Tradeoff:** The archive covers public uploaded replays only, not the complete ladder. Timestamp boundaries can omit same-second uploads, and recent samples are temporally concentrated. BO1 may not disclose OTS; prioritizing BO3 for complete sets introduces format and selection bias, so keep labels separate and measure coverage rather than inferring missing sets. Stop on access or rate-limit errors instead of bypassing restrictions.
+
+## 013: Use a time-aware holdout grouped by known BO3 series
+
+**Decision:** Audit accepted M-D BO3 games by UTC upload day and known series. For a candidate cutoff, assign a series to training only when its final observed game is before the cutoff; assign it to holdout only when its first observed game is at or after the cutoff; exclude crossing or unknown series. Keep BO1 separate. Audit repeated preview compositions and disclosed team signatures across series and partitions.
+
+**Why:** Individual games in the same BO3 can share teams and players. A random game split could substantially overstate generalization. Series grouping and a prospective time cutoff reduce this specific leakage risk.
+
+**Tradeoff:** Uploaded games may not include every game in a series. Timestamps are upload times, not independently verified battle times; incomplete archives can hide crossings. Reused species or disclosed sets are not proof of the same player, same team with hidden stats, or duplicate battle. Overlap counts are diagnostics, not deletions or evidence that all leakage is eliminated. No training results yet.
+
+## 014: Milestone deadline and cloud cost gate
+
+**Decision:** Target January 18 for the MVP, prioritize verified ingestion, S3, tested transformations, analytical SQL and orchestration, and use a USD 10/month gross AWS notification budget with actual thresholds at USD 5, 8 and 10. Confirm alerts before provisioning; cloud setup is not yet complete.
+
+**Why:** Deliver a credible data engineering portfolio with a demonstrable recommendation baseline. Local Spark and Airflow keep learning practical before considering paid managed compute.
+
+**Tradeoff:** Budget notifications are not a spending cap. Promotional credits may have restrictions. The schedule depends on source availability, verified model inputs, and the cost/setup gates; advanced model or hosting work will be simplified if necessary.

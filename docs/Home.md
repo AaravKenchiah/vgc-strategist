@@ -14,7 +14,7 @@ updated: 2026-12-22
 
 ## Resume here
 
-**Current milestone:** Data feasibility.
+**Current milestone:** Data feasibility. Target MVP deadline: **2027-01-18**. See [[Winter Break Plan]].
 
 Completed: repository initialization, local clone, Python virtual environment, download of 324 historical Regulation M-B battles, successful execution of the exploration script, and a tested opening-pair feasibility report covering all 324 games, and a normalized PostgreSQL schema with local Compose configuration. PostgreSQL schema checks passed in GitHub Actions. The replay parser and transactional loader are implemented; all 324 M-B games were parsed and loaded into PostgreSQL in CI, and the repeated load added no duplicates. See [[ETL Feasibility]] for the verified counts and remaining audit work.
 
@@ -26,6 +26,7 @@ Completed: repository initialization, local clone, Python virtual environment, d
 ## Knowledge map
 
 - [[project-plan|Project plan and milestones]]
+- [[Winter Break Plan|January 18 delivery target and AWS cost guardrail]]
 - [[engineering-decisions|Engineering decisions and tradeoffs]]
 - [[Data Sources|Datasets and feasibility]]
 - [[Replay Format|Replay format and parsing notes]]
