@@ -16,17 +16,30 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
-      - name: Test Python lead analysis
-        run: python3 -m unittest discover -s tests -v
+      - name: Install PostgreSQL adapter
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+      - name: Test Python parser and row mapping
+        run: .venv/bin/python -m unittest discover -s tests -v
       - name: Generate ephemeral database password
         run: printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> "$GITHUB_ENV"
       - name: Start PostgreSQL
         run: docker compose up -d --wait
       - name: Validate PostgreSQL schema
         run: docker compose exec -T postgres psql -U vgc -d vgc -v ON_ERROR_STOP=1 < tests/test_replay_schema.sql
-      - name: Show database logs on failure
-        if: failure()
-        run: docker compose logs postgres
+      - name: Test transaction rollback, conflicts and idempotence
+        run: |
+          export PGPASSWORD="$POSTGRES_PASSWORD"
+          VGC_TEST_POSTGRES=1 .venv/bin/python -m unittest discover -s tests -v
+      - name: Download verified public historical sample
+        run: |
+          curl -fL --retry 2 --max-time 90 https://huggingface.co/datasets/cameronangliss/vgc-battle-logs/resolve/main/logs_gen9championsvgc2026regmb.json -o data/raw/reg_mb.json
+          echo '7711711fc19ec36eb7f9c46b4f18e3621e33ef8e3ec2757983bf4589fbae87dc  data/raw/reg_mb.json' | sha256sum --check
+      - name: Load and verify historical replay sample twice
+        run: |
+          export PGPASSWORD="$POSTGRES_PASSWORD"
+          PYTHONPATH=. .venv/bin/python tests/verify_historical_load.py
       - name: Remove ephemeral test database
         if: always()
         run: docker compose down --volumes
