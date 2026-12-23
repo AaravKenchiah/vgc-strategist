@@ -22,7 +22,8 @@ Build a VGC practice and preparation assistant that generates a legal six-Pokém
 - [x] Implement and locally test the replay parser on the historical sample.
 - [x] Verify the transactional loader and historical reconciliation on PostgreSQL (including a repeat load).
 - [x] Measure preview, OTS, selection completeness, exact duplicates and regulation coverage in the historical sample.
-- [ ] Audit semantic duplicates, representativeness and sampling bias.
+- [x] Collect and parse a public M-D replay pilot (25 BO1, 25 BO3).
+- [ ] Expand current data across dates and evaluate semantic duplicates, representativeness and sampling bias.
 - [ ] Decide whether the data supports candidate models.
 
 Outputs: a working parser and a feasibility report with measured counts.

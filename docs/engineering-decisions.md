@@ -124,3 +124,11 @@ See [[Replay Schema]] for the data contract and [[Data Sources]] for the verifie
 **Alternative:** Bulk COPY and staging tables would improve throughput on much larger data; the current sample is small. A single large transaction would provide all-or-nothing dataset import, but one invalid game would lose progress for every valid game. We prefer game-level atomicity and explicit failure reporting.
 
 **Tradeoff:** Parser identity support is intentionally conservative; unsupported Illusion replacement is rejected, later form aliases require witnessed changes, missing OTS remains unknown, and Champions stat allocation semantics are deferred. An exact log digest cannot prove semantic deduplication. Ratings, current regulation coverage, and sampling bias are still unvalidated.
+
+## 012: Collect current public replays by ladder format
+
+**Decision:** Use the documented Showdown replay search endpoint and replay JSON endpoint for M-D, preserving separate BO1 and BO3 format labels. Use standard-library HTTP, a bounded collection batch, at least one second between completed requests, timestamp pagination, and an exact-log SHA-256 manifest. Keep raw logs and manifest locally ignored.
+
+**Why:** VGC-Bench does not currently contain M-D. The live archive allows reproducible ongoing collection without scraping HTML or using paid services. A replay-level optional rating supports later coverage audits, not a per-player rating or pre-battle predictive input.
+
+**Tradeoff:** The archive covers public uploaded replays only, not the complete ladder. Timestamp boundaries can omit same-second uploads, and recent samples are temporally concentrated. BO1 may not disclose OTS; prioritizing BO3 for complete sets introduces format and selection bias, so keep labels separate and measure coverage rather than inferring missing sets. Stop on access or rate-limit errors instead of bypassing restrictions.

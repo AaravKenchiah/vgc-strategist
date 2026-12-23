@@ -68,6 +68,20 @@ python -m src.load_replays
 
 The parser-only command prints aggregate counts without any database. For loading, the CLI prompts for your private PostgreSQL password if `PGPASSWORD` is not set; connection parameters default to the Compose database and can be overridden with standard PostgreSQL environment variables (`PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`). One transaction per game makes partial inserts roll back. A repeat of an exact replay is a no-op; conflicting battle IDs or known series games are reported and never overwritten. See [ETL feasibility](docs/ETL%20Feasibility.md) for the sample audit and limitations.
 
+### Collect current Regulation M-D public replays
+
+The current-format collector uses Pokémon Showdown’s documented replay search and replay JSON API. It stores public logs and a metadata manifest in the ignored `data/raw/` directory, with no player names in the manifest. Downloaded raw logs may contain public chat or names; keep them private and do not commit them.
+
+```bash
+python -m src.collect_replays --limit-per-format 25
+python -m src.audit_collection
+python -m src.load_replays --input data/raw/reg_md.json --source-dataset "Pokemon Showdown"
+```
+
+The default collects up to 25 new replays from each M-D ladder format, with at least one second between completed API requests. Reruns skip existing replay IDs and can add older games through bounded timestamp pagination. Use `--format bo3` to collect best-of-three replays separately (e.g. `--limit-per-format 50`). The collector stops on access errors or rate limits and preserves finished records. The manifest includes format, replay-level rating when disclosed, timestamps and exact-log SHA-256. Raw logs and manifest are ignored by Git.
+
+See [M-D Collection](docs/M-D%20Collection.md) for the pilot audit and caveats.
+
 ### Project structure
 
 - `data/raw/`: unchanged source files, excluded from Git.

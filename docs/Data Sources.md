@@ -27,9 +27,10 @@ updated: 2026-12-22
 
 Regulation M-D started December 2, 2026. [Victory Road regulation schedule](https://victoryroad.pro/champions-regulations/) lists its end as March 3, 2027. Recheck the official rules and competitive schedule when the application is updated.
 
-Candidate current sources, not yet integrated:
+The VGC-Bench [file list](https://huggingface.co/datasets/cameronangliss/vgc-battle-logs/tree/main) contains M-A and M-B but not M-D. The current collection implementation uses Showdown's [documented public replay API](https://github.com/smogon/pokemon-showdown-client/blob/master/WEB-API.md), with separate M-D BO1 and BO3 format IDs, timestamp pagination, and bounded requests. See [[M-D Collection]].
 
-- [Pokémon Showdown replay archive](https://replay.pokemonshowdown.com/) for current match logs and outcomes.
+Other candidate current sources, not yet integrated:
+
 - [Smogon usage statistics](https://www.smogon.com/stats/) for aggregated sets and usage when available.
 - [Limitless](https://play.limitlesstcg.com/) for published tournament teams and standings when available.
 - [Pikalytics](https://www.pikalytics.com/team/) as an independent, current metagame reference; verify data access and reuse permissions before ingestion.
@@ -49,7 +50,8 @@ Champions uses stat points instead of traditional EV training. Team legality and
 - [x] Identify explicitly marked BO3 series: 62 games across 35 distinct series IDs; 262 games lack a recognizable marker.
 - [x] Check recognized series game numbers for duplicates in this sample (none).
 - [ ] Account for potential train/test leakage when splitting known series and unknown membership.
-- [ ] Test current-format collection with rate limits, provenance and reproducibility.
+- [x] Test bounded current-format collection with provenance and reproducible parser audit: 50 accepted public M-D replays.
+- [ ] Scale across dates and test persistent M-D database ingestion.
 - [ ] Establish minimum viable baselines before committing to models.
 
 Related: [[Replay Format]], [[engineering-decisions]], [[Lead Pair Report]], [[ETL Feasibility]].

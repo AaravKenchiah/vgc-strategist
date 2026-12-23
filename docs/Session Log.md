@@ -88,3 +88,11 @@ updated: 2026-12-22
 - [GitHub Actions run 51222486853](https://github.com/AaravKenchiah/vgc-strategist/actions/runs/51222486853) passed all 23 Python tests (including three PostgreSQL integration tests), existing SQL integrity checks, historical sample checksum validation, PostgreSQL row reconciliation and a duplicate-safe rerun. The first load inserted 324 games and the second load skipped all 324.
 - Data is excluded from Git; the CI database was disposable. A persistent local database has not yet been initialized.
 - Next: assess representativeness and current M-D data availability, then plan leakage-safe feature extraction and prediction baselines. See [[ETL Feasibility]].
+
+## 2026-12-22 | Live Regulation M-D collection pilot
+
+- Confirmed public M-D BO1 and BO3 API formats and implemented a bounded, resumable collector with separate raw and metadata files, kept out of Git.
+- Directly collected 25 BO1 and 25 BO3 games (50 total); all parsed successfully, with 600 previews, 312 disclosed sets, 1,248 moves and 382 observed selections. There were 84 complete and 16 partial sides, 33 rated replay records, and 13 known BO3 series.
+- BO3 had complete OTS on all 50 sides, compared with 2 of 50 BO1 sides; preserve this distinction for future analyses.
+- Local tests: 26 passed, three PostgreSQL integration tests skipped pending CI. The M-D dataset is saved privately, not committed or loaded into a persistent database.
+- Next: expand BO3 collection in bounded batches across dates, audit series leakage and validate M-D ingestion. See [[M-D Collection]].
