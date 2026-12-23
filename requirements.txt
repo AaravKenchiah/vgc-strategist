@@ -1,0 +1,2 @@
+# PostgreSQL adapter; parsing and exploratory reports remain stdlib-only.
+psycopg[binary]==3.2.10
