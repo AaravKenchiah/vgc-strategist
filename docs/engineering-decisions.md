@@ -148,3 +148,7 @@ See [[Replay Schema]] for the data contract and [[Data Sources]] for the verifie
 **Why:** Deliver a credible data engineering portfolio with a demonstrable recommendation baseline. Local Spark and Airflow keep learning practical before considering paid managed compute.
 
 **Tradeoff:** Budget notifications are not a spending cap. Promotional credits may have restrictions. The schedule depends on source availability, verified model inputs, and the cost/setup gates; advanced model or hosting work will be simplified if necessary.
+
+## M-D load verification
+
+Use an exact row-multiset reconciliation scoped to the current input battle IDs, rather than whole-database aggregate counts. This detects incorrect values even when row counts agree and permits a database to contain other datasets. Re-run the loader and require duplicate-only results; report parser rejections separately, fail on conflicts, and never delete existing rows. Verify the six tables and the three outcome/selection views. A separate bounded live-source CI smoke workflow tests the current regulation without committing or publishing raw data; source outages do not block the historical CI workflow. The private full checkpoint still requires local PostgreSQL verification.

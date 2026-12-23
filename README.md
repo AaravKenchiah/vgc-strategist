@@ -75,10 +75,12 @@ The current-format collector uses Pokémon Showdown’s documented replay search
 ```bash
 python -m src.collect_replays --limit-per-format 25
 python -m src.audit_collection
-python -m src.load_replays --input data/raw/reg_md.json --source-dataset "Pokemon Showdown"
+python -m src.verify_load --require-both-formats
 ```
 
 The default collects up to 25 new replays from each M-D ladder format, with at least one second between completed API requests. Reruns skip existing replay IDs and can add older games through bounded timestamp pagination. Use `--format bo3` to collect best-of-three replays separately (e.g. `--limit-per-format 50`). The collector stops on access errors or rate limits and preserves finished records. The manifest includes format, replay-level rating when disclosed, timestamps and exact-log SHA-256. Raw logs and manifest are ignored by Git.
+
+The verifier checks the private checkpoint against PostgreSQL across all six normalized tables and three derived views, including exact row reconciliation and a duplicate-only second load. It reports rejected inputs separately and does not overwrite conflicts. Use the same input filename and source attribution as the original load. No existing rows are deleted. The separate current-replay smoke workflow collects at most five public records per format and verifies the accepted rows in a disposable database; it does not upload raw logs or artifacts. The full locally collected checkpoint must still be verified on a machine with PostgreSQL.
 
 See [M-D Collection](docs/M-D%20Collection.md) for the pilot audit and caveats.
 

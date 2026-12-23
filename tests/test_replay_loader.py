@@ -5,10 +5,18 @@ from uuid import uuid4
 
 from src.load_replays import load_game, rows_for_replay
 from src.replay_parser import parse_replay
+from src.verify_load import expected_rows, verify, reconcile, VerificationError
 from test_replay_parser import fixture
 
 
 class LoaderRowsTests(unittest.TestCase):
+    def test_expected_statuses_distinguish_unknown_from_not_selected(self):
+        replay = parse_replay("example", [1, fixture()], "synthetic.json")
+        rows = expected_rows([replay])
+        self.assertEqual([row[4] for row in rows["member_selection_status"]].count("unknown"), 3)
+        self.assertEqual([row[4] for row in rows["member_selection_status"]].count("not_selected"), 2)
+        self.assertEqual(rows["side_outcomes"], [("example", "p1", "win"), ("example", "p2", "loss")])
+
     def test_table_grains_and_no_nickname_or_unknown_selection(self):
         replay = parse_replay("example", [1, fixture()], "synthetic.json")
         game, children = rows_for_replay(replay)
@@ -59,6 +67,18 @@ class LoaderIntegrationTests(unittest.TestCase):
             cursor.execute("SELECT side, selection_complete FROM vgc.side_selection_coverage WHERE battle_id = %s ORDER BY side",
                            (self.identifier,))
             self.assertEqual(cursor.fetchall(), [("p1", True), ("p2", False)])
+
+    def test_reconcile_current_format_and_catch_same_count_corruption(self):
+        replay = parse_replay(self.identifier, [1, self.log.replace("Reg M-B", "Reg M-D (Bo3)")], "synthetic.json")
+        result = verify(self.conn, [replay])
+        self.assertEqual(result["first_load"], {"inserted": 1})
+        self.assertEqual(result["repeat_load"], {"duplicate": 1})
+        self.assertEqual(result["verified_rows"]["member_selection_status"], 12)
+        with self.conn.cursor() as cursor:
+            cursor.execute("UPDATE vgc.preview_members SET species = %s WHERE battle_id = %s AND side = %s AND preview_slot = 1",
+                           ("Different", self.identifier, "p1"))
+        with self.assertRaisesRegex(VerificationError, "preview_members"):
+            reconcile(self.conn, [replay])
 
     def test_conflict_never_overwrites(self):
         self.assertEqual(load_game(self.conn, self.replay), "inserted")

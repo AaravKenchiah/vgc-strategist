@@ -28,7 +28,7 @@ Do not add a technology solely to list it on a resume. Spark is unnecessary for 
 
 ## AWS cost gate (before provisioning)
 
-Developer-approved project guardrail: **USD 10 per month before promotional credits**; actual-spend email notifications at USD 5, 8 and 10. Budget setup is pending confirmation; no AWS resources have been provisioned.
+Developer-approved project guardrail: **USD 10 per month before promotional credits**; actual-spend email notifications at USD 5, 8 and 10. Developer confirmed budget creation on December 22; no project AWS resources have been provisioned. Recheck current costs and credit applicability before deploying.
 
 Use [AWS Cost Management → Budgets](https://console.aws.amazon.com/cost-management/), create a recurring monthly fixed cost budget for the account, and exclude credits from the tracked cost if available in the interface (API equivalent: `CostTypes.IncludeCredit=false`). Choose actual thresholds, not forecast-only thresholds, and use a private verified email address; never commit addresses, account IDs or credentials. See [AWS budget creation](https://docs.aws.amazon.com/cost-management/latest/userguide/create-cost-budget.html), [cost types](https://docs.aws.amazon.com/aws-cost-management/latest/APIReference/API_budgets_CostTypes.html) and [budget pricing](https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/).
 

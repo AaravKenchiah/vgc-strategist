@@ -1,0 +1,36 @@
+name: Current replay ingestion smoke test
+
+on:
+  push:
+    branches: ["setup/**"]
+    paths:
+      - ".github/workflows/current-replay-check.yml"
+      - "src/verify_load.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  current-replays:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install PostgreSQL adapter
+        run: python3 -m pip install -r requirements.txt
+      - name: Generate ephemeral database password
+        run: printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+      - name: Collect bounded public M-D smoke sample
+        run: python3 -m src.collect_replays --limit-per-format 5 --max-pages 1 --delay 2
+      - name: Start PostgreSQL
+        run: docker compose up -d --wait
+      - name: Verify current replay load and duplicate-safe rerun
+        run: |
+          export PGPASSWORD="$POSTGRES_PASSWORD"
+          python3 -m src.verify_load --require-both-formats
+      - name: Remove ephemeral database and raw replay files
+        if: always()
+        run: |
+          docker compose down --volumes
+          rm -f data/raw/reg_md.json data/raw/reg_md_manifest.json
