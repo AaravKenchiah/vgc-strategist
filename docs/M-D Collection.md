@@ -54,9 +54,24 @@ The raw logs and manifest remain ignored by Git. A rerun resumes by ID, not by a
 
 All 50 games had a resolved winner. No exact duplicate log or parser rejection occurred. Parser accepted the BO3 label while retaining M-D as the regulation. This pilot demonstrates source feasibility only: the sample is recent, deliberately balanced by requested format, and based on voluntarily uploaded public replays. BO3 is much better for observing complete sets in this pilot, but BO1 and BO3 are different distributions. Do not use 50 games to train a production recommender or interpret the replay rating as the rating of both players.
 
+## Multi-date expansion (December 22 Pacific time)
+
+Collected 75 additional BO3 replays in bounded batches before noon UTC on December 8, 15 and 22, with a two-second delay after a temporary request/response failure. Existing checkpoints were retained. Final snapshot: 125 unique raw records; 124 accepted (25 BO1, 99 BO3), one rejected for incomplete opening. Accepted records contain 1,488 previews, 1,200 disclosed sets, 4,800 disclosed moves, 209 complete selection sides and 39 partial sides. All 198 accepted BO3 sides have full OTS. Replay-level ratings are present on 62 raw records (25 BO1, 37 BO3).
+
+```bash
+python -m src.audit_collection
+python -m src.audit_series --cutoff 2026-12-19
+```
+
+Accepted BO3 uploads cover four UTC dates: December 8 (25), 15 (25), 22 (24), and 23 (25). These represent 51 known series, with one observed game in 17 series, two in 20 and three in 14. Ten series lack an observed game one. Across series there are 61 distinct species compositions (12 repeated across series) and 152 distinct disclosed signatures (14 repeated across series).
+
+The candidate December 19 UTC holdout partitions 50 games / 25 series into train and 49 games / 26 series into holdout; no known series crosses the cutoff. Four compositions and seven disclosed signatures occur in both sets. This demonstrates why series grouping alone is insufficient to measure generalization to unseen teams; report repeated-team and unseen-team results separately. The sample is still small and unevenly sampled, not representative of the full metagame. No models have been fit.
+
+Snapshot SHA-256: raw `841bb229017b0159c803fe36656f2c2ed952d19d6d8161edd5101b7a8576b271`; manifest `c71d1a509e861397db76c0075a9325c39752489b2a14685f64c738d62b59703e`.
+
 ## Remaining work
 
-- Expand BO3 collection in bounded batches and over multiple days, retaining BO1 as a separate matchup data slice.
+- Continue bounded BO3 collection toward 1,000 accepted games across more dates, retaining BO1 as a separate matchup data slice.
 - Audit ratings, repeated teams, semantic duplicates and incomplete series. Group train/test splits by known series.
 - Load the collected M-D data into a persistent PostgreSQL instance (not yet executed for M-D). The M-B loader was already verified in CI.
 - Add verified legality and Champions stat allocation sources; OTS omits stat allocations, which are not inferred from replay logs.

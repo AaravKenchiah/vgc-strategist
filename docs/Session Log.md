@@ -96,3 +96,11 @@ updated: 2026-12-22
 - BO3 had complete OTS on all 50 sides, compared with 2 of 50 BO1 sides; preserve this distinction for future analyses.
 - Local tests: 26 passed, three PostgreSQL integration tests skipped pending CI. The M-D dataset is saved privately, not committed or loaded into a persistent database.
 - Next: expand BO3 collection in bounded batches across dates, audit series leakage and validate M-D ingestion. See [[M-D Collection]].
+
+## 2026-12-22 | Multi-date expansion and winter break roadmap
+
+- Expanded the live M-D archive snapshot to 125 records across four UTC dates; 124 accepted, 99 BO3 and 25 BO1. One incomplete opening was rejected. A transient collection failure was recovered from existing checkpoints at a slower request rate.
+- Added series and temporal audit with synthetic tests. Candidate time split: 50 train and 49 holdout BO3 games across 25 and 26 disjoint series; four species compositions and seven disclosed signatures overlap. Record repeated-team evaluation separately.
+- Local tests: 30 passed, three PostgreSQL integration tests skipped; M-D has not yet been loaded into a persistent database.
+- Set January 18, 2027 MVP deadline; approved a gross monthly AWS billing budget of $10 with actual alerts at $5, $8, $10. AWS budget configuration remains unconfirmed; no cloud services provisioned.
+- Next: verify M-D PostgreSQL load, expand BO3 collection in bounded batches, build leakage-safe features. See [[M-D Collection]] and [[Winter Break Plan]].
