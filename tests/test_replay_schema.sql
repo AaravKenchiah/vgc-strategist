@@ -16,7 +16,7 @@ SET CONSTRAINTS ALL IMMEDIATE;
 INSERT INTO vgc.preview_members
 SELECT '__schema_test__', s.side, n, 'Species ' || n
 FROM (VALUES ('p1'), ('p2')) AS s(side)
-CROSS JOIN generate_series(1, 6) AS n;
+CROSS JOIN generate_series(1, 6) AS slots(n);
 
 INSERT INTO vgc.pokemon_sets (battle_id, side, preview_slot, ability)
 VALUES ('__schema_test__', 'p1', 1, 'ExampleAbility');
@@ -30,9 +30,9 @@ INSERT INTO vgc.observed_selections VALUES
 DO $$
 BEGIN
     IF (SELECT outcome FROM vgc.side_outcomes
-        WHERE battle_id = '__schema_test__' AND side = 'p1') <> 'win'
+        WHERE battle_id = '__schema_test__' AND side = 'p1') IS DISTINCT FROM 'win'
         OR (SELECT outcome FROM vgc.side_outcomes
-            WHERE battle_id = '__schema_test__' AND side = 'p2') <> 'loss' THEN
+            WHERE battle_id = '__schema_test__' AND side = 'p2') IS DISTINCT FROM 'loss' THEN
         RAISE EXCEPTION 'side outcomes incorrect';
     END IF;
 
