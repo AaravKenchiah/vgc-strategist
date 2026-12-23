@@ -43,14 +43,20 @@ Other revealed selections: Sinistcha and Garchomp.
 
 Player 1 won. This is an observation, not evidence that these leads are universally optimal.
 
-## Open parser decisions
+## Parser design and unresolved implementation checks
 
-- Table grain and unique keys.
+- Table grain and unique keys are specified in [[Replay Schema]].
 - Separate original preview identity from battle-time forms and nicknames.
-- Track observed selections separately from unknown reserves.
+- Track observed selections separately from unknown reserves using the schema coverage and status views.
 - Distinguish known information at preview from later reveals to prevent leakage.
 - Avoid storing chat text or player display names unless necessary for the task.
 
 Reference: [Showdown simulator protocol](https://github.com/smogon/pokemon-showdown/blob/master/sim/SIM-PROTOCOL.md).
 
-Related: [[Data Sources]], [[engineering-decisions]].
+## Additional local observations
+
+All 648 sides in the sample have six preview entries and one distinct OTS payload. There are 664 OTS events (16 identical repeated side payloads), all before battle start. The packed payloads contain six entries each, separated by `]`; entries have 12 pipe-delimited fields in this sample. The mapping and semantics of these fields still need parser tests, especially Champions stat allocations.
+
+Known BO3 markers appear in 62 of 324 games, identifying 35 series. Do not treat absence of a marker as proof of a best-of-one.
+
+Related: [[Data Sources]], [[engineering-decisions]], [[Replay Schema]].

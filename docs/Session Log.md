@@ -53,3 +53,22 @@ updated: 2026-12-22
 - Discuss and agree on the full replay schema, especially battle and series identifiers, player-side grain, preview members, OTS, confirmed selection and unknown reserves.
 - Implement a general replay parser after the schema is agreed.
 - Audit completeness, semantic duplicates, BO3 series and current M-D data sources before introducing models.
+
+## 2026-12-22 | PostgreSQL schema design checkpoint
+
+### Completed
+
+- Developer selected PostgreSQL rather than SQLite for direct relational database experience.
+- Verified remote main still matches the locally tracked baseline before editing.
+- Designed six related tables plus side-outcome, selection-coverage and member-status views, with the migration in `sql/001_replay_schema.sql`.
+- Added local PostgreSQL 16 Compose configuration, an example environment file, and rollback-only SQL integrity checks.
+- Audited sample evidence for the schema: 648 six-member previews, 648 distinct per-side OTS payloads (664 events total; all pre-start), 62 games with recognized BO3 markers across 35 series.
+- Existing Python tests passed (7/7). Verified that environment secrets and data outputs are ignored by Git.
+- Live PostgreSQL validation is pending: Docker and PostgreSQL binaries are not installed in this workspace. The database has not been started and no real replays have been loaded.
+
+### Next session
+
+1. Review [[Replay Schema]], including how a complete selection differs from a partial selection.
+2. Initialize the PostgreSQL container on a machine with Docker and execute the SQL checks documented in the README.
+3. Implement the replay parser and transactional PostgreSQL loader after schema review.
+4. Continue dataset completeness and leakage audits before selecting model features.

@@ -16,9 +16,9 @@ updated: 2026-12-22
 
 **Current milestone:** Data feasibility.
 
-Completed: repository initialization, local clone, Python virtual environment, download of 324 historical Regulation M-B battles, successful execution of the exploration script, and a tested opening-pair feasibility report covering all 324 games. The full dataset has not been audited.
+Completed: repository initialization, local clone, Python virtual environment, download of 324 historical Regulation M-B battles, successful execution of the exploration script, and a tested opening-pair feasibility report covering all 324 games, and a normalized PostgreSQL schema with local Compose configuration. PostgreSQL runtime verification and the full dataset audit are pending.
 
-**Next action:** With the lead-pair proof of concept complete, agree on a structured data schema for a replay parser. Discuss table grain, identifiers, preview members, confirmed selections, missing information, and outcome labels before writing the parser. Then implement and test it on the sample.
+**Next action:** Review [[Replay Schema]], initialize PostgreSQL on a machine with Docker and run the schema checks. After schema review, implement and test the replay parser and transactional loader on the historical sample.
 
 > [!warning] Current regulation versus test data
 > As of 2026-12-22, the official Pokémon Champions regulation is M-D. The local M-B data is only for parser development. We have not collected or validated a current M-D training dataset. See [[Data Sources]].
@@ -29,6 +29,7 @@ Completed: repository initialization, local clone, Python virtual environment, d
 - [[engineering-decisions|Engineering decisions and tradeoffs]]
 - [[Data Sources|Datasets and feasibility]]
 - [[Replay Format|Replay format and parsing notes]]
+- [[Replay Schema|PostgreSQL schema and event mapping]]
 - [[Lead Pair Report|Opening-pair feasibility results]]
 - [[Session Log|Session checkpoints and progress]]
 

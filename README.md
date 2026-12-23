@@ -37,11 +37,32 @@ python src/lead_pairs.py
 
 The report writes `data/processed/lead_pairs.csv` with format, sorted lead species, appearances, wins and win percentage, and prints game-quality counts. The input and generated report stay out of Git. The report is descriptive, not a recommendation model; small samples and repeated best-of-three games can distort win rates. See [the feasibility notes](docs/Lead%20Pair%20Report.md).
 
+### Local PostgreSQL (schema setup)
+
+Install Docker with the Compose plugin first. From the repository root:
+
+```bash
+cp .env.example .env
+# Edit .env and replace the example password with your own.
+docker compose up -d --wait
+docker compose exec -T postgres psql -U vgc -d vgc -v ON_ERROR_STOP=1 < tests/test_replay_schema.sql
+```
+
+The local database is named `vgc`, listens on localhost port 5433 by default, and uses the private password in `.env`. Inspect the schema with:
+
+```bash
+docker compose exec postgres psql -U vgc -d vgc -c '\dt vgc.*'
+```
+
+Stop the server with `docker compose down`; the data volume remains intact. The SQL migration is run only on first initialization of a fresh volume. Never delete a volume containing needed data. No Python PostgreSQL driver is required yet because replay ingestion is not implemented. See [the replay schema design](docs/Replay%20Schema.md) for the relationships and validation rules. The PostgreSQL integration checks have been authored but have not been executed in the current workspace, which lacks a PostgreSQL server and Docker.
+
 ### Project structure
 
 - `data/raw/`: unchanged source files, excluded from Git.
 - `data/processed/`: derived data, excluded from Git.
 - `src/`: reusable source code.
+- `sql/`: versioned PostgreSQL schema migrations.
+- `compose.yaml`: local PostgreSQL container definition.
 - `notebooks/`: exploratory analyses.
 - `tests/`: automated checks as the parser develops.
 - `docs/`: requirements and decision log.

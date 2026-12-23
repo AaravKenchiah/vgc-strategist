@@ -92,3 +92,15 @@ See [[Home]] for the index and [[Session Log]] for checkpoints.
 **Tradeoff:** This script is deliberately not a full replay parser. It does not extract reserves, team sheets, stats or series identifiers. Exact duplicate log detection does not identify semantically duplicate replays. Different formats remain separate. Historical win rates, especially at low counts, are not recommendations or estimates of optimal lead choices.
 
 See [[Lead Pair Report]] for the verified sample counts.
+
+## 009: Use PostgreSQL for the normalized replay dataset
+
+**Decision:** The developer selected PostgreSQL immediately for hands-on data engineering instead of local SQLite followed by migration. Define six related tables for games, sides, previews, pre-start OTS sets, set moves and observed selections. Keep outcomes in the battle and derive per-side labels and selection coverage in views. Use a local PostgreSQL 16 container with a persistent volume and loopback-only port.
+
+**Why:** PostgreSQL provides practical experience in modeling, constraints, joins, indexes, transactions and operational setup while avoiding paid cloud resources. Explicit foreign keys preserve the source grain, and nullable details prevent inventing undisclosed information.
+
+**Alternative:** SQLite would be available through the standard library and simpler to initialize; flat CSV output is useful for analysis but cannot enforce relational integrity. The narrow lead-pair report continues to use Python alone.
+
+**Tradeoff:** PostgreSQL needs a running server and eventually a client driver. The current workspace provides neither PostgreSQL nor Docker. The migration and transactional SQL integrity checks are authored, but live PostgreSQL execution is pending. Keep Champions stat allocations out of this migration until encoding is verified. Cross-row validity and semantic duplicates remain parser/quality checks.
+
+See [[Replay Schema]] for the data contract and [[Data Sources]] for the verified sample evidence.

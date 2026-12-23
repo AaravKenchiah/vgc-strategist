@@ -17,7 +17,8 @@ Build a VGC practice and preparation assistant that generates a legal six-Pokém
 - [x] Set up the project repository and exploration script.
 - [x] Inspect the first raw JSON battle locally. Full dataset audit is still pending.
 - [x] Generate and validate an exploratory opening-pair report from the sample.
-- [ ] Design a schema and specify how events map to records.
+- [x] Design a PostgreSQL schema and specify how events map to records.
+- [ ] Initialize PostgreSQL and execute the schema integrity checks.
 - [ ] Implement and test a replay parser.
 - [ ] Measure data completeness, duplicates, regulation coverage and possible sampling bias.
 - [ ] Decide whether the data supports candidate models.

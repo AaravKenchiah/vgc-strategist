@@ -81,4 +81,4 @@ Local M-B sample: 324 games, 648 sides, all with six preview entries. Each side 
 
 The Compose configuration creates a local PostgreSQL 16 instance bound only to loopback (default host port 5433), a persistent database volume, and the initial migration. Use a private local password in `.env`. The migration runs on first initialization of an empty volume, not every restart.
 
-The schema is designed for the existing sample but ingestion is not implemented yet. Next: review schema, implement parsers and atomic game loading, test on synthetic cases and the raw sample, and report data quality.
+The schema is designed for the existing sample but ingestion is not implemented yet. The migration and SQL checks are committed; they have not been run against PostgreSQL because the current workspace lacks both a PostgreSQL runtime and Docker. The existing seven Python tests still pass. Follow the repository README to initialize the container and run the SQL checks. Next: review schema, implement parsers and atomic game loading, test on synthetic cases and the raw sample, and report data quality.
