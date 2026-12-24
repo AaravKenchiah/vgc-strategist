@@ -1,0 +1,3 @@
+# Optional local analytics environment; Java 17 or 21 is required for Spark.
+pyspark==4.0.1
+pyarrow==20.0.0

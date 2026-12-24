@@ -1,0 +1,45 @@
+name: Spark lake transformation checks
+
+on:
+  push:
+    branches: ["setup/**", main]
+    paths:
+      - "src/spark_lake.py"
+      - "src/lake_features.py"
+      - "src/analytics.py"
+      - "src/replay_parser.py"
+      - "tests/test_spark_lake.py"
+      - "requirements-spark.txt"
+      - ".github/workflows/spark-lake-check.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "tests/test_spark_lake.py"
+      - "requirements-spark.txt"
+      - ".github/workflows/spark-lake-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  spark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install optional Spark dependencies
+        run: python -m pip install -r requirements-spark.txt
+      - name: Validate leakage-safe features and Parquet/analytics parity
+        env:
+          VGC_TEST_SPARK: "1"
+          SPARK_LOCAL_IP: "127.0.0.1"
+        run: python -m unittest discover -s tests -p test_spark_lake.py -v
