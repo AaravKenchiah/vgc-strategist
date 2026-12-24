@@ -105,3 +105,13 @@ Candidate time split (Dec 19 UTC): 124 train BO3 games / 62 series, 97 holdout B
 Full checkpoint validated on PostgreSQL 16.2 standalone engine (no server socket): loaded 174 accepted games from the previous checkpoint, added 72 newly accepted games, and inserted zero rows on a subsequent repeat. Exact normalized rows and three outcome/selection views matched Python, and all four new analytical views agreed on every row. This is a separate SQL bulk-staging path; the normal Psycopg loader has been verified on historical and current smoke samples in CI but has not yet loaded all 246 M-D games on the Mac. See [[Analytical Views]].
 
 Raw SHA-256: `948c75ced17ad66db521d86a888d0dab150d019487e8250716b050a91ece5109`; manifest SHA-256: `64d694844bbc800d7308186642897dff792675d373b8a41af03ed23842ecf04b`.
+
+## Thirteen-date checkpoint (December 24 Pacific time)
+
+Added 100 public BO3 records in four bounded batches before noon UTC December 9, 11, 13 and 14. Preserved all previous records and metadata unchanged. Total 350 raw (325 BO3 and 25 BO1); 343 accepted (318 BO3 and 25 BO1, 98% overall). Seven exclusions: three incomplete openings, three unsupported identity replacements (all involve Hisuian Zoroark Illusion), and one ambiguous/unmatched species. Keep these quarantined; guessing the apparent species would corrupt selection labels and bias analysis.
+
+Accepted data: 686 sides, 4,116 previews, 3,828 disclosed sets, 15,310 moves, 2,631 observed selections, 591 complete sides and 95 partial sides. All 636 accepted BO3 sides have full OTS; 156 raw records have replay-level ratings. 163 observed BO3 series across 13 UTC upload dates; 33 series lack observed game 1. The Dec 19 cutoff has 221 train games / 114 series and 97 holdout games / 49 series; no known crossing series. 16 species compositions and 16 disclosed signatures overlap between partitions.
+
+The full snapshot was loaded through the normal Psycopg loader on a temporary PostgreSQL 16.2 server: 343 insertions, 343 duplicates on repeat, exact row reconciliation across all six tables and three views. Temporary server removed after validation; persistent Mac Compose remains separate. No AWS resources created.
+
+Raw SHA-256: `a524ecd42a0d671a12fa8849a057dd501d47f68ff74aa4f7e53b0d2909f8998d`; manifest SHA-256: `dcda699831596c12ed224d6d4617580f873ec07a6094989cf682f824cb7daa96`.

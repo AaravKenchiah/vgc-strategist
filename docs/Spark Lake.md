@@ -54,3 +54,28 @@ distributed transformation patterns and interoperable columnar storage; measure
 scaling before making any throughput claim. No AWS resources are created.
 
 See [[Analytical Views]], [[M-D Collection]], and [[engineering-decisions]].
+
+## Verified December 24 checkpoint
+
+350 raw games; 343 accepted games / 686 feature and 686 label rows.
+The 221 training BO3 games yield 442 sides, 97 holdout games yield 194
+sides, and 25 BO1 games yield 50 excluded sides. No known series overlaps.
+
+| Report | Descriptive rows | Train-only rows |
+| --- | ---: | ---: |
+| Species usage | 171 | 94 |
+| Lead pair performance | 250 | 164 |
+| Team compositions | 198 | 118 |
+| Directed species matchups | 3,607 | 2,039 |
+
+The entire Spark build including Parquet writes, reads, validation and optional
+benchmark took 39.355 seconds. Warm report-only medians (three repetitions,
+same four descriptive reports and input) were Python 0.054511 seconds and
+Spark 1.690444 seconds. Spark was about 31 times slower at this small scale;
+this is a correctness/portability demonstration, not a speedup. The normal
+Psycopg loader and PostgreSQL reports also matched the same checkpoint.
+
+[Schema workflow 51677139008](https://github.com/AaravKenchiah/vgc-strategist/actions/runs/51677139008)
+and [Spark workflow 51677139072](https://github.com/AaravKenchiah/vgc-strategist/actions/runs/51677139072)
+both passed, including the benchmark smoke test. The private Parquet lake and
+raw snapshot are not tracked in Git.

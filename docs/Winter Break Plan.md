@@ -2,7 +2,7 @@
 title: Winter break implementation plan
 status: in-progress
 target: 2027-01-18
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Winter break implementation plan
@@ -16,6 +16,8 @@ Target: a working, documented VGC preparation MVP by **January 18, 2027**. Prior
 | Jan 5–10 | Automation and modeling | Orchestrate reproducible, retry-safe local Airflow tasks; build preview-only features, series-aware evaluation and simple baselines before introducing complex models. |
 | Jan 11–15 | Recommendation MVP | Regulation-aware six-member candidate teams, lead and reserve ranking for practice, working API/UI, explicit missing-information handling and evaluation against baselines. |
 | Jan 16–18 | Verification and presentation | Validate end-to-end pipeline, document architecture and setup, run tests, review cloud cost/cleanup, and deliver a usable local or low-cost hosted demo. |
+
+**December 24 checkpoint:** Local Spark transformations and Parquet round-trip validation implemented ahead of the original Spark week. M-D collection expanded to 350 raw (318 accepted BO3). The full checkpoint passed normal Psycopg reconciliation on temporary PostgreSQL. S3, Glue, Athena, Airflow and model evaluation remain planned, not implemented.
 
 ## Priority if schedule becomes tight
 

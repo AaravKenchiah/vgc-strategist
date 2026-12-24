@@ -4,7 +4,7 @@ tags:
   - vgc
   - project
 status: in-progress
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # VGC Strategist
@@ -14,14 +14,14 @@ updated: 2026-12-22
 
 ## Resume here
 
-**Current milestone:** Data feasibility. Target MVP deadline: **2027-01-18**. See [[Winter Break Plan]].
+**Current milestone:** Data platform and cloud lake foundation. Target MVP deadline: **2027-01-18**. See [[Winter Break Plan]].
 
-Completed: repository initialization, local clone, Python virtual environment, download of 324 historical Regulation M-B battles, successful execution of the exploration script, and a tested opening-pair feasibility report covering all 324 games, and a normalized PostgreSQL schema with local Compose configuration. PostgreSQL schema checks passed in GitHub Actions. The replay parser and transactional loader are implemented; all 324 M-B games were parsed and loaded into PostgreSQL in CI, and the repeated load added no duplicates. See [[ETL Feasibility]] for the verified counts and remaining audit work.
+Completed: repository setup, tested replay ETL, PostgreSQL relational model, analytical views, M-D collection, and local Spark/Parquet transformations. The latest private snapshot contains 350 games (343 accepted, 318 BO3); the normal Psycopg loader inserted all 343 in a temporary PostgreSQL server and reconciled a duplicate-only rerun. Preview-only feature tables and separate outcome/selection labels use a chronological known-series split. See [[Spark Lake]] and [[M-D Collection]].
 
-**Next action:** Expand the current 250-game M-D snapshot toward 1,000 accepted BO3 games. The full 246 accepted games have been reconciled in isolated standalone PostgreSQL; the four analytical views pass SQL/Python parity. Next: investigate rejected identity replacements, implement leakage-safe training feature tables, and run the same private snapshot through the normal local Docker/Psycopg interface.
+**Next action:** Expand toward 1,000 accepted BO3 games, set up a private S3 lake with least-privilege access after confirming the cost gate, register the Parquet tables in Glue and query via Athena; evaluate simple recommendation baselines once data quality permits.
 
-> [!warning] Current regulation versus test data
-> As of 2026-12-22, the official Pokémon Champions regulation is M-D. The local M-B data is only for parser development. We have collected 250 M-D games, of which 246 passed parsing (221 BO3); the sample is not a representative training dataset yet. See [[Data Sources]].
+> [!warning] Sample limitations
+> M-D public uploaded games are not representative of all play. Keep BO1 separate, quarantine unsupported Illusion and incomplete/ambiguous cases, and avoid outcome or within-series leakage.
 
 ## Knowledge map
 
@@ -35,6 +35,7 @@ Completed: repository initialization, local clone, Python virtual environment, d
 - [[ETL Feasibility|Replay ETL and quality audit]]
 - [[M-D Collection|Current-format collection and audit]]
 - [[Analytical Views|SQL and Python analytical reports]]
+- [[Spark Lake|Validated Spark and partitioned Parquet]]
 - [[Session Log|Session checkpoints and progress]]
 
 ## Planned scope
