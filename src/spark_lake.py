@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import tempfile
+from statistics import median
 import time
 
 from src.analytics import REPORTS, assert_parity, reference
@@ -108,7 +109,31 @@ def canonical_rows(rows):
     return sorted(json.dumps(row, sort_keys=True, ensure_ascii=False) for row in rows)
 
 
-def spark_build(spark, replays, cutoff, output):
+def aggregation_benchmark(df, replays):
+    # Compare warmed report computation and collection, excluding I/O and setup.
+    df.count()
+    expected = reference(replays)
+
+    def spark_reports():
+        return {name: [row.asDict(recursive=True) for row in frame.collect()]
+                for name, frame in aggregate_spark(df).items()}
+
+    assert_parity(expected, spark_reports())
+    python_times, spark_times = [], []
+    for _ in range(3):
+        start = time.perf_counter()
+        py = reference(replays)
+        python_times.append(time.perf_counter() - start)
+        start = time.perf_counter()
+        sp = spark_reports()
+        spark_times.append(time.perf_counter() - start)
+        assert_parity(py, sp)
+    return {"scope": "all four descriptive reports; warm computation and result collection, no startup or Parquet I/O",
+            "repetitions": 3, "python_median_seconds": round(median(python_times), 6),
+            "spark_median_seconds": round(median(spark_times), 6)}
+
+
+def spark_build(spark, replays, cutoff, output, benchmark=False):
     df = split_sides(spark, replays, cutoff).cache()
     try:
         expected_features, expected_labels = reference_tables(replays, cutoff)
@@ -139,7 +164,10 @@ def spark_build(spark, replays, cutoff, output):
                     raise ValueError(f"unexpected rows: {scope}/{name}")
             assert_parity(expected, actual)
             reports[scope] = {name: len(rows) for name, rows in actual.items()}
-        return {"split_sides": split_counts, "reports": reports}
+        result = {"split_sides": split_counts, "reports": reports}
+        if benchmark:
+            result["benchmark"] = aggregation_benchmark(df, replays)
+        return result
     finally:
         df.unpersist()
 
@@ -149,6 +177,7 @@ def main():
     cli.add_argument("--input", type=Path, default=ROOT / "data/raw/reg_md.json")
     cli.add_argument("--cutoff", required=True, help="UTC date YYYY-MM-DD")
     cli.add_argument("--output", type=Path, required=True, help="fresh output directory under data/processed")
+    cli.add_argument("--benchmark", action="store_true", help="benchmark warm report generation")
     args = cli.parse_args()
     cutoff = datetime.strptime(args.cutoff, "%Y-%m-%d").replace(tzinfo=timezone.utc)
     manifest_path = args.input.with_name(args.input.stem + "_manifest.json")
@@ -169,7 +198,7 @@ def main():
     try:
         with tempfile.TemporaryDirectory(dir=args.output.parent, prefix=".staging-") as tmp:
             staging = Path(tmp) / "lake"
-            report = spark_build(spark, replays, cutoff, staging)
+            report = spark_build(spark, replays, cutoff, staging, benchmark=args.benchmark)
             meta = {"backend": "pyspark", "cutoff_utc": cutoff.isoformat(),
                     "input_sha256": input_sha, "source_manifest_sha256": manifest_sha,
                     "quality": dict(quality), "seconds_including_validation": round(time.monotonic()-start, 3),

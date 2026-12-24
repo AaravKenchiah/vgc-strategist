@@ -80,7 +80,7 @@ python -m src.verify_load --require-both-formats
 
 The default collects up to 25 new replays from each M-D ladder format, with at least one second between completed API requests. Reruns skip existing replay IDs and can add older games through bounded timestamp pagination. Use `--format bo3` to collect best-of-three replays separately (e.g. `--limit-per-format 50`). The collector stops on access errors or rate limits and preserves finished records. The manifest includes format, replay-level rating when disclosed, timestamps and exact-log SHA-256. Raw logs and manifest are ignored by Git.
 
-The verifier checks the private checkpoint against PostgreSQL across all six normalized tables and three derived views, including exact row reconciliation and a duplicate-only second load. It reports rejected inputs separately and does not overwrite conflicts. Use the same input filename and source attribution as the original load. No existing rows are deleted. The separate current-replay smoke workflow collects at most five public records per format and verifies the accepted rows in a disposable database; it does not upload raw logs or artifacts. The full locally collected checkpoint must still be verified on a machine with PostgreSQL.
+The verifier checks the private checkpoint against PostgreSQL across all six normalized tables and three derived views, including exact row reconciliation and a duplicate-only second load. It reports rejected inputs separately and does not overwrite conflicts. Use the same input filename and source attribution as the original load. No existing rows are deleted. The separate current-replay smoke workflow collects at most five public records per format and verifies the accepted rows in a disposable database; it does not upload raw logs or artifacts. The full private checkpoint has also been verified using a temporary PostgreSQL server; the developer's persistent Mac Compose database remains separate.
 
 See [M-D Collection](docs/M-D%20Collection.md) for the pilot audit and caveats.
 
@@ -94,6 +94,17 @@ python -m src.analytics --backend postgres --check-parity
 ```
 
 Without a running database, `python -m src.analytics` generates the same four reports using an independent Python implementation. The CSVs are private ignored artifacts; each view preserves denominators, sample counts, regulation and format. See [Analytical Views](docs/Analytical%20Views.md) for the exact definitions, limitations, and optional offline PostgreSQL verification.
+
+### Local PySpark and Parquet lake
+
+Install Java 21 and optional Spark requirements, then generate a versioned lake:
+
+```bash
+python -m pip install -r requirements-spark.txt
+SPARK_LOCAL_IP=127.0.0.1 python -m src.spark_lake --cutoff 2026-12-19 --output data/processed/lake-md --benchmark
+```
+
+Run after collection finishes. Spark writes separate team-preview features and observed-selection labels, grouped chronological BO3 splits, and two scopes of the four analytical reports. Parquet rows and report cells are validated against independent Python logic before publishing. The manifest records hashes, counts, and optional warm aggregation benchmarks. See [Spark Lake](docs/Spark%20Lake.md). Spark CI uses a synthetic fixture; the private snapshot is not published.
 
 ### Project structure
 

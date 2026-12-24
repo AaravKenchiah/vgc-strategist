@@ -28,9 +28,12 @@ Build a VGC practice and preparation assistant that generates a legal six-Pokém
 - [x] Verify a separate live M-D smoke sample in PostgreSQL, reconcile exact rows and confirm repeat-load idempotence.
 - [x] Load the full private M-D checkpoint in isolated standalone PostgreSQL and reconcile exact values.
 - [x] Implement and validate usage, lead pair, team composition and species matchup views.
-- [ ] Run full private M-D checkpoint verification with the normal Psycopg loader in the persistent local Docker database.
+- [x] Verify the full private M-D checkpoint with the normal Psycopg loader in temporary PostgreSQL.
+- [ ] Initialize the developer's persistent local Docker database if needed.
 - [ ] Expand current data across dates and evaluate semantic duplicates, representativeness and sampling bias.
-- [ ] Decide whether the data supports candidate models.
+- [x] Build preview-only Spark feature and label Parquet tables with a known-series chronological split.
+- [x] Validate Spark report and Parquet parity with independent Python.
+- [ ] Decide whether the data supports candidate models; evaluate transparent baselines.
 
 Outputs: a working parser and a feasibility report with measured counts.
 

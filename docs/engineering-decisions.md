@@ -151,8 +151,16 @@ See [[Replay Schema]] for the data contract and [[Data Sources]] for the verifie
 
 ## M-D load verification
 
-Use an exact row-multiset reconciliation scoped to the current input battle IDs, rather than whole-database aggregate counts. This detects incorrect values even when row counts agree and permits a database to contain other datasets. Re-run the loader and require duplicate-only results; report parser rejections separately, fail on conflicts, and never delete existing rows. Verify the six tables and the three outcome/selection views. A separate bounded live-source CI smoke workflow tests the current regulation without committing or publishing raw data; source outages do not block the historical CI workflow. The private full checkpoint still requires local PostgreSQL verification.
+Use an exact row-multiset reconciliation scoped to the current input battle IDs, rather than whole-database aggregate counts. This detects incorrect values even when row counts agree and permits a database to contain other datasets. Re-run the loader and require duplicate-only results; report parser rejections separately, fail on conflicts, and never delete existing rows. Verify the six tables and the three outcome/selection views. A separate bounded live-source CI smoke workflow tests the current regulation without committing or publishing raw data; source outages do not block the historical CI workflow. The private full checkpoint has been verified in temporary standalone and networked PostgreSQL; the persistent Mac Compose database remains separate.
 
 ## Analytical layer
 
 Use ordinary SQL views over the normalized schema, instead of duplicating data or adding a warehouse before it is needed. Separate regulation and ladder format; count eligible preview sides for descriptive usage, count only resolved wins/losses for win rate, and condition estimates on verified lead or bring evidence. Canonical sorted arrays preserve unordered leads and team compositions. Directed species matchups are preview co-occurrence, not individual combat outcomes. Keep raw counts and NULL rates for undefined denominators. The Python reference independently verifies SQL results and enables local reporting. See [[Analytical Views]]. For later model evaluation, compute outcome-dependent aggregate features exclusively on training groups and never use holdout outcomes.
+
+## 015: Separate preview feature and post-battle label Parquet tables
+
+**Decision:** Use an explicit side-grain schema and native Spark group/join and aggregation operations. Preserve the pure Python reference as an independent correctness oracle and use atomic staging for versioned Parquet outputs. Keep IDs as join/audit metadata, and separate full descriptive outcomes from train-only aggregates.
+
+**Why:** This produces portable typed columnar datasets for eventual S3/Athena, reduces outcome leakage risk, and makes transformation changes testable against SQL/Python. A known-series chronological split protects against within-series overlap.
+
+**Tradeoff:** Local Spark adds startup and shuffle overhead; the tiny dataset does not need distributed processing. Raw parsing still happens in Python memory. Repeated teams, incomplete series, public replay bias, missing OTS, and quarantined Illusion replacements remain limitations. No model should consume outcomes or its own labels via historical aggregates, even in training. Run warmed report-only timings and avoid presenting local Spark as a speed improvement without evidence.

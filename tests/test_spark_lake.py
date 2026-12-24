@@ -64,9 +64,12 @@ class SparkIntegrationTests(unittest.TestCase):
         spark.sparkContext.setLogLevel("ERROR")
         try:
             with tempfile.TemporaryDirectory() as tmp:
-                report = spark_build(spark, sample(), CUTOFF, Path(tmp) / "lake")
+                report = spark_build(spark, sample(), CUTOFF, Path(tmp) / "lake", benchmark=True)
                 self.assertEqual(report["split_sides"], {"train": 2, "holdout": 2, "excluded": 8})
                 self.assertTrue(all(n > 0 for n in report["reports"]["descriptive"].values()))
                 self.assertTrue(all(n > 0 for n in report["reports"]["train_only"].values()))
+                self.assertEqual(report["benchmark"]["repetitions"], 3)
+                self.assertGreaterEqual(report["benchmark"]["python_median_seconds"], 0)
+                self.assertGreaterEqual(report["benchmark"]["spark_median_seconds"], 0)
         finally:
             spark.stop()
