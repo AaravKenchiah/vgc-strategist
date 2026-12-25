@@ -106,6 +106,21 @@ SPARK_LOCAL_IP=127.0.0.1 python -m src.spark_lake --cutoff 2026-12-19 --output d
 
 Run after collection finishes. Spark writes separate team-preview features and observed-selection labels, grouped chronological BO3 splits, and two scopes of the four analytical reports. Parquet rows and report cells are validated against independent Python logic before publishing. The manifest records hashes, counts, and optional warm aggregation benchmarks. See [Spark Lake](docs/Spark%20Lake.md). Spark CI uses a synthetic fixture; the private snapshot is not published.
 
+### AWS data lake (prepared, not deployed)
+
+The CloudFormation template and offline-first AWS publisher are ready in
+`infra/aws-lake.json` and `src/aws_lake.py`. Run a local read-only plan:
+
+```bash
+python -m pip install -r requirements-aws.txt pyarrow==20.0.0
+python -m src.aws_lake plan --lake data/processed/lake-md-350
+```
+
+Deployment requires authorized AWS credentials and budget confirmation. Follow
+[AWS Lake](docs/AWS%20Lake.md) for change-set review, S3 publication, Glue
+partition registration, Athena parity checks, and cleanup. No credentials or
+raw datasets are committed.
+
 ### Project structure
 
 - `data/raw/`: unchanged source files, excluded from Git.

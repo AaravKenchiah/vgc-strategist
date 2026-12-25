@@ -33,6 +33,8 @@ Build a VGC practice and preparation assistant that generates a legal six-Pokém
 - [ ] Expand current data across dates and evaluate semantic duplicates, representativeness and sampling bias.
 - [x] Build preview-only Spark feature and label Parquet tables with a known-series chronological split.
 - [x] Validate Spark report and Parquet parity with independent Python.
+- [x] Implement private S3/Glue/Athena infrastructure and offline snapshot publishing/verification.
+- [ ] Deploy to authorized AWS account after cost gate; verify live Athena results.
 - [ ] Decide whether the data supports candidate models; evaluate transparent baselines.
 
 Outputs: a working parser and a feasibility report with measured counts.

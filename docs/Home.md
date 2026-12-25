@@ -18,7 +18,7 @@ updated: 2026-12-24
 
 Completed: repository setup, tested replay ETL, PostgreSQL relational model, analytical views, M-D collection, and local Spark/Parquet transformations. The latest private snapshot contains 350 games (343 accepted, 318 BO3); the normal Psycopg loader inserted all 343 in a temporary PostgreSQL server and reconciled a duplicate-only rerun. Preview-only feature tables and separate outcome/selection labels use a chronological known-series split. See [[Spark Lake]] and [[M-D Collection]].
 
-**Next action:** Expand toward 1,000 accepted BO3 games, set up a private S3 lake with least-privilege access after confirming the cost gate, register the Parquet tables in Glue and query via Athena; evaluate simple recommendation baselines once data quality permits.
+**Next action:** The AWS CloudFormation template, offline publication plan, Glue registration and Athena verification code are ready. Authenticate with a non-root role, verify the cost gate, deploy privately and run live parity checks; continue expanding toward 1,000 accepted BO3 games. See [[AWS Lake]].
 
 > [!warning] Sample limitations
 > M-D public uploaded games are not representative of all play. Keep BO1 separate, quarantine unsupported Illusion and incomplete/ambiguous cases, and avoid outcome or within-series leakage.
@@ -36,6 +36,7 @@ Completed: repository setup, tested replay ETL, PostgreSQL relational model, ana
 - [[M-D Collection|Current-format collection and audit]]
 - [[Analytical Views|SQL and Python analytical reports]]
 - [[Spark Lake|Validated Spark and partitioned Parquet]]
+- [[AWS Lake|Private cloud data lake and deployment runbook]]
 - [[Session Log|Session checkpoints and progress]]
 
 ## Planned scope

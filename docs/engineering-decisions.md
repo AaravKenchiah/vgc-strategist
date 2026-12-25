@@ -164,3 +164,16 @@ Use ordinary SQL views over the normalized schema, instead of duplicating data o
 **Why:** This produces portable typed columnar datasets for eventual S3/Athena, reduces outcome leakage risk, and makes transformation changes testable against SQL/Python. A known-series chronological split protects against within-series overlap.
 
 **Tradeoff:** Local Spark adds startup and shuffle overhead; the tiny dataset does not need distributed processing. Raw parsing still happens in Python memory. Repeated teams, incomplete series, public replay bias, missing OTS, and quarantined Illusion replacements remain limitations. No model should consume outcomes or its own labels via historical aggregates, even in training. Run warmed report-only timings and avoid presenting local Spark as a speed improvement without evidence.
+
+## 016: Explicit cloud catalog and bounded on-demand SQL
+
+Use CloudFormation for one private SSE-S3 bucket, Glue database and dedicated
+Athena workgroup. Keep local Spark instead of paying for managed ETL; register
+partition locations directly from validated Parquet rather than run crawlers.
+Use full content-addressed snapshot prefixes, safe S3 partition paths and
+conditional writes with SHA-256 conflict checks; use a separate table namespace
+per snapshot. Enforce 100 MiB per-query cutoff, encrypted and expiring result
+files. Entire local report parity is checked before publishing; live Athena
+verification will compare counts by partition and exact report values.
+Tradeoff: explicit metadata registration and old snapshot cleanup are our
+responsibility; no live cloud verification is claimed until authenticated.

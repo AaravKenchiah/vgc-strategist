@@ -127,3 +127,17 @@ updated: 2026-12-22
 - Implemented preview-only features and separate selection/outcome labels, grouped chronological series splits, and local PySpark Parquet ETL. Ran actual Spark on all 343 accepted games: 442 train, 194 holdout, 50 excluded sides; every feature, label and report row verified against Python. The descriptive reports contain 171 species usage, 250 lead pairs, 198 team compositions, 3,607 directed matchups; train-only reports contain 94, 164, 118 and 2,039 rows respectively. Warm median Python 0.054511 s versus Spark 1.690444 s; full verified Spark execution including benchmark 39.355 s. Spark is not faster on this sample.
 - [Schema CI](https://github.com/AaravKenchiah/vgc-strategist/actions/runs/51677139008) and [Spark CI](https://github.com/AaravKenchiah/vgc-strategist/actions/runs/51677139072) passed. Private raw/manifest versions advanced without publishing raw data. The generated lake is excluded from version control.
 - Next: continue bounded sampling toward 1,000 accepted BO3; configure a private S3/Glue/Athena lake after reviewing costs and least-privilege access. Build baseline recommendation evaluation without holdout leakage; reused teams and incomplete series remain limitations. No AWS resources provisioned; January 18 target unchanged.
+
+## 2026-12-24 | AWS lake offline foundation
+
+- Prepared CloudFormation for private S3, Glue database and an Athena workgroup
+  with 100 MiB scan cutoff, encrypted results and seven-day result expiry.
+- Added offline plan and optional boto3 publisher with exact local Python
+  parity, conditional immutable uploads, explicit partition registration and
+  Athena verification. Current 350-replay plan passed: 33 objects, 2,881,467
+  bytes, 10 tables. Raw/Parquet files remain private.
+- Six offline AWS contract tests passed using synthetic Parquet and SDK stubs;
+  no live AWS credentials or resources were used. Deploy via a reviewed
+  change set after budget confirmation and authenticated non-root access.
+- Next: connect AWS Data Analytics or use a named temporary CLI profile;
+  execute stack deployment, publish and verify live Athena queries.
