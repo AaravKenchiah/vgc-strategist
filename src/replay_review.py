@@ -80,7 +80,9 @@ class Active:
         if condition == "0 fnt":
             self.hp_fraction, self.fainted, self.status = 0.0, True, None
             return
-        match = HP.fullmatch(condition)
+        # Downloaded Showdown HTML stores fractional HP with an escaped slash.
+        # Normalize only the HP field, not arbitrary log content.
+        match = HP.fullmatch(condition.replace(r"\/", "/"))
         if not match:
             # Unknown HP is not the same as full HP.
             self.hp_fraction = None

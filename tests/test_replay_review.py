@@ -38,6 +38,11 @@ class ReviewTests(unittest.TestCase):
             self.assertNotIn(phrase, serialized)
         self.assertEqual(review(example(), "p2")["result"], "loss")
 
+    def test_downloaded_html_escaped_hp(self):
+        log = example().replace("100/100", r"100\/100").replace("30/100 par", r"30\/100 par")
+        a, b = review(example(), "p1"), review(log, "p1")
+        self.assertEqual(a, b)
+
     def test_public_split(self):
         log = example().replace("|-damage|p1a: Nick|0 fnt",
                                 "|split|p1\n|-damage|p1a: Nick|17/123\n|-damage|p1a: Nick|0 fnt")
