@@ -1,0 +1,74 @@
+|gametype|doubles
+|tier|[Gen 9 Champions] VGC 2026 Reg M-D (Bo3)
+|player|p1|Example One
+|player|p2|Example Two
+|clearpoke
+|poke|p1|Incineroar, L50
+|poke|p1|Rillaboom, L50
+|poke|p1|Garchomp, L50
+|poke|p1|Rotom-Wash, L50
+|poke|p1|Gardevoir, L50
+|poke|p1|Talonflame, L50
+|poke|p2|Arcanine, L50
+|poke|p2|Milotic, L50
+|poke|p2|Gengar, L50
+|poke|p2|Scizor, L50
+|poke|p2|Dragonite, L50
+|poke|p2|Umbreon, L50
+|start
+|switch|p1a: Incineroar|Incineroar, L50|100/100
+|switch|p1b: Rillaboom|Rillaboom, L50|100/100
+|switch|p2a: Arcanine|Arcanine, L50|100/100
+|switch|p2b: Milotic|Milotic, L50|100/100
+|turn|1
+|move|p1a: Incineroar|Fake Out|p2b: Milotic
+|-damage|p2b: Milotic|89/100
+|move|p1b: Rillaboom|Wood Hammer|p2b: Milotic
+|-damage|p2b: Milotic|0 fnt
+|faint|p2b: Milotic
+|-damage|p1b: Rillaboom|75/100
+|move|p2a: Arcanine|Flare Blitz|p1b: Rillaboom
+|-damage|p1b: Rillaboom|30/100
+|-damage|p2a: Arcanine|82/100
+|switch|p2b: Gengar|Gengar, L50|100/100
+|turn|2
+|switch|p1b: Rotom-Wash|Rotom-Wash, L50|100/100
+|move|p2b: Gengar|Shadow Ball|p1b: Rotom-Wash
+|-damage|p1b: Rotom-Wash|52/100
+|move|p1a: Incineroar|Knock Off|p2b: Gengar
+|-damage|p2b: Gengar|35/100
+|move|p2a: Arcanine|Will-O-Wisp|p1b: Rotom-Wash
+|-status|p1b: Rotom-Wash|brn
+|turn|3
+|move|p1a: Incineroar|Flare Blitz|p2b: Gengar
+|-damage|p2b: Gengar|0 fnt
+|faint|p2b: Gengar
+|-damage|p1a: Incineroar|68/100
+|move|p2a: Arcanine|Extreme Speed|p1b: Rotom-Wash
+|-damage|p1b: Rotom-Wash|13/100 brn
+|switch|p2b: Dragonite|Dragonite, L50|100/100
+|turn|4
+|move|p1b: Rotom-Wash|Hydro Pump|p2a: Arcanine
+|-miss|p1b: Rotom-Wash|p2a: Arcanine
+|move|p2a: Arcanine|Extreme Speed|p1b: Rotom-Wash
+|-damage|p1b: Rotom-Wash|0 fnt
+|faint|p1b: Rotom-Wash
+|move|p2b: Dragonite|Earthquake|p1a: Incineroar
+|-crit|p1a: Incineroar
+|-damage|p1a: Incineroar|0 fnt
+|faint|p1a: Incineroar
+|switch|p1a: Garchomp|Garchomp, L50|100/100
+|switch|p1b: Rillaboom|Rillaboom, L50|30/100
+|turn|5
+|move|p2a: Arcanine|Flare Blitz|p1b: Rillaboom
+|-damage|p1b: Rillaboom|0 fnt
+|faint|p1b: Rillaboom
+|move|p1a: Garchomp|Rock Slide|p2a: Arcanine
+|-damage|p2a: Arcanine|18/100
+|move|p2b: Dragonite|Dragon Claw|p1a: Garchomp
+|-damage|p1a: Garchomp|35/100
+|turn|6
+|move|p2b: Dragonite|Extreme Speed|p1a: Garchomp
+|-damage|p1a: Garchomp|0 fnt
+|faint|p1a: Garchomp
+|win|Example Two

@@ -3,10 +3,14 @@ on:
   push:
     branches: ["setup/**", main]
     paths:
+      - "src/review_inference.py"
+      - "src/review_web.py"
+      - "web/**"
       - "src/compare_models.py"
       - "src/turn_lake.py"
       - "src/replay_review.py"
       - "src/review_model.py"
+      - "tests/test_review_web.py"
       - "tests/test_compare_models.py"
       - "requirements-models.txt"
       - ".github/workflows/model-check.yml"
@@ -14,6 +18,8 @@ on:
     branches: [main]
     paths:
       - "src/**"
+      - "web/**"
+      - "tests/test_review_web.py"
       - "tests/test_compare_models.py"
       - "requirements-models.txt"
       - ".github/workflows/model-check.yml"
@@ -34,3 +40,9 @@ jobs:
         env:
           VGC_TEST_MODELS: "1"
         run: python -m unittest discover -s tests -p test_compare_models.py -v
+      - name: Check portable inference and local HTTP review
+        env:
+          VGC_TEST_MODELS: "1"
+        run: python -m unittest discover -s tests -p test_review_web.py -v
+      - name: Check frontend JavaScript syntax
+        run: node --check web/app.js

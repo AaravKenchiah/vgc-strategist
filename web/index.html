@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VGC Strategist | Replay Review</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark" aria-hidden="true">V</span> VGC Strategist <span class="brand-sub">/ Replay review</span></div>
+  <span class="local"><span class="dot"></span> Local analysis</span>
+</header>
+<main>
+  <section class="page-head">
+    <div><h1>Replay review</h1><p>Find turning points in a completed VGC battle.</p></div>
+    <button class="secondary" id="demo" type="button">Load example</button>
+  </section>
+  <form id="upload" class="upload panel">
+    <div class="file-field"><label for="file">Replay file</label><input id="file" type="file" accept=".json,.log,.txt"><span class="hint">Showdown JSON or plain-text log · stays on this computer</span></div>
+    <fieldset><legend>Your perspective</legend><div class="segment">
+      <label><input type="radio" name="side" value="p1" checked><span>Player 1</span></label>
+      <label><input type="radio" name="side" value="p2"><span>Player 2</span></label>
+    </div></fieldset>
+    <button class="primary" id="analyze" type="submit">Analyze replay <span aria-hidden="true">→</span></button>
+  </form>
+  <p id="status" role="status" aria-live="polite"></p>
+  <section id="results" hidden>
+    <div class="review-head"><div><span id="source" class="source"></span><h2 id="format"></h2></div><span id="outcome" class="tag"></span></div>
+    <div class="stats">
+      <article class="panel metric"><span>Logged turns</span><strong id="turn-count"></strong></article>
+      <article class="panel metric"><span>Largest estimated drop</span><strong id="drop"></strong><small id="drop-label"></small></article>
+      <article class="panel metric"><span>Observed review points</span><strong id="point-count"></strong></article>
+    </div>
+    <div class="layout">
+      <section class="panel chart-panel">
+        <div class="panel-header"><div><h2>Estimated win probability</h2><p>At the start of each logged turn</p></div><span class="tag subtle" id="model-tag"></span></div>
+        <div id="chart-wrap"><canvas id="chart" role="img" aria-label="Estimated win probability at turn starts"></canvas></div>
+        <p id="no-model" class="notice" hidden></p>
+        <div id="chart-footer" class="legend"><span class="legend-line"></span> Your estimated probability <span class="threshold"></span> 50%</div>
+        <p id="model-note" class="hint">Exploratory model, not independently validated. A probability change is not proof of a misplay.</p>
+        <div class="turn-nav"><button class="secondary" id="prev" aria-label="Previous turn" type="button">‹</button><div id="turn-buttons" role="group" aria-label="Select turn"></div><button class="secondary" id="next" aria-label="Next turn" type="button">›</button></div>
+      </section>
+      <section class="panel board-panel">
+        <div class="panel-header"><div><h2 id="board-title">Turn state</h2><p>Publicly observed at turn start</p></div></div>
+        <div class="selected-prob"><span>Your estimate</span><strong id="selected-prob"></strong></div>
+        <div id="boards"></div>
+        <div id="conditions" class="conditions"></div>
+      </section>
+      <section class="panel events-panel">
+        <div class="panel-header"><div><h2 id="events-title">Turn events</h2><p>Events in recorded order</p></div><span class="tag subtle" id="event-count"></span></div>
+        <div id="events" class="event-list"></div>
+      </section>
+      <section class="panel points-panel">
+        <div class="panel-header"><div><h2>Review opportunities</h2><p>Inspect the evidence, not a move grade</p></div></div>
+        <div id="points"></div>
+      </section>
+    </div>
+    <section class="panel caveats"><details><summary>Model scope and reconstruction limitations</summary><ul id="limitations"></ul><p id="untracked"></p></details></section>
+  </section>
+</main>
+<footer>Independent educational project · Completed battles only</footer>
+</body>
+</html>

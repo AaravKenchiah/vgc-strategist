@@ -44,6 +44,29 @@ SOURCE_SCHEMA = (META_SCHEMA + f",own_active {ACTIVE},opponent_active {ACTIVE},"
                  "own_prior_faints int,opponent_prior_faints int")
 
 
+def review_rows(report):
+    """Shared training/inference feature rows without outcome or identity metadata."""
+    fainted = Counter()
+    for turn in report["turns"]:
+        ctx = turn["start_context"]
+        for side, opponent in (("p1", "p2"), ("p2", "p1")):
+            row = {"side": side, "turn": turn["turn"],
+                   "weather": ctx["weather"], "field_effects": ctx["field_effects"]}
+            for prefix, player in (("own", side), ("opponent", opponent)):
+                row.update({
+                    f"{prefix}_active": [dict(slot=s[-1], **m) for s, m in turn["start"].items() if s.startswith(player)],
+                    f"{prefix}_preview": report["preview"][player],
+                    f"{prefix}_side_effects": ctx["side_effects"][player],
+                    f"{prefix}_mega_observed": ctx["mega_observed"][player],
+                    f"{prefix}_prior_moves": [{"move": m, "count": n} for m,n in sorted(ctx["prior_move_counts"][player].items())],
+                    f"{prefix}_revealed_items": ctx["revealed_items"][player],
+                    f"{prefix}_revealed_abilities": ctx["revealed_abilities"][player],
+                    f"{prefix}_prior_faints": fainted[player],
+                })
+            yield row
+        fainted.update(e["side"] for e in turn["events"] if e["kind"] == "faint")
+
+
 def source_rows(raw, games):
     """Use start snapshots only; maintain faint count from strictly earlier turns."""
     features, labels, quality = [], [], Counter()
@@ -54,30 +77,14 @@ def source_rows(raw, games):
             quality[f"review rejected: {exc}"] += 1
             continue
         quality["review accepted"] += 1
-        fainted = Counter()
-        for turn in report["turns"]:
-            ctx = turn["start_context"]
-            for side, opponent in (("p1", "p2"), ("p2", "p1")):
-                meta = dict(battle_id=game.battle_id, side=side, turn=turn["turn"],
-                            series_id=game.series_id, regulation=game.regulation,
-                            ladder="bo3" if game.format.endswith("(Bo3)") else "bo1",
-                            upload_day=game.uploaded_at.date().isoformat())
-                row = {**meta, "weather": ctx["weather"], "field_effects": ctx["field_effects"]}
-                for prefix, player in (("own", side), ("opponent", opponent)):
-                    row.update({
-                        f"{prefix}_active": [dict(slot=s[-1], **m) for s, m in turn["start"].items() if s.startswith(player)],
-                        f"{prefix}_preview": report["preview"][player],
-                        f"{prefix}_side_effects": ctx["side_effects"][player],
-                        f"{prefix}_mega_observed": ctx["mega_observed"][player],
-                        f"{prefix}_prior_moves": [{"move": m, "count": n} for m,n in sorted(ctx["prior_move_counts"][player].items())],
-                        f"{prefix}_revealed_items": ctx["revealed_items"][player],
-                        f"{prefix}_revealed_abilities": ctx["revealed_abilities"][player],
-                        f"{prefix}_prior_faints": fainted[player],
-                    })
-                features.append(row)
-                outcome = "tie" if game.result == "tie" else "win" if game.winner_side == side else "loss"
-                labels.append({**meta, "outcome": outcome})
-            fainted.update(e["side"] for e in turn["events"] if e["kind"] == "faint")
+        for row in review_rows(report):
+            meta = dict(battle_id=game.battle_id, side=row["side"], turn=row["turn"],
+                        series_id=game.series_id, regulation=game.regulation,
+                        ladder="bo3" if game.format.endswith("(Bo3)") else "bo1",
+                        upload_day=game.uploaded_at.date().isoformat())
+            features.append({**meta, **row})
+            outcome = "tie" if game.result == "tie" else "win" if game.winner_side == row["side"] else "loss"
+            labels.append({**meta, "outcome": outcome})
     return features, labels, dict(quality)
 
 

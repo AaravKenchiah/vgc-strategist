@@ -1,0 +1,41 @@
+# Local replay review interface
+
+A browser-based, loopback-only viewer for completed VGC doubles logs. The application uses plain HTML/CSS/JavaScript, a Python standard-library HTTP server, and portable JSON inference. It does not require a running database, Spark, Airflow, AWS or an LLM. No uploads are saved or sent over the internet.
+
+## Run locally
+
+From the repository root, Python 3.12 recommended:
+
+```bash
+python3 -m src.review_web
+```
+
+Open http://127.0.0.1:8000. The application starts with a synthetic six-turn example; without a model it reports events and observed states but no probabilities. Press Ctrl+C to stop. Select a completed Showdown JSON containing a `log` field, or a plain-text protocol log; select your player side. HTML replay files, replay URLs, live matches and remote hosting are not implemented.
+
+To generate the portable model from the trusted private benchmark:
+
+```bash
+python -m pip install -r requirements-models.txt
+python -m src.review_inference --benchmark data/processed/model-benchmark-md-450-v2 --output data/processed/review-model-extended-v1.json
+python -m src.review_web --model data/processed/review-model-extended-v1.json
+```
+
+Export to a new filename if the destination exists. The server reads only a local JSON model path supplied at launch; never load untrusted joblib files. The weights remain outside public Git. A downloaded trusted portable JSON can be provided directly with the `--model` argument. The inference runtime itself uses only the standard library.
+
+## Behavior
+
+- Player 1 / Player 2 orientation, completed win/loss/tie, turn count, observed review points.
+- Select any logged turn from the chart or keyboard-accessible turn buttons. The view initially selects the largest negative change to the next recorded turn start when one exists.
+- Probability trace is a model estimate at each observed **turn start**. No forced 0%/100% terminal point; the observed outcome is reported separately. No prediction for records outside the evaluated M-D BO3 format or when the local model is absent.
+- Active board with reported HP, status, observed boost stages, recorded field/weather/side conditions, ordered event evidence, and review observations. No exact hidden HP, names/chat, unobserved reserves, or simulated moves.
+- Locally processed uploads (8 MiB request limit); no persistence, no arbitrary file serving, no credentials or network calls. The HTTP listener binds only to 127.0.0.1, checks Host and Origin, and uses a restrictive content security policy. This is a single-user development server, not a hardened multi-user production service.
+- Probability chart is exploratory. The previously explored 78-series holdout is not an independent final test. Turn-to-turn changes are not causal action values; do not label mistakes or propose optimal moves until mechanics and counterfactual evaluation are validated.
+
+## Verification
+
+- The shared training/inference feature extraction reproduced 5,986 modeled perspective vectors from 415 real BO3 games exactly within 1e-12 against the existing Parquet vectors.
+- Portable JSON inference matched all 2,993 benchmark physical-turn probabilities (maximum absolute discrepancy 2.22e-16). This is implementation parity, not new model evaluation.
+- Standard suite: 82 discovered, 73 passed and 9 optional skips. Seven dedicated web/inference tests passed with ML dependencies enabled, including real synthetic model parity, perspective complementarity, unsupported formats, no outcome/last-event leakage, actual loopback HTTP upload, privacy, origin and request limits. JavaScript syntax checked with Node.
+- Browser rendering/interaction smoke could not run locally because the Chromium executable is absent. The page and API are implemented and HTTP-tested; visual layout and real browser interaction still require verification.
+
+Next: verify actual browser behavior, freeze the provisional model, obtain a fresh independent test window, and develop a validated mechanics simulator. No cloud publication performed.

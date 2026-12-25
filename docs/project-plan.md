@@ -49,7 +49,8 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [x] Track active species, reported HP, statuses, switches, forms, moves, faint events and observational review points.
 - [x] Verify timeline parser on the private accepted checkpoint and synthetic tests.
 - [x] Fit and evaluate an exploratory public-board logistic winner model against coin-flip and faint-only baselines with known-series temporal separation.
-- [ ] Build a local replay-upload UI with evidence, timeline and probability chart.
+- [x] Implement a local replay-upload UI with evidence, timeline and probability chart; verify backend HTTP workflow.
+- [ ] Verify the UI in a real browser on desktop/mobile.
 - [x] Persist versioned richer public turn features and outcomes in separate private Parquet tables with native Spark transformations and Python round-trip parity.
 - [ ] Integrate the turn lake into local orchestration.
 - [x] Compare logistic regression, random forest and XGBoost using the new pre-turn dataset and series-aware evaluation.

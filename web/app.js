@@ -1,0 +1,176 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (cls) n.className = cls; return n; };
+const percent = x => typeof x === "number" ? (x * 100).toFixed(1) + "%" : "—";
+const pp = x => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x * 100).toFixed(1) + " pp";
+const human = x => String(x).replaceAll("_", " ").replace(/^./, c => c.toUpperCase());
+let report = null, selected = 0, current = null, busy = false, pointsOnCanvas = [];
+function setStatus(text, error = false) { $("status").textContent = text; $("status").classList.toggle("error", error); }
+function loading(flag) {
+  busy = flag; $("analyze").disabled = flag; $("demo").disabled = flag;
+  document.querySelectorAll('input[name="side"],#file').forEach(n => n.disabled = flag);
+}
+const getSide = () => document.querySelector('input[name="side"]:checked').value;
+async function submitReplay(input) {
+  if (busy) return;
+  loading(true); setStatus("Analyzing completed replay…");
+  try {
+    const body = JSON.stringify({side:getSide(), format:input.format, content:input.content});
+    if (new TextEncoder().encode(body).length > 8 * 1024 * 1024) throw new Error("Replay request exceeds the 8 MiB limit.");
+    const response = await fetch("/api/review",{method:"POST",headers:{"Content-Type":"application/json"},body});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Review unavailable.");
+    current = input;
+    report = data;
+    selected = 0;
+    render(input.demo);
+    setStatus(input.demo ? "Example loaded. Upload your own completed replay to review it." : "Replay analyzed locally.");
+  } catch (e) {
+    report = null; current = null; $("results").hidden = true;
+    setStatus(e instanceof Error ? e.message : "Review unavailable.",true);
+  } finally { loading(false); }
+}
+$("upload").addEventListener("submit",async e => {
+  e.preventDefault();
+  const file = $("file").files[0];
+  if (!file) {setStatus("Choose a completed replay file first.",true);return;}
+  if (file.size > 8 * 1024 * 1024) {setStatus("Replay file exceeds the 8 MiB limit.",true);return;}
+  try { await submitReplay({format:file.name.toLowerCase().endsWith(".json")?"json":"log",content:await file.text(),demo:false}); }
+  catch {setStatus("Could not read this file.",true);}
+});
+async function loadDemo(){
+  if (busy) return;
+  try {const r=await fetch("/demo.log");if(!r.ok)throw new Error();$("file").value="";await submitReplay({format:"log",content:await r.text(),demo:true});}
+  catch{setStatus("Example unavailable.",true);}
+}
+$("demo").addEventListener("click",loadDemo);
+document.querySelectorAll('input[name="side"]').forEach(n=>n.addEventListener("change",()=>{if(current)submitReplay(current);}));
+$("prev").addEventListener("click",()=>selectTurn(selected-1));
+$("next").addEventListener("click",()=>selectTurn(selected+1));
+function render(demo) {
+  $("results").hidden = false;
+  $("source").textContent = demo ? "Synthetic example · not a real battle" : "Uploaded replay";
+  $("format").textContent = report.format;
+  $("outcome").textContent = report.result === "tie" ? "Tie" : report.result === "win" ? "Victory" : "Defeat";
+  $("outcome").className = "tag "+report.result;
+  $("turn-count").textContent = report.turn_count;
+  $("point-count").textContent = Object.values(report.review_point_counts).reduce((a,b)=>a+b,0);
+  const changes = report.turns.map((t,i)=>({t,i})).filter(({t})=>typeof t.change_to_next_turn==="number" && t.change_to_next_turn<0).sort((a,b)=>a.t.change_to_next_turn-b.t.change_to_next_turn);
+  $("drop").textContent = changes.length ? pp(changes[0].t.change_to_next_turn) : "—";
+  $("drop-label").textContent = changes.length ? "Turn "+changes[0].t.turn+" → "+report.turns[changes[0].i+1].turn : report.probability_model.available?"No estimated drop between turn starts":"Model unavailable";
+  $("model-tag").textContent = report.probability_model.available ? "Extended logistic" : "Not available";
+  $("chart-wrap").hidden = !report.probability_model.available;
+  $("chart-footer").hidden = !report.probability_model.available;
+  $("no-model").hidden = report.probability_model.available;
+  $("no-model").textContent = report.probability_model.reason || "";
+  $("model-note").hidden = !report.probability_model.available;
+  $("limitations").replaceChildren(...report.limitations.map(x=>el("li",x)));
+  const untracked = Object.entries(report.untracked_mechanic_counts);
+  $("untracked").textContent = untracked.length ? "Untracked event counts: "+untracked.map(([k,v])=>k+" ("+v+")").join(", ") : "No untracked events reported by this parser. This does not imply full mechanics coverage.";
+  $("turn-buttons").replaceChildren(...report.turns.map((t,i)=>{
+    const button=el("button","T"+t.turn,"turn-button");
+    button.type="button";button.setAttribute("aria-label","Turn "+t.turn+(report.probability_model.available?", "+percent(t.estimated_win_probability_at_start):""));
+    button.addEventListener("click",()=>selectTurn(i));
+    return button;
+  }));
+  selectTurn(changes.length ? changes[0].i : 0);
+}
+function selectTurn(i){
+  if(!report || i<0 || i>=report.turns.length)return;
+  selected=i;
+  const t=report.turns[i];
+  [...$("turn-buttons").children].forEach((b,j)=>{b.classList.toggle("active",i===j);b.setAttribute("aria-pressed",String(i===j));});
+  const b=$("turn-buttons").children[i]; if(b) $("turn-buttons").scrollLeft=b.offsetLeft-$("turn-buttons").children[0].offsetLeft;
+  $("prev").disabled=i===0;$("next").disabled=i===report.turns.length-1;
+  $("board-title").textContent="Turn "+t.turn+" state";
+  $("events-title").textContent="Turn "+t.turn+" events";
+  $("event-count").textContent=t.events.length+" events";
+  $("selected-prob").textContent=percent(t.estimated_win_probability_at_start);
+  const boards=$("boards");boards.replaceChildren();
+  for(const side of [report.perspective,report.perspective==="p1"?"p2":"p1"]){
+    boards.append(el("div",side===report.perspective?"Your active Pokémon":"Opponent active Pokémon","side-label"));
+    const grid=el("div",undefined,"mon-grid");
+    for(const slot of [side+"a",side+"b"]){
+      const m=t.start[slot], box=el("div",undefined,"mon");
+      if(!m){box.append(el("strong","Not observed"));grid.append(box);continue;}
+      box.append(el("strong",m.species));
+      const meta=el("div",undefined,"mon-meta");
+      meta.append(el("span",m.fainted?"Fainted":m.status?m.status.toUpperCase():"No status"),el("span",percent(m.hp_fraction)));
+      box.append(meta);
+      if(typeof m.hp_fraction==="number"){
+        const bar=el("progress",undefined,"hp"+(m.hp_fraction<.35?" low":""));
+        bar.max=1;bar.value=m.hp_fraction;bar.setAttribute("aria-label",m.species+" reported HP");box.append(bar);
+      }
+      const boosts=Object.entries(m.boosts).filter(([,n])=>n!==0).map(([s,n])=>s.toUpperCase()+" "+(n===null?"?":n>0?"+"+n:n));
+      if(boosts.length)box.append(el("div",boosts.join(" · "),"boosts"));
+      grid.append(box);
+    }
+    boards.append(grid);
+  }
+  const ctx=t.start_context, yours=ctx.side_effects[report.perspective], opponent=ctx.side_effects[report.perspective==="p1"?"p2":"p1"];
+  $("conditions").replaceChildren(el("div","Weather: "+(ctx.weather||"Not recorded")),el("div","Field: "+(ctx.field_effects.join(" · ")||"None recorded")),el("div","Your side: "+(yours.join(" · ")||"None recorded")),el("div","Opponent: "+(opponent.join(" · ")||"None recorded")));
+  $("events").replaceChildren(...(t.events.length?t.events.map(e=>{
+    const row=el("div",undefined,"event"), k=el("span",human(e.kind),"kind "+e.kind);
+    row.append(k,el("p",describe(e)));return row;
+  }):[el("p","No tracked events on this turn.","empty")]));
+  $("points").replaceChildren();
+  if(typeof t.change_to_next_turn==="number" && t.change_to_next_turn<0){
+    const card=el("div",undefined,"point");card.append(el("strong",pp(t.change_to_next_turn)+" to the next turn start"),el("p","Review all intervening events. This change is not attributable to any single action."));$("points").append(card);
+  }
+  for(const p of t.review_points){
+    const card=el("div",undefined,"point");card.append(el("strong",human(p.category)),el("p",p.explanation));$("points").append(card);
+  }
+  if(!$("points").children.length)$("points").append(el("p","No flagged observations for this turn.","empty"));
+  draw();
+}
+function describe(e){
+  const side=e.slot?.slice(0,2)===report.perspective?"Your ":"Opponent ";
+  const who=e.species?side+e.species:e.slot?side+e.slot.slice(-1):"";
+  switch(e.kind){
+    case "move":return who+" used "+e.move+(e.target_slot?" → "+e.target_slot:"");
+    case "damage":case "heal":case "sethp":return who+": "+percent(e.previous_hp_fraction)+" → "+percent(e.hp_fraction)+" HP";
+    case "entry":return who+(e.forced_drag?" was dragged in":" entered")+" ("+percent(e.hp_fraction)+" HP)";
+    case "faint":return who+" fainted";
+    case "status":return who+": "+(e.status||"status cleared");
+    case "form_change":return who+" changed form";
+    case "signal":return who+": "+human(e.signal);
+    case "weather":return e.weather||"Weather cleared";
+    case "side_effect":return (e.side===report.perspective?"Your side":"Opponent side")+": "+e.effect+(e.active?" began":" ended");
+    case "field_effect":return e.effect+(e.active?" began":" ended");
+    case "public_reveal":return who+": "+human(e.reveal_type)+" observed";
+    default:return Object.entries(e).filter(([k,v])=>k!=="kind"&&v!==null&&typeof v!=="object").map(([k,v])=>human(k)+": "+String(v)).join(" · ")||human(e.kind);
+  }
+}
+function draw(){
+  if(!report?.probability_model.available)return;
+  const canvas=$("chart"), rect=canvas.getBoundingClientRect();
+  if(!rect.width||!rect.height)return;
+  const dpr=window.devicePixelRatio||1;
+  canvas.width=Math.round(rect.width*dpr);canvas.height=Math.round(rect.height*dpr);
+  const c=canvas.getContext("2d");c.scale(dpr,dpr);
+  const W=rect.width,H=rect.height,l=45,r=16,top=14,bottom=30,h=H-top-bottom,w=W-l-r;
+  const y=p=>top+(1-p)*h,x=i=>l+(report.turns.length===1?w/2:i*w/(report.turns.length-1));
+  c.font="11px system-ui";c.textBaseline="middle";
+  for(const p of [0,.25,.5,.75,1]){
+    c.strokeStyle=p===.5?"#718699":"#253440";c.setLineDash(p===.5?[4,5]:[]);c.beginPath();c.moveTo(l,y(p));c.lineTo(W-r,y(p));c.stroke();c.fillStyle="#94a5b6";c.textAlign="right";c.fillText(Math.round(p*100)+"%",l-8,y(p));
+  }
+  c.setLineDash([]);pointsOnCanvas=report.turns.map((t,i)=>[x(i),y(t.estimated_win_probability_at_start)]);
+  if(pointsOnCanvas.length>1){
+    const gradient=c.createLinearGradient(0,top,0,H);gradient.addColorStop(0,"#61e1b941");gradient.addColorStop(1,"#61e1b900");
+    c.beginPath();c.moveTo(pointsOnCanvas[0][0],H-bottom);for(const [a,b] of pointsOnCanvas)c.lineTo(a,b);c.lineTo(pointsOnCanvas.at(-1)[0],H-bottom);c.closePath();c.fillStyle=gradient;c.fill();
+  }
+  c.beginPath();pointsOnCanvas.forEach(([a,b],i)=>i?c.lineTo(a,b):c.moveTo(a,b));c.strokeStyle="#61e1b9";c.lineWidth=2.5;c.stroke();
+  c.lineWidth=1;const chosen=pointsOnCanvas[selected];c.strokeStyle="#94a5b6";c.setLineDash([3,4]);c.beginPath();c.moveTo(chosen[0],top);c.lineTo(chosen[0],H-bottom);c.stroke();c.setLineDash([]);
+  for(const [i,[a,b]] of pointsOnCanvas.entries()){
+    c.fillStyle=i===selected?"#e9fff6":"#61e1b9";c.beginPath();c.arc(a,b,i===selected?5:3,0,Math.PI*2);c.fill();
+    if(i===0||i===pointsOnCanvas.length-1||i%Math.ceil(pointsOnCanvas.length/Math.max(2,Math.floor(w/48)))===0){c.fillStyle="#94a5b6";c.textAlign="center";c.fillText("T"+report.turns[i].turn,a,H-10);}
+  }
+}
+$("chart").addEventListener("click",e=>{
+  if(!pointsOnCanvas.length)return;
+  const x=e.clientX-$("chart").getBoundingClientRect().left;
+  const i=pointsOnCanvas.reduce((best,p,j)=>Math.abs(p[0]-x)<Math.abs(pointsOnCanvas[best][0]-x)?j:best,0);
+  selectTurn(i);
+});
+new ResizeObserver(draw).observe($("chart-wrap"));
+loadDemo();

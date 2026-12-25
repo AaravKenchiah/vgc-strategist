@@ -138,6 +138,28 @@ series-weighted turn accuracy (73.18%). See [Model Benchmark](docs/Model%20Bench
 for the split, probability metrics and limitations. These are exploratory
 observed-state estimates, not causal move grades. No model weights are committed.
 
+### Local replay review app
+
+Run the loopback-only viewer (Python 3.12, no dependencies needed for timeline-only mode):
+
+```bash
+python3 -m src.review_web
+```
+
+Open http://127.0.0.1:8000. Upload a completed Showdown JSON or protocol log
+and select your perspective. For the provisional probability model, export
+the trusted local benchmark to a new private JSON file and start with it:
+
+```bash
+python -m src.review_inference --benchmark data/processed/model-benchmark-md-450-v2 --output data/processed/review-model-extended-v1.json
+python3 -m src.review_web --model data/processed/review-model-extended-v1.json
+```
+
+The export uses the optional model requirements above; the server itself needs
+only Python. Probabilities are limited to M-D BO3 and are exploratory; the
+viewer does not grade decisions or simulate alternatives. No uploads are saved.
+See [Replay Interface](docs/Replay%20Interface.md) for limitations and tests.
+
 ### AWS data lake (deployed and verified)
 
 The CloudFormation template and offline-first AWS publisher are ready in

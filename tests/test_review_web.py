@@ -1,0 +1,124 @@
+"""Data-only inference and loopback replay upload tests."""
+import copy
+import json
+import os
+from http.client import HTTPConnection
+from http.server import HTTPServer
+from pathlib import Path
+import threading
+import unittest
+
+from src.compare_models import FEATURE_NAMES, predict, samples, train_candidates, vector
+from src.replay_review import review
+from src.review_inference import annotate, probability, validate_model
+from src.review_web import analyze, handler
+from src.turn_lake import python_derived, review_rows
+from test_compare_models import synthetic_tables
+from test_turn_lake import example
+
+
+def model_fixture():
+    n=len(FEATURE_NAMES)
+    return {"version":1,"model":"extended_logistic","turn_schema":1,
+            "feature_names":list(FEATURE_NAMES),"mean":[0.]*n,
+            "scale":[1.]*n,"coefficients":[1.]+[.04]*(n-1),
+            "lake_sha256":"a"*64,"artifact_sha256":"b"*64}
+
+
+class InferenceTests(unittest.TestCase):
+    def test_feature_parity_and_symmetry(self):
+        features,_=synthetic_tables()
+        actual=list(review_rows(review(example(),"p1")))
+        expected=[r for r in features if r["battle_id"]=="a"]
+        self.assertEqual([vector({**r,**python_derived(r)}) for r in actual],
+                         [vector(r) for r in expected])
+        a=annotate(review(example(),"p1"),model_fixture())
+        b=annotate(review(example(),"p2"),model_fixture())
+        for p,q in zip(a["turns"],b["turns"],strict=True):
+            self.assertAlmostEqual(p["estimated_win_probability_at_start"]+q["estimated_win_probability_at_start"],1)
+        self.assertNotIn("change_to_next_turn",a["turns"][-1])
+        for pre,post in zip(a["turns"],a["turns"][1:]):
+            self.assertAlmostEqual(pre["change_to_next_turn"],post["estimated_win_probability_at_start"]-pre["estimated_win_probability_at_start"])
+
+    def test_future_independence_and_scope(self):
+        original=review(example(),"p1")
+        changed=copy.deepcopy(original)
+        changed["result"]="loss"
+        changed["turns"][-1]["events"].append({"kind":"faint","side":"p1"})
+        a,b=[annotate(r,model_fixture()) for r in (original,changed)]
+        self.assertEqual([t["estimated_win_probability_at_start"] for t in a["turns"]],
+                         [t["estimated_win_probability_at_start"] for t in b["turns"]])
+        for modified,m in [(example().replace("M-D (Bo3)","M-B (Bo3)"),model_fixture()),
+                          (example().replace("M-D (Bo3)","M-D"),model_fixture()),(example(),None)]:
+            r=annotate(review(modified,"p1"),m)
+            self.assertFalse(r["probability_model"]["available"])
+            self.assertTrue(all("estimated_win_probability_at_start" not in t for t in r["turns"]))
+
+    def test_invalid_model(self):
+        for key,value in [("scale",[0]*45),("mean",[float("nan")]*45),("coefficients",[]),("feature_names",[])]:
+            with self.assertRaises(ValueError):
+                validate_model({**model_fixture(),key:value})
+
+    @unittest.skipUnless(os.getenv("VGC_TEST_MODELS")=="1","requires optional local ML dependencies")
+    def test_portable_prediction_matches_trained_estimator(self):
+        f,l=synthetic_tables()
+        data=samples(f,l)
+        scaler,estimator=train_candidates(data["train"])["extended_logistic"]
+        model={**model_fixture(),"mean":scaler.mean_.tolist(),"scale":scaler.scale_.tolist(),"coefficients":estimator.coef_[0].tolist()}
+        expected=predict("extended_logistic",(scaler,estimator),data["holdout"])
+        for sample,p in zip(data["holdout"],expected,strict=True):
+            self.assertAlmostEqual(probability(model,sample.own,sample.other),p,places=12)
+
+
+class HTTPTests(unittest.TestCase):
+    def setUp(self):
+        self.server=HTTPServer(("127.0.0.1",0),handler(model_fixture()))
+        self.thread=threading.Thread(target=self.server.serve_forever,daemon=True)
+        self.thread.start()
+        self.port=self.server.server_port
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join()
+
+    def request(self,path="/api/review",body=None,headers=None,method="POST"):
+        c=HTTPConnection("127.0.0.1",self.port,timeout=5)
+        try:
+            c.request(method,path,body,headers or {})
+            r=c.getresponse()
+            return r.status,r.read(),dict(r.getheaders())
+        finally:
+            c.close()
+
+    def test_upload_and_privacy(self):
+        for kind,content in [("log",example()),("json",json.dumps({"log":example()}))]:
+            status,body,headers=self.request(body=json.dumps({"format":kind,"content":content,"side":"p1"}),headers={"Content-Type":"application/json"})
+            self.assertEqual(status,200)
+            self.assertEqual(headers["Cache-Control"],"no-store")
+            self.assertTrue(json.loads(body)["probability_model"]["available"])
+            for s in (b"Player One",b"Private name",b"Nick"):
+                self.assertNotIn(s,body)
+        status,body,_=self.request(body=json.dumps({"format":"log","content":example().replace("|win|Player One",""),"side":"p1"}),headers={"Content-Type":"application/json"})
+        self.assertEqual(status,400)
+        self.assertNotIn(b"Player One",body)
+
+    def test_local_origin_and_static_allowlist(self):
+        self.assertEqual(self.request("/",method="GET")[0],200)
+        self.assertEqual(self.request("/demo.log",method="GET")[0],200)
+        self.assertEqual(self.request("/../data/raw/reg_md.json",method="GET")[0],404)
+        self.assertEqual(self.request("/",headers={"Host":"malicious.invalid"},method="GET")[0],403)
+        self.assertEqual(self.request(body="{}",headers={"Content-Type":"application/json","Origin":"https://malicious.invalid"})[0],403)
+        self.assertEqual(self.request(body="{}",headers={"Content-Type":"text/plain"})[0],415)
+        self.assertEqual(self.request(body="",headers={"Content-Type":"application/json","Content-Length":str(9*1024*1024)})[0],413)
+        self.assertEqual(self.request(body="{",headers={"Content-Type":"application/json"})[0],400)
+
+    def test_demo(self):
+        demo=Path(__file__).resolve().parents[1]/"web/demo.log"
+        r=analyze({"format":"log","content":demo.read_text(),"side":"p1"},model_fixture())
+        self.assertEqual(r["turn_count"],6)
+        self.assertEqual(r["result"],"loss")
+
+
+if __name__=="__main__":
+    unittest.main()
