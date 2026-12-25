@@ -2,10 +2,7 @@
 
 ## Status
 
-Cloud deployment is **not performed** until an authenticated non-root account
-and the cost gate are confirmed. The infrastructure template and publisher are
-implemented and tested offline, including the private 350-replay dry run.
-No AWS credentials are used in CI. No AWS resources are created by `plan`.
+CloudFormation stack `vgc-lake` reached **CREATE_COMPLETE** in Ohio on December 25, 2026, using a scoped non-root IAM identity after cost approval. The bucket public access block, private policy, SSE-S3 encryption, ownership, lifecycle, Glue database and Athena workgroup controls were verified through live APIs. The snapshot prefix is empty: file publication, catalog tables and live Athena parity are still pending because the development workspace cannot resolve the project S3 endpoint. The offline 350-replay dry run passed again. No AWS credentials are used in CI. No AWS resources are created by `plan`.
 
 ## Design
 
@@ -68,10 +65,10 @@ Use the AWS CLI v2 and a named profile from an IAM or federated identity with
 temporary credentials; prefer IAM Identity Center if configured. Never use the
 root account, share access keys in chat or put credentials in the repo.
 [AWS CLI IAM Identity Center instructions](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html).
-For the dedicated IAM identity, configure console access privately and enable MFA. Use browser-based temporary development credentials via the current AWS CLI: `aws login --profile vgc` (select the non-root session). The project-scoped policy template is `infra/vgc-deployer-policy.json`; substitute the account ID only in memory or in ignored private configuration. The IAM identity has no account administration or access-key creation grants. The AWS managed `SignInLocalDevelopmentAccess` policy supports temporary OAuth credentials. Do not enable AWS Organizations just for this project; it may change the free account plan.
+For the dedicated IAM identity, configure console access privately and enable MFA. Use browser-based temporary development credentials via the current AWS CLI: `aws login --profile vgc` (select the non-root session). The project-scoped policy template is `infra/vgc-deployer-policy.json`; substitute the account ID only in memory or in ignored private configuration. The IAM identity has no account administration or access-key creation grants. The AWS managed `SignInLocalDevelopmentAccess` policy supports temporary CLI OAuth credentials. The separate AWS managed `AWSMCPSignInOAuthAccessPolicy` enables MCP OAuth authentication; it grants no downstream service permissions. Do not enable AWS Organizations just for this project; it may change the free account plan.
 
 Use the AWS Data Analytics connection in ChatGPT if available and authorized,
-or perform the following commands yourself. Ensure deployment privileges are
+or perform the following commands yourself. **If the stack is already CREATE_COMPLETE, skip the change-set creation and execution steps; proceed to publication using the existing stack.** Ensure deployment privileges are
 limited to this project's resources. Before deploying, verify the budget
 and check existing stack, database and workgroup names for conflicts. Do not
 modify unrelated resources.

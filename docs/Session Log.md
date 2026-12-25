@@ -148,3 +148,10 @@ updated: 2026-12-22
 - Prepared a deterministic private bucket name, scoped deployment IAM policy template and named change-set workflow. CloudFormation static lint passed and AWS IAM Access Analyzer reported no policy findings.
 - Set up a dedicated project identity with the scoped managed policy and temporary console OAuth sign-in policy. Verified no access keys or console password existed; the developer must configure sign-in and MFA privately before actual deployment.
 - Seven offline AWS tests passed. Live stack creation, object upload, catalog registration and Athena parity remain pending. No cloud data services provisioned.
+
+## 2026-12-25 | Live AWS infrastructure deployment
+
+- Confirmed dedicated non-root deployment identity after adding AWS's MCP-specific OAuth policy. Reviewed the validated CloudFormation change set: four additions and no modifications or deletions of unrelated resources.
+- Executed the change set after the approved cost exception. Stack reached CREATE_COMPLETE in Ohio. Live APIs confirmed private S3 policy, all four public access blocks, SSE-S3, bucket-owner-enforced ownership, result expiration after seven days, incomplete multipart expiry after one day, Glue database and enforced Athena 100 MiB scan cutoff with encrypted results.
+- Snapshot prefix is empty. Local plan passed again: 33 objects, 2,881,467 bytes, 10 intended tables. Direct S3 endpoint DNS resolution failed in the development workspace; no data uploaded, no tables registered, and no Athena queries issued. No always-on compute provisioned.
+- Next: publish the validated private snapshot using the authenticated named CLI profile from a machine with S3 connectivity, register Glue partitions and run live Athena verification. Do not recreate the stack.
