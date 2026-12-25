@@ -155,3 +155,10 @@ updated: 2026-12-22
 - Executed the change set after the approved cost exception. Stack reached CREATE_COMPLETE in Ohio. Live APIs confirmed private S3 policy, all four public access blocks, SSE-S3, bucket-owner-enforced ownership, result expiration after seven days, incomplete multipart expiry after one day, Glue database and enforced Athena 100 MiB scan cutoff with encrypted results.
 - Snapshot prefix is empty. Local plan passed again: 33 objects, 2,881,467 bytes, 10 intended tables. Direct S3 endpoint DNS resolution failed in the development workspace; no data uploaded, no tables registered, and no Athena queries issued. No always-on compute provisioned.
 - Next: publish the validated private snapshot using the authenticated named CLI profile from a machine with S3 connectivity, register Glue partitions and run live Athena verification. Do not recreate the stack.
+
+## 2026-12-25 | Initial AWS snapshot published and validated
+
+- The developer authenticated on a Mac using temporary browser-based credentials for the dedicated IAM identity. The isolated Python 3.12 environment installed boto3 with CRT and PyArrow 20; the exact snapshot validation passed before publication. The Mac upload resolved the workspace's S3 network limitation.
+- The publisher completed 33 immutable objects (2,881,467 bytes) and 10 external Glue tables; independent AWS API reads confirmed all counts. The developer reported the verified success marker from the publisher, meaning per-partition row counts and all eight report datasets matched the local validated Parquet reference.
+- Independent Athena API inspection confirmed all 18 recorded queries SUCCEEDED (10 partition counts and eight report queries), 64,726 total bytes scanned, not billed bytes. Feature and label cloud validation covers counts, not all nested values. No additional verification queries or always-on resources were launched in this session.
+- Next: build reproducible local orchestration, collect more bounded BO3 samples, and evaluate leakage-safe lead/selection baselines. Keep later snapshots immutable and continue budget monitoring.

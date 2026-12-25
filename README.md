@@ -106,7 +106,7 @@ SPARK_LOCAL_IP=127.0.0.1 python -m src.spark_lake --cutoff 2026-12-19 --output d
 
 Run after collection finishes. Spark writes separate team-preview features and observed-selection labels, grouped chronological BO3 splits, and two scopes of the four analytical reports. Parquet rows and report cells are validated against independent Python logic before publishing. The manifest records hashes, counts, and optional warm aggregation benchmarks. See [Spark Lake](docs/Spark%20Lake.md). Spark CI uses a synthetic fixture; the private snapshot is not published.
 
-### AWS data lake (infrastructure deployed; snapshot pending)
+### AWS data lake (deployed and verified)
 
 The CloudFormation template and offline-first AWS publisher are ready in
 `infra/aws-lake.json` and `src/aws_lake.py`. Run a local read-only plan:
@@ -116,7 +116,10 @@ python -m pip install -r requirements-aws.txt pyarrow==20.0.0
 python -m src.aws_lake plan --lake data/processed/lake-md-350
 ```
 
-The private Ohio stack has been deployed and security controls verified. The first snapshot upload, Glue table registration and live Athena parity checks remain pending. Deployment and publication require authorized non-root AWS credentials and cost approval. Follow
+The private Ohio stack is deployed. The initial 350-replay snapshot was published
+(33 objects, 2,881,467 bytes), 10 Glue tables registered, and all 18 Athena
+verification queries succeeded on December 25, 2026. Deployment and publication
+require authorized non-root AWS credentials and cost approval. Follow
 [AWS Lake](docs/AWS%20Lake.md) for change-set review, S3 publication, Glue
 partition registration, Athena parity checks, and cleanup. No credentials or
 raw datasets are committed.

@@ -14,11 +14,11 @@ updated: 2026-12-25
 
 ## Resume here
 
-**Current milestone:** Data platform and cloud lake foundation. Target MVP deadline: **2027-01-18**. See [[Winter Break Plan]].
+**Current milestone:** Pipeline automation and leakage-safe recommendation baselines. Target MVP deadline: **2027-01-18**. See [[Winter Break Plan]].
 
 Completed: repository setup, tested replay ETL, PostgreSQL relational model, analytical views, M-D collection, and local Spark/Parquet transformations. The latest private snapshot contains 350 games (343 accepted, 318 BO3); the normal Psycopg loader inserted all 343 in a temporary PostgreSQL server and reconciled a duplicate-only rerun. Preview-only feature tables and separate outcome/selection labels use a chronological known-series split. See [[Spark Lake]] and [[M-D Collection]].
 
-**Next action:** The private AWS lake infrastructure in Ohio is deployed and its security controls verified. Publish the validated snapshot from a machine with S3 network access, register the Glue tables and run live Athena parity checks; continue expanding toward 1,000 accepted BO3 games. See [[AWS Lake]].
+**Next action:** The initial private cloud lake is deployed, populated and verified (33 objects, 10 Glue tables and 18 successful Athena queries). Automate the bounded ingestion/validation pipeline locally, continue expanding toward 1,000 accepted BO3 games, and evaluate transparent recommendation baselines. See [[AWS Lake]].
 
 > [!warning] Sample limitations
 > M-D public uploaded games are not representative of all play. Keep BO1 separate, quarantine unsupported Illusion and incomplete/ambiguous cases, and avoid outcome or within-series leakage.

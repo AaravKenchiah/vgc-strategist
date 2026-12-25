@@ -2,7 +2,7 @@
 
 ## Status
 
-CloudFormation stack `vgc-lake` reached **CREATE_COMPLETE** in Ohio on December 25, 2026, using a scoped non-root IAM identity after cost approval. The bucket public access block, private policy, SSE-S3 encryption, ownership, lifecycle, Glue database and Athena workgroup controls were verified through live APIs. The snapshot prefix is empty: file publication, catalog tables and live Athena parity are still pending because the development workspace cannot resolve the project S3 endpoint. The offline 350-replay dry run passed again. No AWS credentials are used in CI. No AWS resources are created by `plan`.
+CloudFormation stack `vgc-lake` reached **CREATE_COMPLETE** in Ohio on December 25, 2026, using a scoped non-root IAM identity after cost approval. The bucket public access block, private policy, SSE-S3 encryption, ownership, lifecycle, Glue database and Athena workgroup controls were verified through live APIs. The developer published the private 350-replay snapshot from a Mac using the named temporary CLI profile. Independent live AWS checks confirmed 33 objects, 2,881,467 bytes and all 10 Glue tables; all 18 Athena verification queries succeeded, scanning 64,726 bytes in total. The local publisher confirmed partition-count and exact report parity. No AWS credentials are used in CI. No AWS resources are created by `plan`.
 
 ## Design
 
@@ -35,12 +35,12 @@ partition schemas, counts and limits (50 MiB; 500 objects). Stop collection and
 do not modify files during publication. Publish does not automatically remove
 old snapshots.
 
-The initial run will register 10 tables: feature, label, and four report tables
+The initial run registered 10 tables: feature, label, and four report tables
 in each of descriptive and train-only scopes. Athena verification issues 18
 bounded queries: partition counts for all 10 and exact comparisons of all eight
 report datasets, including arrays and nulls. Feature/label value parity is
 checked locally; cloud verification checks their partition counts, not all
-nested fields. No claims of live verification until it succeeds.
+nested fields. The initial verification passed.
 
 ## Expected costs and safety gate
 
@@ -143,5 +143,8 @@ verifying its contents. Existing unrelated AWS resources must not be changed.
 The plan on the current 350-replay checkpoint passed local exact parity with
 Python. 33 objects, 2,881,467 bytes; 10 catalog tables, 686 feature and 686 label
 rows plus 4,226 descriptive and 2,415 train-only report rows. SDK contract
-tests use fake credentials and stubbed responses; no actual AWS calls. Athena
-verification tests simulate query result rows, not the live service.
+tests use fake credentials and stubbed responses. Separately, the live verification
+completed successfully from the developer’s Mac; AWS recorded 10 partition-count
+queries and eight report queries, all SUCCEEDED, with 64,726 bytes scanned.
+This is actual scanned data, not billed usage; Athena minimum billing applies.
+No full nested feature/label-value cloud comparison or model validation is claimed.
