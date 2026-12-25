@@ -162,3 +162,11 @@ updated: 2026-12-22
 - The publisher completed 33 immutable objects (2,881,467 bytes) and 10 external Glue tables; independent AWS API reads confirmed all counts. The developer reported the verified success marker from the publisher, meaning per-partition row counts and all eight report datasets matched the local validated Parquet reference.
 - Independent Athena API inspection confirmed all 18 recorded queries SUCCEEDED (10 partition counts and eight report queries), 64,726 total bytes scanned, not billed bytes. Feature and label cloud validation covers counts, not all nested values. No additional verification queries or always-on resources were launched in this session.
 - Next: build reproducible local orchestration, collect more bounded BO3 samples, and evaluate leakage-safe lead/selection baselines. Keep later snapshots immutable and continue budget monitoring.
+
+## 2026-12-25 | Local Airflow orchestration
+
+- Implemented an explicit six-stage, manual DAG with immutable run-local raw checkpoints, optional capped BO3 collection, 90% acceptance and temporal-partition gates, Spark transform, independent snapshot validation, and separately guarded AWS publication/verification. External calls disabled by default, no automatic network/cloud retries, no managed scheduler.
+- Installed actual Airflow 3.4.1 with official constraints in an isolated Python 3.12 environment, plus Spark 4.0.1 and PyArrow 20. Dependency check passed. Created the local metadata database and verified the task graph.
+- Ran the actual DAG on 350 collected replays: 343 accepted, 221 training and 97 holdout BO3 games; 686 feature rows, 686 label rows and all eight analytical reports matched the validated local reference. Airflow reported SUCCESS in 33.87 s (four successful local tasks, two skipped AWS tasks). The original checkpoint and deployed lake were unchanged.
+- Local Python suite: 55 tests, 49 passed and six optional integration tests skipped; a separate full Spark run and actual Airflow run passed. Added a real DAG synthetic smoke workflow with no credentials, network collection or cloud queries.
+- Next: expand the private BO3 dataset across dates through bounded manual DAG runs, then evaluate simple lead and reserve prediction baselines on the chronological group split.

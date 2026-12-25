@@ -36,6 +36,7 @@ Build a VGC practice and preparation assistant that generates a legal six-Pokém
 - [x] Implement private S3/Glue/Athena infrastructure and offline snapshot publishing/verification.
 - [x] Deploy private S3, Glue database and Athena workgroup to the authorized AWS account after cost approval; verify security controls.
 - [x] Publish the immutable snapshot, register its 10 tables and verify live Athena results.
+- [x] Implement manually triggered local Airflow orchestration and fail-closed cloud opt-in.
 - [ ] Decide whether the data supports candidate models; evaluate transparent baselines.
 
 Outputs: a working parser and a feasibility report with measured counts.

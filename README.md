@@ -124,6 +124,14 @@ require authorized non-root AWS credentials and cost approval. Follow
 partition registration, Athena parity checks, and cleanup. No credentials or
 raw datasets are committed.
 
+### Local Airflow orchestration
+
+The manually triggered six-stage DAG in `dags/vgc_replay_pipeline.py`
+freezes a private checkpoint, optionally collects a bounded BO3 batch, audits
+quality, transforms with Spark, validates the snapshot, and optionally publishes
+and verifies it in AWS. Default runs are offline and skip both cloud tasks.
+See [Airflow Pipeline](docs/Airflow%20Pipeline.md) for setup, configuration and tests.
+
 ### Project structure
 
 - `data/raw/`: unchanged source files, excluded from Git.

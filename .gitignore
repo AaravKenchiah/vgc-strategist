@@ -22,3 +22,7 @@ data/processed/*
 
 # Local Obsidian vault configuration (notes themselves are tracked)
 .obsidian/
+
+# Local orchestration metadata and task logs
+.airflow/
+.venv-airflow/

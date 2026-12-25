@@ -1,0 +1,54 @@
+name: Local Airflow pipeline checks
+
+on:
+  push:
+    branches: ["setup/**", main]
+    paths:
+      - "src/**"
+      - "dags/**"
+      - "requirements-airflow.txt"
+      - "requirements-spark.txt"
+      - "tests/test_pipeline.py"
+      - "tests/airflow_smoke.py"
+      - ".github/workflows/airflow-check.yml"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  airflow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      AIRFLOW_HOME: ${{ github.workspace }}/.airflow
+      AIRFLOW__CORE__DAGS_FOLDER: ${{ github.workspace }}/dags
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__DAG_RUN_CONF_OVERRIDES_PARAMS: "true"
+      AWS_EC2_METADATA_DISABLED: "true"
+      SPARK_LOCAL_IP: "127.0.0.1"
+      PYTHONPATH: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install local Airflow with official constraints
+        run: python -m pip install -r requirements-airflow.txt --constraint https://raw.githubusercontent.com/apache/airflow/constraints-3.4.1/constraints-3.12.txt
+      - name: Install Spark
+        run: |
+          python -m pip install -r requirements-spark.txt
+          python -m pip check
+      - name: Check guarded pipeline tasks
+        run: python -m unittest discover -s tests -p test_pipeline.py -v
+      - name: Run actual DAG on synthetic replays
+        run: |
+          airflow db migrate
+          python tests/airflow_smoke.py

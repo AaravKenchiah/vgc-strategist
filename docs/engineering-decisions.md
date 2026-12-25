@@ -177,3 +177,16 @@ files. Entire local report parity is checked before publishing; live Athena
 verification will compare counts by partition and exact report values.
 Tradeoff: explicit metadata registration and old snapshot cleanup are our
 responsibility; no live cloud verification is claimed until authenticated.
+
+## 017: Local Airflow orchestration with immutable run checkpoints
+
+Use Airflow 3.4.1 in an isolated local environment, with a manually triggered
+six-task DAG and one active run. Preserve input checkpoint bytes, only collect
+new BO3 games inside an atomic staging directory, fail on weak parser coverage
+or missing temporal partitions, and reuse committed Spark output on retry.
+Keep AWS publish and verify tasks disabled by default; require per-run opt-in,
+a non-root named CLI profile, the existing bounded query and snapshot controls,
+and no automatic cloud retries. A cron script has fewer dependencies; Airflow
+adds visible task states and retry boundaries for the portfolio, not improved
+compute speed. No paid managed Airflow, no automatic schedule, and no shared
+mutable raw checkpoint are introduced. See [[Airflow Pipeline]].
