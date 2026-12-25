@@ -35,7 +35,9 @@ $("upload").addEventListener("submit",async e => {
   const file = $("file").files[0];
   if (!file) {setStatus("Choose a completed replay file first.",true);return;}
   if (file.size > 8 * 1024 * 1024) {setStatus("Replay file exceeds the 8 MiB limit.",true);return;}
-  try { await submitReplay({format:file.name.toLowerCase().endsWith(".json")?"json":"log",content:await file.text(),demo:false}); }
+  const ext = file.name.toLowerCase().split(".").pop();
+  const format = ext === "json" ? "json" : ["html","htm"].includes(ext) ? "html" : "log";
+  try { await submitReplay({format,content:await file.text(),demo:false}); }
   catch {setStatus("Could not read this file.",true);}
 });
 async function loadDemo(){

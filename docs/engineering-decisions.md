@@ -216,3 +216,7 @@ Choose a small loopback-only Python HTTP service and dependency-free web UI inst
 ## 2026-12-25 | Handle speculative browser sockets
 
 Replace serial HTTPServer with loopback-only ThreadingHTTPServer; browsers can open speculative TCP connections without sending a request, which stalled the original server. Set a ten-second read timeout at handler setup and keep the existing request size, Host, Origin and static-path guards. This is still a local single-user development app. No new dependencies.
+
+## 2026-12-25 | Native downloaded Showdown HTML import
+
+The common downloaded replay is an HTML container with an inert text/plain script named battle-log-data. Use Python HTMLParser to extract one complete, inline, unique data block without rendering the upload, executing scripts, fetching resources or unescaping raw script entities. Reject missing, ambiguous or executable blocks. Share the container decoder between CLI and HTTP; route .html/.htm in the file picker. Retain size, completion, supported-format, visibility and model-domain checks. The supplied BO1 is useful for timeline analysis but does not justify BO3 model probabilities.

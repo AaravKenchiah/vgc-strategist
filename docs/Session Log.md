@@ -216,3 +216,9 @@ updated: 2026-12-22
 
 - Developer reported Chrome waiting before the page loaded. Reproduced the original HTTPServer stall with an idle TCP connection blocking a second request. Replaced it with the standard-library ThreadingHTTPServer and a bounded header/body read timeout; loopback and origin safeguards unchanged.
 - Regression proved the page, CSS, JS, demo, and upload API remain responsive with an incomplete request open. Full suite: 83 discovered, 74 passed, nine optional skips. Real Mac browser confirmation remains pending.
+
+## 2026-12-25 | Downloaded Showdown HTML import
+
+- Added native .html/.htm upload and CLI import using inert battle-log-data extraction. Shared container decoder preserves raw protocol text and rejects missing, duplicate, unclosed, external or executable data blocks. No uploaded HTML rendered or executed, no remote resources fetched.
+- Actual developer-provided ten-turn M-D BO1 replay returned HTTP 200 for both player perspectives with complementary outcomes. Only timeline analysis is available because the existing model is evaluated on BO3. No raw player identifiers or replay contents committed.
+- Synthetic tests cover malformed containers, exact extraction, CLI formats, analysis parity and HTTP upload/privacy. Standard suite: 86 discovered, 77 passed, nine optional skips. JavaScript syntax passed. Real browser verification remains pending.

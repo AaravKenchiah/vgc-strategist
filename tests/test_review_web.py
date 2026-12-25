@@ -7,10 +7,12 @@ from http.server import ThreadingHTTPServer
 from socket import create_connection
 from pathlib import Path
 import threading
+import tempfile
 import unittest
 
 from src.compare_models import FEATURE_NAMES, predict, samples, train_candidates, vector
-from src.replay_review import review
+from src.replay_review import decode_replay, read_log, review
+from src.replay_parser import ParseError
 from src.review_inference import annotate, probability, validate_model
 from src.review_web import analyze, handler
 from src.turn_lake import python_derived, review_rows
@@ -24,6 +26,46 @@ def model_fixture():
             "feature_names":list(FEATURE_NAMES),"mean":[0.]*n,
             "scale":[1.]*n,"coefficients":[1.]+[.04]*(n-1),
             "lake_sha256":"a"*64,"artifact_sha256":"b"*64}
+
+
+def html_replay(log):
+    return ('<!doctype html><title>Private title</title>'
+            '<script type="text/plain" class="battle-log-data">' + log +
+            '</script><script src="https://example.invalid/unsafe.js"></script>'
+            '<script>throw new Error("Never execute me")</script>')
+
+
+class HTMLTests(unittest.TestCase):
+    def test_exact_extraction_and_cli(self):
+        log = example()
+        # Raw script text, including literal HTML entities, stays unchanged.
+        log += "\n|c|Private name|literal &amp; &lt; text"
+        html = html_replay(log)
+        self.assertEqual(decode_replay(html, "html"), log)
+        with tempfile.TemporaryDirectory() as tmp:
+            for ext in (".html", ".htm"):
+                p = Path(tmp) / ("replay" + ext)
+                p.write_text(html, encoding="utf-8")
+                self.assertEqual(read_log(p), log)
+
+    def test_missing_duplicate_unclosed_and_executable_block_rejected(self):
+        valid = html_replay(example())
+        variants = [
+            "<html><p>Not a replay</p></html>",
+            valid + valid,
+            '<script type="text/plain" class="battle-log-data">' + example(),
+            valid.replace('type="text/plain"', 'type="text/javascript"', 1),
+            valid.replace('type="text/plain"', 'type="text/plain" src="https://example.invalid/log"', 1),
+            '<script type="text/plain" class="battle-log-data"></script>',
+        ]
+        for html in variants:
+            with self.subTest(html=html[:50]), self.assertRaises(ParseError):
+                decode_replay(html, "html")
+
+    def test_html_analysis_equivalent_to_log_for_both_sides(self):
+        for side in ("p1", "p2"):
+            self.assertEqual(analyze({"format":"html","content":html_replay(example()),"side":side}, model_fixture()),
+                             analyze({"format":"log","content":example(),"side":side}, model_fixture()))
 
 
 class InferenceTests(unittest.TestCase):
@@ -93,7 +135,7 @@ class HTTPTests(unittest.TestCase):
             c.close()
 
     def test_upload_and_privacy(self):
-        for kind,content in [("log",example()),("json",json.dumps({"log":example()}))]:
+        for kind,content in [("log",example()),("json",json.dumps({"log":example()})),("html",html_replay(example()))]:
             status,body,headers=self.request(body=json.dumps({"format":kind,"content":content,"side":"p1"}),headers={"Content-Type":"application/json"})
             self.assertEqual(status,200)
             self.assertEqual(headers["Cache-Control"],"no-store")

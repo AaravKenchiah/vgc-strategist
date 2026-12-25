@@ -10,7 +10,7 @@ From the repository root, Python 3.12 recommended:
 python3 -m src.review_web
 ```
 
-Open http://127.0.0.1:8000. The application starts with a synthetic six-turn example; without a model it reports events and observed states but no probabilities. Press Ctrl+C to stop. Select a completed Showdown JSON containing a `log` field, or a plain-text protocol log; select your player side. HTML replay files, replay URLs, live matches and remote hosting are not implemented.
+Open http://127.0.0.1:8000. The application starts with a synthetic six-turn example; without a model it reports events and observed states but no probabilities. Press Ctrl+C to stop. Select a completed downloaded Showdown HTML replay (.html/.htm), JSON containing a `log` field, or a plain-text protocol log; select your player side. The HTML reader extracts exactly one inert `script[type=text/plain].battle-log-data` block, without executing JavaScript, fetching external files, or rendering uploaded markup. Replay URLs, live matches and remote hosting are not implemented.
 
 To generate the portable model from the trusted private benchmark:
 
@@ -39,5 +39,7 @@ Export to a new filename if the destination exists. The server reads only a loca
 - Browser rendering/interaction smoke could not run locally because the Chromium executable is absent. The page and API are implemented and HTTP-tested; visual layout and real browser interaction still require verification.
 
 An idle TCP connection reproduced the original single-threaded server stall. A regression test now holds one incomplete request open while loading the page, scripts, styles, demo and upload API over separate connections; all succeed. The full standard suite now passes 74 of 83 tests (nine optional skips).
+
+HTML import verified over loopback HTTP with a developer-supplied ten-turn M-D BO1 replay in both orientations; outcome and timeline were returned correctly and probabilities were unavailable as expected. Tests cover exact raw script extraction, CLI .html/.htm, malformed and duplicate data blocks, and HTML/log parity. Standard suite: 86 discovered, 77 passed, nine optional skips. The developer replay remains private.
 
 Next: verify actual browser behavior, freeze the provisional model, obtain a fresh independent test window, and develop a validated mechanics simulator. No cloud publication performed.

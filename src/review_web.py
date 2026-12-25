@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from src.replay_parser import ROOT, ParseError
-from src.replay_review import MAX_BYTES, review
+from src.replay_review import MAX_BYTES, decode_replay, review
 from src.review_inference import annotate, validate_model
 
 WEB = ROOT / "web"
@@ -20,14 +20,9 @@ def analyze(payload, model):
     if not isinstance(payload, dict) or set(payload) != {"side", "format", "content"}:
         raise ValueError("Expected replay file and player side.")
     side, kind, content = payload["side"], payload["format"], payload["content"]
-    if side not in ("p1", "p2") or kind not in ("json", "log") or not isinstance(content, str):
+    if side not in ("p1", "p2") or kind not in ("json", "log", "html") or not isinstance(content, str):
         raise ValueError("Invalid replay type or player side.")
-    if kind == "json":
-        raw = json.loads(content)
-        if not isinstance(raw, dict) or not isinstance(raw.get("log"), str):
-            raise ValueError("Expected a Showdown replay JSON containing a log.")
-        content = raw["log"]
-    return annotate(review(content, side), model)
+    return annotate(review(decode_replay(content, kind), side), model)
 
 
 def handler(model):
@@ -92,7 +87,7 @@ def handler(model):
             except (ValueError, UnicodeError, RecursionError, OverflowError, TimeoutError):
                 # Generic failure: unexpected protocol strings and personal data
                 # never appear in errors. Do not reflect uploaded log fragments.
-                self.send_json(400, {"error": "Review unavailable. Use a completed supported VGC doubles replay in JSON or plain-text log format."})
+                self.send_json(400, {"error": "Review unavailable. Use a completed supported VGC doubles replay in HTML, JSON or plain-text log format."})
     return Handler
 
 

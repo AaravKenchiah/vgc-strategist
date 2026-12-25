@@ -45,7 +45,7 @@ Outputs: a working parser and a feasibility report with measured counts.
 
 ## Milestone 2: Post-battle review (pivot December 25)
 
-- [x] Build completed-replay JSON/log input and perspective-specific public turn timeline.
+- [x] Build completed-replay HTML/JSON/log input and perspective-specific public turn timeline.
 - [x] Track active species, reported HP, statuses, switches, forms, moves, faint events and observational review points.
 - [x] Verify timeline parser on the private accepted checkpoint and synthetic tests.
 - [x] Fit and evaluate an exploratory public-board logistic winner model against coin-flip and faint-only baselines with known-series temporal separation.

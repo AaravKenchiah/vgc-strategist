@@ -15,7 +15,7 @@ python -m src.review_model --input data/raw/reg_md.json --model-out data/process
 python -m src.replay_review --input /path/to/replay.json --side p1 --model data/processed/review-model.json
 ```
 
-The input can be a local Showdown JSON with a log field or a plain text replay log. Choose p1 or p2. The model is experimental, uses observed public state only, and is not an optimal-play engine. See [Replay Review](docs/Replay%20Review.md) for scope, evaluation and limitations.
+The input can be a local Showdown downloaded HTML replay, JSON with a log field or a plain text replay log. Choose p1 or p2. The model is experimental, uses observed public state only, and is not an optimal-play engine. See [Replay Review](docs/Replay%20Review.md) for scope, evaluation and limitations.
 
 ## Milestone 1: Data feasibility
 
@@ -146,7 +146,7 @@ Run the loopback-only viewer (Python 3.12, no dependencies needed for timeline-o
 python3 -m src.review_web
 ```
 
-Open http://127.0.0.1:8000. Upload a completed Showdown JSON or protocol log
+Open http://127.0.0.1:8000. Upload a completed Showdown HTML, JSON or protocol log
 and select your perspective. For the provisional probability model, export
 the trusted local benchmark to a new private JSON file and start with it:
 

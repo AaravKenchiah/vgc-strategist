@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter
 from dataclasses import asdict, dataclass, field
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
@@ -365,6 +366,61 @@ def review(log, perspective):
     }
 
 
+class ReplayHTML(HTMLParser):
+    """Read Showdown's inert battle-log-data script, never execute the document."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=False)
+        self.found = False
+        self.active = False
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag != "script":
+            return
+        attributes = dict(attrs)
+        if "battle-log-data" not in (attributes.get("class") or "").split():
+            return
+        if (self.found or len(attributes) != len(attrs)
+                or (attributes.get("type") or "").lower() != "text/plain"
+                or "src" in attributes):
+            raise ParseError("invalid or ambiguous HTML battle log")
+        self.found = self.active = True
+
+    def handle_data(self, data):
+        if self.active:
+            self.parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "script" and self.active:
+            self.active = False
+
+    def log(self):
+        if not self.found or self.active or not self.parts:
+            raise ParseError("expected one complete Showdown HTML battle-log-data block")
+        # Script data is raw text: do not HTML-unescape protocol content.
+        return "".join(self.parts)
+
+
+def decode_replay(content, kind):
+    """Accept only known replay containers; preserve the underlying log."""
+    if not isinstance(content, str) or len(content.encode("utf-8")) > MAX_BYTES:
+        raise ParseError("input file exceeds size limit or is malformed")
+    if kind == "json":
+        data = json.loads(content)
+        if not isinstance(data, dict) or not isinstance(data.get("log"), str):
+            raise ParseError("expected Showdown replay JSON with log")
+        return data["log"]
+    if kind == "html":
+        parser = ReplayHTML()
+        parser.feed(content)
+        parser.close()
+        return parser.log()
+    if kind == "log":
+        return content
+    raise ParseError("unsupported replay container")
+
+
 def read_log(path, battle_id=None):
     if path.stat().st_size > (64 * MAX_BYTES if battle_id else MAX_BYTES):
         raise ParseError("input file exceeds size limit")
@@ -374,17 +430,13 @@ def read_log(path, battle_id=None):
         if not isinstance(row, list) or len(row) != 2 or not isinstance(row[1], str):
             raise ParseError("battle ID missing or malformed")
         return row[1]
-    if path.suffix.lower() == ".json":
-        data = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(data, dict) or not isinstance(data.get("log"), str):
-            raise ParseError("expected Showdown replay JSON with log")
-        return data["log"]
-    return path.read_text(encoding="utf-8")
+    kind = {".json": "json", ".html": "html", ".htm": "html"}.get(path.suffix.lower(), "log")
+    return decode_replay(path.read_text(encoding="utf-8"), kind)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", type=Path, required=True, help="Local completed Showdown .json or .log")
+    parser.add_argument("--input", type=Path, required=True, help="Local completed Showdown .html, .json or .log")
     parser.add_argument("--side", required=True, choices=SIDES)
     parser.add_argument("--battle-id", help="Select one replay from a local dataset JSON")
     parser.add_argument("--model", type=Path, help="Optional locally trained public-board model JSON")
