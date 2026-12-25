@@ -26,6 +26,7 @@ class BasicCloudTests(unittest.TestCase):
         r = json.loads(Path("infra/aws-lake.json").read_text())["Resources"]
         bucket = r["LakeBucket"]["Properties"]
         self.assertTrue(all(bucket["PublicAccessBlockConfiguration"].values()))
+        self.assertEqual(bucket["BucketName"], {"Fn::Sub": "vgc-lake-${AWS::AccountId}-${AWS::Region}"})
         self.assertEqual(bucket["OwnershipControls"]["Rules"][0]["ObjectOwnership"], "BucketOwnerEnforced")
         self.assertEqual(bucket["BucketEncryption"]["ServerSideEncryptionConfiguration"][0]["ServerSideEncryptionByDefault"]["SSEAlgorithm"], "AES256")
         self.assertEqual(r["LakeBucket"]["DeletionPolicy"], "Retain")
@@ -34,6 +35,17 @@ class BasicCloudTests(unittest.TestCase):
         self.assertEqual(wg["BytesScannedCutoffPerQuery"], SCAN_LIMIT)
         self.assertEqual(wg["ResultConfiguration"]["EncryptionConfiguration"]["EncryptionOption"], "SSE_S3")
         self.assertEqual({v["Type"] for v in r.values()}, {"AWS::S3::Bucket", "AWS::S3::BucketPolicy", "AWS::Glue::Database", "AWS::Athena::WorkGroup"})
+
+    def test_deployer_policy_scope(self):
+        policy = json.loads(Path("infra/vgc-deployer-policy.json").read_text())
+        actions = {a for s in policy["Statement"] for a in s["Action"]}
+        self.assertNotIn("*", actions)
+        self.assertNotIn("iam:CreateUser", actions)
+        self.assertNotIn("iam:AttachUserPolicy", actions)
+        self.assertNotIn("iam:PassRole", actions)
+        self.assertNotIn("s3:DeleteObject", actions)
+        self.assertNotIn("s3:DeleteBucket", actions)
+        self.assertIn("ACCOUNT_ID", json.dumps(policy))
 
     def test_partition_decoding(self):
         self.assertEqual(partition_values(Path("regulation=M-D/format=%5BGen%209%5D/part.parquet"), ("regulation", "format")), ("M-D", "[Gen 9]"))

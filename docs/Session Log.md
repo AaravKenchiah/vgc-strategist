@@ -141,3 +141,10 @@ updated: 2026-12-22
   change set after budget confirmation and authenticated non-root access.
 - Next: connect AWS Data Analytics or use a named temporary CLI profile;
   execute stack deployment, publish and verify live Athena queries.
+
+## AWS deployment access preparation
+
+- Authenticated read-only preflight confirmed the project stack, Glue database and Athena workgroup did not yet exist. The initial identity was root, so did not provision lake resources under it.
+- Prepared a deterministic private bucket name, scoped deployment IAM policy template and named change-set workflow. CloudFormation static lint passed and AWS IAM Access Analyzer reported no policy findings.
+- Set up a dedicated project identity with the scoped managed policy and temporary console OAuth sign-in policy. Verified no access keys or console password existed; the developer must configure sign-in and MFA privately before actual deployment.
+- Seven offline AWS tests passed. Live stack creation, object upload, catalog registration and Athena parity remain pending. No cloud data services provisioned.

@@ -9,7 +9,7 @@ No AWS credentials are used in CI. No AWS resources are created by `plan`.
 
 ## Design
 
-One private regional S3 general-purpose bucket, standard storage, explicitly
+One private regional S3 general-purpose bucket named with the account and Ohio region (no actual account ID in Git), standard storage, explicitly
 encrypted with SSE-S3 and blocked from public access; TLS-only bucket policy.
 CloudFormation manages the bucket, Glue database and Athena engine 3 workgroup.
 The stack retains the bucket on deletion to prevent accidental loss.
@@ -64,10 +64,12 @@ do not cap spending. See [S3 pricing](https://aws.amazon.com/s3/pricing/),
 
 ## Deploy from the developer's Mac (after approval and authentication)
 
-Use the AWS CLI v2 and a named profile from an IAM or federated role with
+Use the AWS CLI v2 and a named profile from an IAM or federated identity with
 temporary credentials; prefer IAM Identity Center if configured. Never use the
 root account, share access keys in chat or put credentials in the repo.
 [AWS CLI IAM Identity Center instructions](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html).
+For the dedicated IAM identity, configure console access privately and enable MFA. Use browser-based temporary development credentials via the current AWS CLI: `aws login --profile vgc` (select the non-root session). The project-scoped policy template is `infra/vgc-deployer-policy.json`; substitute the account ID only in memory or in ignored private configuration. The IAM identity has no account administration or access-key creation grants. The AWS managed `SignInLocalDevelopmentAccess` policy supports temporary OAuth credentials. Do not enable AWS Organizations just for this project; it may change the free account plan.
+
 Use the AWS Data Analytics connection in ChatGPT if available and authorized,
 or perform the following commands yourself. Ensure deployment privileges are
 limited to this project's resources. Before deploying, verify the budget
@@ -85,7 +87,7 @@ python -m src.aws_lake plan --lake data/processed/lake-md-350
 aws sts get-caller-identity --profile vgc --region us-east-2
 # Validate template and create a change set without executing it.
 aws cloudformation validate-template --template-body file://infra/aws-lake.json --profile vgc --region us-east-2
-aws cloudformation deploy --template-file infra/aws-lake.json --stack-name vgc-lake --profile vgc --region us-east-2 --no-execute-changeset
+aws cloudformation create-change-set --template-body file://infra/aws-lake.json --stack-name vgc-lake --change-set-name vgc-lake-initial --change-set-type CREATE --profile vgc --region us-east-2
 ```
 
 Inspect the change set in CloudFormation in Ohio. It should only create the
