@@ -17,7 +17,7 @@ Target: a working, documented VGC preparation MVP by **January 18, 2027**. Prior
 | Jan 11–15 | Recommendation MVP | Regulation-aware six-member candidate teams, lead and reserve ranking for practice, working API/UI, explicit missing-information handling and evaluation against baselines. |
 | Jan 16–18 | Verification and presentation | Validate end-to-end pipeline, document architecture and setup, run tests, review cloud cost/cleanup, and deliver a usable local or low-cost hosted demo. |
 
-**December 24 checkpoint:** Local Spark transformations and Parquet round-trip validation implemented ahead of the original Spark week. M-D collection expanded to 350 raw (318 accepted BO3). The full checkpoint passed normal Psycopg reconciliation on temporary PostgreSQL. On December 25, the first S3/Glue/Athena snapshot was deployed and live checks passed. Local Airflow implementation and a full local DAG test succeeded ahead of the original automation week; model evaluation remains planned.
+**December 24 checkpoint:** Local Spark transformations and Parquet round-trip validation implemented ahead of the original Spark week. M-D collection expanded to 350 raw (318 accepted BO3). The full checkpoint passed normal Psycopg reconciliation on temporary PostgreSQL. On December 25, the first S3/Glue/Athena snapshot was deployed and live checks passed. Local Airflow implementation and a full local DAG test succeeded ahead of the original automation week; The first historical selection benchmark and four additional collection batches also completed on December 25; the private dataset reached 415 accepted BO3 games. Continue expanding and reserve a later independent evaluation window.
 
 ## Priority if schedule becomes tight
 

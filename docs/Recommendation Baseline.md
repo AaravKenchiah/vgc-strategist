@@ -30,3 +30,16 @@ python -m src.recommend_baseline --raw data/raw/reg_md.json --lake data/processe
 ```
 
 Snapshot is validated before reading features and labels. The baseline deliberately does not use OTS move/item data or outcome labels, even where available. The output consists of aggregate metrics, not private replay rows.
+
+## Expanded local checkpoint (415 BO3)
+
+536 training sides (464 complete), 294 holdout sides (250 complete) across 78 holdout series. The fixed baseline formulas and cutoff are unchanged; new samples were added to both partitions. This is an expanded **exploratory** benchmark, not a fresh untouched final test.
+
+| Method | Lead top 1 | Lead top 3 | Joint top 1 | Joint top 3 | Bring-four exact |
+|---|---:|---:|---:|---:|---:|
+| Uniform random (expected) | 6.7% | 20.0% | 1.1% | 3.3% | 6.7% |
+| Species | 14.3% | 34.7% | 3.2% | 10.4% | 8.0% |
+| Pair | 16.0% | 41.2% | 6.4% | 12.8% | 14.4% |
+| Context | 17.0% | 40.1% | 7.2% | 16.8% | 15.2% |
+
+Context exact lead accuracy is 17.4% on 178 unseen-team sides and 16.4% on 116 seen-team sides; these strata differ from the pilot and are not independent. Forty-four incomplete holdout selections are included in lead metrics but excluded from joint metrics. No claim that the candidate with the best historical metric is optimal; expanded evaluation still indicates substantial uncertainty and weak exact selection prediction.
