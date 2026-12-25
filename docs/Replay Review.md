@@ -42,6 +42,6 @@ This is winner prediction from partially played games, not pre-game prediction, 
 ## Next milestones
 
 1. Local upload interface with player selection, timeline, evidence and win-probability visualization. Show uncertainty and unavailable state.
-2. Richer observed turn features and separate private Parquet outcome tables are now implemented and validated; see [[Turn Lake]]. Next compare predictive models and integrate the turn transform with local orchestration. Keep old preview tables intact and do not publish without cost approval.
+2. Richer observed turn features and separate private Parquet outcome tables are now implemented and validated; see [[Turn Lake]]. The fixed model comparison is complete (see [[Model Benchmark]]); integrate the provisional extended logistic estimator into the review interface and the turn transform with local orchestration. Keep old preview tables intact and do not publish without cost approval.
 3. Expand capped sampling, audit semantic duplicates, evaluate reliability on a new temporal holdout.
 4. Build and test richer state/legality/damage mechanics separately. Compare legal alternative actions against plausible opponent actions and randomness; verify counterfactual method before applying mistake labels.

@@ -1,0 +1,36 @@
+name: Replay model checks
+on:
+  push:
+    branches: ["setup/**", main]
+    paths:
+      - "src/compare_models.py"
+      - "src/turn_lake.py"
+      - "src/replay_review.py"
+      - "src/review_model.py"
+      - "tests/test_compare_models.py"
+      - "requirements-models.txt"
+      - ".github/workflows/model-check.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "tests/test_compare_models.py"
+      - "requirements-models.txt"
+      - ".github/workflows/model-check.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements-models.txt
+      - name: Fit synthetic models and validate symmetry and split guards
+        env:
+          VGC_TEST_MODELS: "1"
+        run: python -m unittest discover -s tests -p test_compare_models.py -v

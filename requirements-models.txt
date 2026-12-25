@@ -1,0 +1,9 @@
+# Optional local CPU-only model benchmark (Python 3.12).
+numpy==2.2.6
+scikit-learn==1.6.1
+scipy==1.15.3
+joblib==1.4.2
+threadpoolctl==3.6.0
+pyarrow==20.0.0
+xgboost-cpu==3.0.2; platform_system == "Linux"
+xgboost==3.0.2; platform_system != "Linux"

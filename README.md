@@ -122,6 +122,22 @@ SPARK_LOCAL_IP=127.0.0.1 python -m src.turn_lake --input data/raw/reg_md.json --
 
 This independently versioned local Spark transform creates separate pre-turn feature and outcome label Parquet tables. It tracks observed stat stages, field effects, side effects and prior reveals without inferring unknown game mechanics or exposing player names. The 450-record checkpoint produced 6,314 turn-perspective rows in each table, with exact Python reference parity. See [Turn Lake](docs/Turn%20Lake.md) for the schema, validation and limitations. It is not yet integrated into Airflow or uploaded to AWS.
 
+### Turn-level model comparison
+
+Compare the five-feature logistic reference with extended logistic regression,
+random forest and XGBoost on the private, series-separated turn lake:
+
+```bash
+python -m pip install -r requirements-models.txt
+python -m src.compare_models --lake data/processed/turn-lake-md-450 --output data/processed/model-benchmark-md-450-v2
+```
+
+Use a fresh output directory when rerunning. The extended logistic model achieved
+the lowest Brier score (0.18137); random forest achieved the highest
+series-weighted turn accuracy (73.18%). See [Model Benchmark](docs/Model%20Benchmark.md)
+for the split, probability metrics and limitations. These are exploratory
+observed-state estimates, not causal move grades. No model weights are committed.
+
 ### AWS data lake (deployed and verified)
 
 The CloudFormation template and offline-first AWS publisher are ready in

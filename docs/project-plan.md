@@ -52,7 +52,7 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [ ] Build a local replay-upload UI with evidence, timeline and probability chart.
 - [x] Persist versioned richer public turn features and outcomes in separate private Parquet tables with native Spark transformations and Python round-trip parity.
 - [ ] Integrate the turn lake into local orchestration.
-- [ ] Compare logistic regression, random forest and XGBoost using the new pre-turn dataset and series-aware evaluation.
+- [x] Compare logistic regression, random forest and XGBoost using the new pre-turn dataset and series-aware evaluation.
 - [ ] Expand the private dataset toward 1,000 accepted BO3; reserve an untouched later test window, assess calibration and sample bias.
 - [ ] Validate richer battle-state semantics, legal actions, damage calculations, hidden information and random effects.
 - [ ] Compare alternative decisions with uncertainty before introducing mistake/blunder ratings or coaching recommendations.
