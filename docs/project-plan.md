@@ -2,9 +2,9 @@
 
 ## Goal
 
-Build a VGC practice and preparation assistant that generates a legal six-Pokémon team for a chosen regulation and recommends which four to bring against an opponent, including two leads and two reserves.
+Build a post-battle VGC replay review tool: ingest a completed Showdown replay, reconstruct observed turn states, identify review-worthy events and estimate winner probabilities. Eventually compare legal alternative decisions using a validated mechanics simulator. Team generation is deferred; retain the existing data platform and lead/selection benchmark.
 
-#Target MVP date: January 18, 2027. See [[Winter Break Plan]] for dated milestones, scope priorities, and cost guardrail.
+**Target MVP date:** January 18, 2027. See [[Winter Break Plan]] for dated milestones, scope priorities, and cost guardrail.
 
 ## Non-goals for the first version
 
@@ -43,13 +43,19 @@ Build a VGC practice and preparation assistant that generates a legal six-Pokém
 
 Outputs: a working parser and a feasibility report with measured counts.
 
-## Later milestones (proposed, subject to feasibility)
+## Milestone 2: Post-battle review (pivot December 25)
 
-1. A reproducible ingestion and transformation pipeline.
-2. Set analysis and regulation legality checks.
-3. A team generator using data and constraints.
-4. A lead and reserve recommender, evaluated against baselines.
-5. A simple UI and deployment.
+- [x] Build completed-replay JSON/log input and perspective-specific public turn timeline.
+- [x] Track active species, reported HP, statuses, switches, forms, moves, faint events and observational review points.
+- [x] Verify timeline parser on the private accepted checkpoint and synthetic tests.
+- [x] Fit and evaluate an exploratory public-board logistic winner model against coin-flip and faint-only baselines with known-series temporal separation.
+- [ ] Build a local replay-upload UI with evidence, timeline and probability chart.
+- [ ] Persist versioned turn features and outcomes in separate private Parquet tables and integrate local orchestration.
+- [ ] Expand the private dataset toward 1,000 accepted BO3; reserve an untouched later test window, assess calibration and sample bias.
+- [ ] Validate richer battle-state semantics, legal actions, damage calculations, hidden information and random effects.
+- [ ] Compare alternative decisions with uncertainty before introducing mistake/blunder ratings or coaching recommendations.
+
+The January 18 target is a usable retrospective review MVP with transparent evidence and exploratory probability estimates. Full counterfactual move grading is a stretch goal, not a prerequisite for delivery.
 
 We will introduce cloud infrastructure and external dependencies only after validating the data and choosing the simplest suitable architecture.
 

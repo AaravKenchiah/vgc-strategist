@@ -2,12 +2,20 @@
 
 A data engineering and data science project for competitive Pokémon VGC preparation.
 
-## Planned functionality
+## Post-battle review
 
-1. Generate a regulation-legal team of six with competitive sets, moves, abilities, items, and the applicable stat allocations.
-2. Recommend two leads and two reserves against an opponent's team in practice or other settings where assistance is allowed.
+The primary product is a retrospective Pokémon Showdown replay analyzer. Upload or select a completed replay, choose the player perspective, inspect reconstructed public turn states and observed review points, and optionally view historical win-probability estimates.
 
-No paid LLM API is required. Recommendations will be based on data, optimization, and game mechanics. Neither recommendation engine is implemented yet.
+Implemented: local replay review CLI, turn-level public board snapshots, observational review points, and a chronological series-separated win-probability baseline. Team-preview analytics and the existing data lake remain reusable. A browser upload interface, mechanics simulator and validated alternative-move comparisons are planned, not implemented. No live coaching, no paid LLM API, and no claim that a loss or probability swing proves a mistake.
+
+```bash
+python -m src.replay_review --input /path/to/replay.json --side p1
+# Optional: train from a private M-D checkpoint and write a new private model.
+python -m src.review_model --input data/raw/reg_md.json --model-out data/processed/review-model.json
+python -m src.replay_review --input /path/to/replay.json --side p1 --model data/processed/review-model.json
+```
+
+The input can be a local Showdown JSON with a log field or a plain text replay log. Choose p1 or p2. The model is experimental, uses observed public state only, and is not an optimal-play engine. See [Replay Review](docs/Replay%20Review.md) for scope, evaluation and limitations.
 
 ## Milestone 1: Data feasibility
 

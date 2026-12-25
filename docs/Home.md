@@ -10,15 +10,15 @@ updated: 2026-12-25
 # VGC Strategist
 
 > [!abstract] Project objective
-> Build a data-driven VGC practice and preparation assistant that generates a legal six-Pokémon team with complete competitive sets, then ranks two leads and two reserves against an opponent's team. No paid LLM credits are needed.
+> Build a retrospective Pokémon Showdown replay analyzer that reconstructs public battle states, identifies review-worthy moments, estimates historical win probabilities, and ultimately compares alternative decisions with explicit uncertainty. No paid LLM credits are needed.
 
 ## Resume here
 
-**Current milestone:** Pipeline automation and leakage-safe recommendation baselines. Target MVP deadline: **2027-01-18**. See [[Winter Break Plan]].
+**Current milestone:** Post-battle replay review and turn-level modeling. Target MVP deadline: **2027-01-18**. See [[Winter Break Plan]].
 
 Completed: repository setup, tested replay ETL, PostgreSQL relational model, analytical views, M-D collection, and local Spark/Parquet transformations. The latest private collection checkpoint contains 450 games (440 accepted, 415 BO3 across 219 known series and 17 UTC dates). The initial 350-replay checkpoint (343 accepted, 318 BO3) was verified with the normal Psycopg loader in a temporary PostgreSQL server and reconciled a duplicate-only rerun. Preview-only feature tables and separate outcome/selection labels use a chronological known-series split. See [[Spark Lake]] and [[M-D Collection]].
 
-**Next action:** The initial private cloud lake is deployed, populated and verified (33 objects, 10 Glue tables and 18 successful Athena queries). The local Airflow DAG has passed a full private checkpoint run with AWS tasks skipped. A resumable local expansion runner and initial three-method recommendation benchmark are implemented. Four bounded batches added 97 accepted BO3 games; continue toward 1,000. The deployed AWS snapshot remains the original validated 350-replay snapshot. See [[AWS Lake]].
+**Next action:** The initial private cloud lake is deployed, populated and verified (33 objects, 10 Glue tables and 18 successful Athena queries). The local Airflow DAG has passed a full private checkpoint run with AWS tasks skipped. A resumable local expansion runner and initial three-method recommendation benchmark are implemented. Four bounded batches added 97 accepted BO3 games. The replay review CLI and public-board model now run locally; next build a replay upload interface and validate mechanics before scoring alternatives. Continue bounded expansion as needed. The deployed AWS snapshot remains the original validated 350-replay snapshot. See [[AWS Lake]].
 
 > [!warning] Sample limitations
 > M-D public uploaded games are not representative of all play. Keep BO1 separate, quarantine unsupported Illusion and incomplete/ambiguous cases, and avoid outcome or within-series leakage.
@@ -39,16 +39,16 @@ Completed: repository setup, tested replay ETL, PostgreSQL relational model, ana
 - [[AWS Lake|Private cloud data lake and deployment runbook]]
 - [[Airflow Pipeline|Local orchestration and safety gates]]
 - [[Recommendation Baseline|Leakage-safe historical choice prediction]]
+- [[Replay Review|Retrospective analyzer and turn-state model]]
 - [[Session Log|Session checkpoints and progress]]
 
 ## Planned scope
 
-- Team generator: six legal Pokémon, moves, held items, abilities, nature/stat alignment and applicable stat allocations; Showdown export.
-- Matchup recommender: rank candidate combinations of two leads and two reserves against the opponent at team preview.
-- Data platform: reproducible ingestion, validated transforms, versioned regulations and evaluation datasets.
-- Software product: tested backend and a usable UI. Cloud services, caching and deployment will be selected when justified.
-
-Out of scope for version one: conversational AI, live move coaching, and claims that historical choices are optimal. Only use recommendations in practice or settings where assistance is permitted.
+- Completed replay upload and player perspective selection, public turn timeline, event evidence and review opportunities.
+- Turn-level win probability model with series-separated evaluation, uncertainty and later independent test window.
+- Mechanics-aware alternative move comparisons only after validating state reconstruction, damage mechanics, legal actions, opponent responses and hidden information handling.
+- Reproducible data platform and local UI. Preserve existing preview analytics and optional lead selection baseline; defer team generation.
+- No live assistance, unvalidated mistake grades, guaranteed optimal moves or unsupported causal explanations.
 
 ## Learning workflow
 
