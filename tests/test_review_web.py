@@ -3,7 +3,8 @@ import copy
 import json
 import os
 from http.client import HTTPConnection
-from http.server import HTTPServer
+from http.server import ThreadingHTTPServer
+from socket import create_connection
 from pathlib import Path
 import threading
 import unittest
@@ -72,7 +73,7 @@ class InferenceTests(unittest.TestCase):
 
 class HTTPTests(unittest.TestCase):
     def setUp(self):
-        self.server=HTTPServer(("127.0.0.1",0),handler(model_fixture()))
+        self.server=ThreadingHTTPServer(("127.0.0.1",0),handler(model_fixture()))
         self.thread=threading.Thread(target=self.server.serve_forever,daemon=True)
         self.thread.start()
         self.port=self.server.server_port
@@ -112,6 +113,21 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(self.request(body="{}",headers={"Content-Type":"text/plain"})[0],415)
         self.assertEqual(self.request(body="",headers={"Content-Type":"application/json","Content-Length":str(9*1024*1024)})[0],413)
         self.assertEqual(self.request(body="{",headers={"Content-Type":"application/json"})[0],400)
+
+    def test_idle_browser_connection_does_not_block_other_requests(self):
+        # A speculative connection with incomplete headers must not delay
+        # the page, its assets or the replay API on another connection.
+        with create_connection(("127.0.0.1", self.port), timeout=2) as idle:
+            idle.sendall(b"GET / HTTP/1.1\r\n")
+            for path in ("/", "/style.css", "/app.js", "/demo.log"):
+                self.assertEqual(self.request(path, method="GET")[0], 200)
+            status, _, _ = self.request(body=json.dumps({"format":"log","content":example(),"side":"p1"}),
+                                        headers={"Content-Type":"application/json"})
+            self.assertEqual(status, 200)
+            idle.sendall(f"Host: 127.0.0.1:{self.port}\r\n\r\n".encode())
+            self.assertIn(b"200 OK", idle.recv(4096))
+            while idle.recv(4096):
+                pass
 
     def test_demo(self):
         demo=Path(__file__).resolve().parents[1]/"web/demo.log"

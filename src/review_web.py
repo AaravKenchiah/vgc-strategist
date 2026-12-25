@@ -1,6 +1,6 @@
 """Loopback-only replay review app; no uploads saved, no cloud calls."""
 import argparse
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 
@@ -32,6 +32,12 @@ def analyze(payload, model):
 
 def handler(model):
     class Handler(BaseHTTPRequestHandler):
+        def setup(self):
+            # Browsers may open speculative sockets before sending any HTTP bytes.
+            # Bound idle header reads as well as request-body reads.
+            self.request.settimeout(10)
+            super().setup()
+
         def log_message(self, *_):
             pass  # Never log paths, raw inputs or user details.
 
@@ -96,7 +102,7 @@ def main():
     parser.add_argument("--model", type=Path, help="Optional trusted portable JSON model")
     args = parser.parse_args()
     model = validate_model(json.loads(args.model.read_text())) if args.model else None
-    with HTTPServer(("127.0.0.1", args.port), handler(model)) as http:
+    with ThreadingHTTPServer(("127.0.0.1", args.port), handler(model)) as http:
         print(f"Replay review: http://127.0.0.1:{http.server_port} (local only)", flush=True)
         http.serve_forever()
 

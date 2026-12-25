@@ -212,3 +212,7 @@ Keep the original five-feature logistic reference and compare fixed regularized 
 ## 2026-12-25 | Local replay viewer and portable inference
 
 Choose a small loopback-only Python HTTP service and dependency-free web UI instead of starting a second React/Streamlit stack or public API. Reuse the exact turn-lake row function at inference rather than reconstruct a second feature implementation. Export trusted training coefficients, scaling parameters, ordered schema and provenance into versioned private JSON; serving never deserializes pickle or imports ML dependencies. Restrict probability output to the evaluated M-D BO3 format and show timeline-only mode otherwise. The plot labels start-of-turn estimates, without fabricating a terminal probability or attributing differences to one action. Keep uploads ephemeral in memory, refuse nonlocal Host/Origin and bound request sizes. Actual browser smoke remains to be done on a machine with Chromium. See [[Replay Interface]].
+
+## 2026-12-25 | Handle speculative browser sockets
+
+Replace serial HTTPServer with loopback-only ThreadingHTTPServer; browsers can open speculative TCP connections without sending a request, which stalled the original server. Set a ten-second read timeout at handler setup and keep the existing request size, Host, Origin and static-path guards. This is still a local single-user development app. No new dependencies.

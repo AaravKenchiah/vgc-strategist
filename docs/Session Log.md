@@ -211,3 +211,8 @@ updated: 2026-12-22
 - Extracted shared pre-turn row generation, exported the fixed logistic scaler/coefficients to private data-only JSON, and reproduced all 2,993 benchmark predictions to maximum absolute error 2.22e-16. Exact feature parity within 1e-12 for 5,986 perspectives across all 415 modeled BO3 games. Synthetic demo supports six turns and both sides.
 - Standard suite: 82 tests, 73 passed, 9 optional skips. All seven dedicated inference/HTTP tests passed with optional ML enabled. Node syntax check passed; browser visual/interaction smoke was blocked by a missing Chromium executable and remains pending. No new AWS spend, raw data or model weights committed.
 - Next: real browser validation, fresh independent temporal test and mechanics-backed alternative evaluation. See [[Replay Interface]].
+
+## 2026-12-25 | Browser connection stall fix
+
+- Developer reported Chrome waiting before the page loaded. Reproduced the original HTTPServer stall with an idle TCP connection blocking a second request. Replaced it with the standard-library ThreadingHTTPServer and a bounded header/body read timeout; loopback and origin safeguards unchanged.
+- Regression proved the page, CSS, JS, demo, and upload API remain responsive with an incomplete request open. Full suite: 83 discovered, 74 passed, nine optional skips. Real Mac browser confirmation remains pending.

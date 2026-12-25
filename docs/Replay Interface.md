@@ -28,7 +28,7 @@ Export to a new filename if the destination exists. The server reads only a loca
 - Select any logged turn from the chart or keyboard-accessible turn buttons. The view initially selects the largest negative change to the next recorded turn start when one exists.
 - Probability trace is a model estimate at each observed **turn start**. No forced 0%/100% terminal point; the observed outcome is reported separately. No prediction for records outside the evaluated M-D BO3 format or when the local model is absent.
 - Active board with reported HP, status, observed boost stages, recorded field/weather/side conditions, ordered event evidence, and review observations. No exact hidden HP, names/chat, unobserved reserves, or simulated moves.
-- Locally processed uploads (8 MiB request limit); no persistence, no arbitrary file serving, no credentials or network calls. The HTTP listener binds only to 127.0.0.1, checks Host and Origin, and uses a restrictive content security policy. This is a single-user development server, not a hardened multi-user production service.
+- Locally processed uploads (8 MiB request limit); no persistence, no arbitrary file serving, no credentials or network calls. The HTTP listener binds only to 127.0.0.1, checks Host and Origin, and uses a restrictive content security policy. This is a single-user development server, not a hardened multi-user production service. The threaded loopback listener applies a ten-second socket read timeout before parsing headers, so an idle browser connection cannot block all page requests.
 - Probability chart is exploratory. The previously explored 78-series holdout is not an independent final test. Turn-to-turn changes are not causal action values; do not label mistakes or propose optimal moves until mechanics and counterfactual evaluation are validated.
 
 ## Verification
@@ -37,5 +37,7 @@ Export to a new filename if the destination exists. The server reads only a loca
 - Portable JSON inference matched all 2,993 benchmark physical-turn probabilities (maximum absolute discrepancy 2.22e-16). This is implementation parity, not new model evaluation.
 - Standard suite: 82 discovered, 73 passed and 9 optional skips. Seven dedicated web/inference tests passed with ML dependencies enabled, including real synthetic model parity, perspective complementarity, unsupported formats, no outcome/last-event leakage, actual loopback HTTP upload, privacy, origin and request limits. JavaScript syntax checked with Node.
 - Browser rendering/interaction smoke could not run locally because the Chromium executable is absent. The page and API are implemented and HTTP-tested; visual layout and real browser interaction still require verification.
+
+An idle TCP connection reproduced the original single-threaded server stall. A regression test now holds one incomplete request open while loading the page, scripts, styles, demo and upload API over separate connections; all succeed. The full standard suite now passes 74 of 83 tests (nine optional skips).
 
 Next: verify actual browser behavior, freeze the provisional model, obtain a fresh independent test window, and develop a validated mechanics simulator. No cloud publication performed.
