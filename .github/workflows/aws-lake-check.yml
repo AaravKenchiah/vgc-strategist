@@ -1,0 +1,36 @@
+name: AWS lake offline contracts
+
+on:
+  push:
+    branches: ["setup/**", main]
+    paths:
+      - "src/aws_lake.py"
+      - "src/lake_features.py"
+      - "src/analytics.py"
+      - "src/replay_parser.py"
+      - "src/collect_replays.py"
+      - "infra/**"
+      - "tests/test_aws_lake.py"
+      - "requirements-aws.txt"
+      - ".github/workflows/aws-lake-check.yml"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements-aws.txt pyarrow==20.0.0
+      - name: Offline AWS SDK checks
+        env:
+          AWS_EC2_METADATA_DISABLED: "true"
+        run: python -m unittest discover -s tests -p test_aws_lake.py -v

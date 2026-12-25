@@ -1,0 +1,2 @@
+# Optional AWS lake publishing dependencies (install with requirements-spark.txt).
+boto3==1.45.8

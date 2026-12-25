@@ -1,0 +1,57 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Private VGC data lake: S3, Glue catalog and bounded Athena SQL. No compute clusters.",
+  "Resources": {
+    "LakeBucket": {
+      "Type": "AWS::S3::Bucket",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "BucketEncryption": {"ServerSideEncryptionConfiguration": [{"ServerSideEncryptionByDefault": {"SSEAlgorithm": "AES256"}}]},
+        "OwnershipControls": {"Rules": [{"ObjectOwnership": "BucketOwnerEnforced"}]},
+        "PublicAccessBlockConfiguration": {"BlockPublicAcls": true, "BlockPublicPolicy": true, "IgnorePublicAcls": true, "RestrictPublicBuckets": true},
+        "LifecycleConfiguration": {"Rules": [
+          {"Id": "ExpireQueryResults", "Status": "Enabled", "Prefix": "athena-results/", "ExpirationInDays": 7},
+          {"Id": "AbortIncompleteUploads", "Status": "Enabled", "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 1}}
+        ]},
+        "Tags": [{"Key": "Project", "Value": "vgc-strategist"}]
+      }
+    },
+    "LakeBucketPolicy": {
+      "Type": "AWS::S3::BucketPolicy",
+      "Properties": {"Bucket": {"Ref": "LakeBucket"}, "PolicyDocument": {
+        "Version": "2012-10-17",
+        "Statement": [{"Sid": "DenyInsecureTransport", "Effect": "Deny", "Principal": "*", "Action": "s3:*", "Resource": [{"Fn::GetAtt": ["LakeBucket", "Arn"]}, {"Fn::Sub": "${LakeBucket.Arn}/*"}], "Condition": {"Bool": {"aws:SecureTransport": "false"}}}]
+      }}
+    },
+    "CatalogDatabase": {
+      "Type": "AWS::Glue::Database",
+      "Properties": {"CatalogId": {"Ref": "AWS::AccountId"}, "DatabaseInput": {"Name": "vgc_lake", "Description": "Immutable validated VGC replay snapshots"}}
+    },
+    "AthenaWorkGroup": {
+      "Type": "AWS::Athena::WorkGroup",
+      "Properties": {
+        "Name": "vgc-lake",
+        "State": "ENABLED",
+        "Description": "Bounded SQL queries over the VGC Parquet lake",
+        "WorkGroupConfiguration": {
+          "BytesScannedCutoffPerQuery": 104857600,
+          "EnforceWorkGroupConfiguration": true,
+          "PublishCloudWatchMetricsEnabled": false,
+          "EngineVersion": {"SelectedEngineVersion": "Athena engine version 3"},
+          "ResultConfiguration": {
+            "OutputLocation": {"Fn::Sub": "s3://${LakeBucket}/athena-results/"},
+            "ExpectedBucketOwner": {"Ref": "AWS::AccountId"},
+            "EncryptionConfiguration": {"EncryptionOption": "SSE_S3"}
+          }
+        },
+        "Tags": [{"Key": "Project", "Value": "vgc-strategist"}]
+      }
+    }
+  },
+  "Outputs": {
+    "Bucket": {"Value": {"Ref": "LakeBucket"}},
+    "Database": {"Value": "vgc_lake"},
+    "WorkGroup": {"Value": "vgc-lake"}
+  }
+}
