@@ -13,6 +13,7 @@ on:
       - "src/review_model.py"
       - "tests/test_bo1_model.py"
       - "tests/test_review_web.py"
+      - "tests/test_review_frontend.js"
       - "tests/test_compare_models.py"
       - "requirements-models.txt"
       - ".github/workflows/model-check.yml"
@@ -23,6 +24,7 @@ on:
       - "web/**"
       - "tests/test_bo1_model.py"
       - "tests/test_review_web.py"
+      - "tests/test_review_frontend.js"
       - "tests/test_compare_models.py"
       - "requirements-models.txt"
       - ".github/workflows/model-check.yml"
@@ -47,8 +49,10 @@ jobs:
         env:
           VGC_TEST_MODELS: "1"
         run: python -m unittest discover -s tests -p test_review_web.py -v
-      - name: Check frontend JavaScript syntax
-        run: node --check web/app.js
+      - name: Check frontend JavaScript syntax and turn outlook
+        run: |
+          node --check web/app.js
+          node --test tests/test_review_frontend.js
       - name: Check BO1 partitions, typed Parquet and local fit
         env:
           VGC_TEST_MODELS: "1"

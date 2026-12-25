@@ -35,16 +35,25 @@
     </div>
     <div class="layout">
       <section class="panel chart-panel">
-        <div class="panel-header"><div><h2>Estimated win probability</h2><p>At the start of each logged turn</p></div><span class="tag subtle" id="model-tag"></span></div>
+        <div class="panel-header"><div><h2>Estimated win probability</h2><p>Each point marks a turn start; the highlighted interval is the selected turn.</p></div><span class="tag subtle" id="model-tag"></span></div>
+        <div class="turn-outlook" id="turn-outlook" aria-live="polite" aria-atomic="true">
+          <h3 id="outlook-title">Turn outlook</h3>
+          <div class="outlook-grid">
+            <div><span>Before turn</span><strong id="before-prob">—</strong></div>
+            <span class="outlook-arrow" aria-hidden="true">→</span>
+            <div><span id="after-label">After turn</span><strong id="after-prob">—</strong></div>
+            <div class="outlook-delta"><span>Net change</span><strong id="turn-delta">—</strong></div>
+          </div>
+          <p id="outlook-note" class="hint"></p>
+        </div>
         <div id="chart-wrap"><canvas id="chart" role="img" aria-label="Estimated win probability at turn starts"></canvas></div>
         <p id="no-model" class="notice" hidden></p>
-        <div id="chart-footer" class="legend"><span class="legend-line"></span> Your estimated probability <span class="threshold"></span> 50%</div>
+        <div id="chart-footer" class="legend"><span class="legend-line"></span> Your estimated probability <span class="threshold"></span> 50% <span class="interval-key"></span> Selected turn</div>
         <p id="model-note" class="hint">Exploratory model, not independently validated. A probability change is not proof of a misplay.</p>
         <div class="turn-nav"><button class="secondary" id="prev" aria-label="Previous turn" type="button">‹</button><div id="turn-buttons" role="group" aria-label="Select turn"></div><button class="secondary" id="next" aria-label="Next turn" type="button">›</button></div>
       </section>
       <section class="panel board-panel">
         <div class="panel-header"><div><h2 id="board-title">Turn state</h2><p>Publicly observed at turn start</p></div></div>
-        <div class="selected-prob"><span>Your estimate</span><strong id="selected-prob"></strong></div>
         <div id="boards"></div>
         <div id="conditions" class="conditions"></div>
       </section>

@@ -224,3 +224,7 @@ The common downloaded replay is an HTML container with an inert text/plain scrip
 ## 2026-12-25 | BO1-specific probability pilot
 
 Keep the fixed BO3 benchmark unchanged and avoid cross-domain predictions. Use the same pre-turn vector and outcome separation for BO1; a game rather than a known series is its grouping unit, with a fixed UTC temporal split and exact-log deduplication. Write typed private Parquet via PyArrow at this small scale and check exact round-trip before evaluating the fixed logistic estimator. Set a minimum 50 train / 25 holdout game gate plus lower probability loss and paired game-bootstrap Brier improvement over chance. A passed gate allows an explicitly labeled exploratory display; it is not independent final validation. Keep model artifacts private and route with a separate --bo1-model flag. Fix escaped HP fractional separators narrowly in the HP parser; preserve raw uploaded HTML.
+
+### Selected-turn probability boundaries (2026-12-25)
+
+Show the existing pre-turn model probability immediately alongside the next observed turn start, not a newly fitted post-turn estimate. The interval includes all intervening recorded events and replacements; it is not a causal action score. The last logged turn shows the observed result, without an artificial terminal probability or delta. The chart highlights both boundaries and the board remains explicitly pre-turn. No model or server changes required.

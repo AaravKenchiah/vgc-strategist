@@ -5,6 +5,7 @@ const percent = x => typeof x === "number" ? (x * 100).toFixed(1) + "%" : "—";
 const pp = x => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x * 100).toFixed(1) + " pp";
 const human = x => String(x).replaceAll("_", " ").replace(/^./, c => c.toUpperCase());
 let report = null, selected = 0, current = null, busy = false, pointsOnCanvas = [];
+const resultLabel = result => result === "win" ? "Victory" : result === "loss" ? "Defeat" : "Tie";
 function setStatus(text, error = false) { $("status").textContent = text; $("status").classList.toggle("error", error); }
 function loading(flag) {
   busy = flag; $("analyze").disabled = flag; $("demo").disabled = flag;
@@ -53,13 +54,13 @@ function render(demo) {
   $("results").hidden = false;
   $("source").textContent = demo ? "Synthetic example · not a real battle" : "Uploaded replay";
   $("format").textContent = report.format;
-  $("outcome").textContent = report.result === "tie" ? "Tie" : report.result === "win" ? "Victory" : "Defeat";
+  $("outcome").textContent = resultLabel(report.result);
   $("outcome").className = "tag "+report.result;
   $("turn-count").textContent = report.turn_count;
   $("point-count").textContent = Object.values(report.review_point_counts).reduce((a,b)=>a+b,0);
   const changes = report.turns.map((t,i)=>({t,i})).filter(({t})=>typeof t.change_to_next_turn==="number" && t.change_to_next_turn<0).sort((a,b)=>a.t.change_to_next_turn-b.t.change_to_next_turn);
   $("drop").textContent = changes.length ? pp(changes[0].t.change_to_next_turn) : "—";
-  $("drop-label").textContent = changes.length ? "Turn "+changes[0].t.turn+" → "+report.turns[changes[0].i+1].turn : report.probability_model.available?"No estimated drop between turn starts":"Model unavailable";
+  $("drop-label").textContent = changes.length ? "During turn "+changes[0].t.turn : report.probability_model.available?"No estimated drop across turns":"Model unavailable";
   $("model-tag").textContent = report.probability_model.available ? "Extended logistic · "+report.probability_model.domain.toUpperCase() : "Not available";
   $("chart-wrap").hidden = !report.probability_model.available;
   $("chart-footer").hidden = !report.probability_model.available;
@@ -84,10 +85,10 @@ function selectTurn(i){
   [...$("turn-buttons").children].forEach((b,j)=>{b.classList.toggle("active",i===j);b.setAttribute("aria-pressed",String(i===j));});
   const b=$("turn-buttons").children[i]; if(b) $("turn-buttons").scrollLeft=b.offsetLeft-$("turn-buttons").children[0].offsetLeft;
   $("prev").disabled=i===0;$("next").disabled=i===report.turns.length-1;
-  $("board-title").textContent="Turn "+t.turn+" state";
+  $("board-title").textContent="Before turn "+t.turn;
   $("events-title").textContent="Turn "+t.turn+" events";
   $("event-count").textContent=t.events.length+" events";
-  $("selected-prob").textContent=percent(t.estimated_win_probability_at_start);
+  renderOutlook(t, report.turns[i+1]);
   const boards=$("boards");boards.replaceChildren();
   for(const side of [report.perspective,report.perspective==="p1"?"p2":"p1"]){
     boards.append(el("div",side===report.perspective?"Your active Pokémon":"Opponent active Pokémon","side-label"));
@@ -117,13 +118,30 @@ function selectTurn(i){
   }):[el("p","No tracked events on this turn.","empty")]));
   $("points").replaceChildren();
   if(typeof t.change_to_next_turn==="number" && t.change_to_next_turn<0){
-    const card=el("div",undefined,"point");card.append(el("strong",pp(t.change_to_next_turn)+" to the next turn start"),el("p","Review all intervening events. This change is not attributable to any single action."));$("points").append(card);
+    const card=el("div",undefined,"point");card.append(el("strong",pp(t.change_to_next_turn)+" during turn "+t.turn),el("p","Review all intervening events. This change is not attributable to any single action."));$("points").append(card);
   }
   for(const p of t.review_points){
     const card=el("div",undefined,"point");card.append(el("strong",human(p.category)),el("p",p.explanation));$("points").append(card);
   }
   if(!$("points").children.length)$("points").append(el("p","No flagged observations for this turn.","empty"));
   draw();
+}
+function renderOutlook(t, next){
+  $("outlook-title").textContent="Turn "+t.turn+" outlook";
+  const available=report.probability_model.available;
+  const before=available?t.estimated_win_probability_at_start:null;
+  const after=available?next?.estimated_win_probability_at_start:null;
+  const delta=typeof before==="number" && typeof after==="number"?after-before:null;
+  $("before-prob").textContent=percent(before);
+  $("after-label").textContent=next?"After turn":"Final result";
+  $("after-prob").textContent=next?percent(after):resultLabel(report.result);
+  $("after-prob").className=next?"":"actual-result "+report.result;
+  $("turn-delta").textContent=typeof delta==="number"?pp(delta):"—";
+  $("turn-delta").className=delta===null?"":delta>0?"positive":delta<0?"negative":"neutral";
+  $("outlook-note").textContent=!next
+    ?"Battle ended. The final result is observed, not a model estimate."
+    :available?"After = start of turn "+next.turn+", including intervening events and replacements."
+    :"Probability estimates are unavailable for this replay.";
 }
 function describe(e){
   const side=e.slot?.slice(0,2)===report.perspective?"Your ":"Opponent ";
@@ -153,6 +171,10 @@ function draw(){
   const W=rect.width,H=rect.height,l=45,r=16,top=14,bottom=30,h=H-top-bottom,w=W-l-r;
   const y=p=>top+(1-p)*h,x=i=>l+(report.turns.length===1?w/2:i*w/(report.turns.length-1));
   c.font="11px system-ui";c.textBaseline="middle";
+  if(selected<report.turns.length-1){
+    c.fillStyle="#61e1b917";
+    c.fillRect(x(selected),top,x(selected+1)-x(selected),h);
+  }
   for(const p of [0,.25,.5,.75,1]){
     c.strokeStyle=p===.5?"#718699":"#253440";c.setLineDash(p===.5?[4,5]:[]);c.beginPath();c.moveTo(l,y(p));c.lineTo(W-r,y(p));c.stroke();c.fillStyle="#94a5b6";c.textAlign="right";c.fillText(Math.round(p*100)+"%",l-8,y(p));
   }
@@ -162,9 +184,18 @@ function draw(){
     c.beginPath();c.moveTo(pointsOnCanvas[0][0],H-bottom);for(const [a,b] of pointsOnCanvas)c.lineTo(a,b);c.lineTo(pointsOnCanvas.at(-1)[0],H-bottom);c.closePath();c.fillStyle=gradient;c.fill();
   }
   c.beginPath();pointsOnCanvas.forEach(([a,b],i)=>i?c.lineTo(a,b):c.moveTo(a,b));c.strokeStyle="#61e1b9";c.lineWidth=2.5;c.stroke();
-  c.lineWidth=1;const chosen=pointsOnCanvas[selected];c.strokeStyle="#94a5b6";c.setLineDash([3,4]);c.beginPath();c.moveTo(chosen[0],top);c.lineTo(chosen[0],H-bottom);c.stroke();c.setLineDash([]);
+  c.lineWidth=1;c.strokeStyle="#94a5b6";c.setLineDash([3,4]);
+  for(const boundary of [pointsOnCanvas[selected],pointsOnCanvas[selected+1]].filter(Boolean)){
+    c.beginPath();c.moveTo(boundary[0],top);c.lineTo(boundary[0],H-bottom);c.stroke();
+  }
+  c.setLineDash([]);
+  if(pointsOnCanvas[selected+1]){
+    c.strokeStyle="#e9fff6";c.lineWidth=3.5;c.beginPath();
+    c.moveTo(...pointsOnCanvas[selected]);c.lineTo(...pointsOnCanvas[selected+1]);c.stroke();
+  }
   for(const [i,[a,b]] of pointsOnCanvas.entries()){
-    c.fillStyle=i===selected?"#e9fff6":"#61e1b9";c.beginPath();c.arc(a,b,i===selected?5:3,0,Math.PI*2);c.fill();
+    const boundary=i===selected||i===selected+1;
+    c.fillStyle=boundary?"#e9fff6":"#61e1b9";c.beginPath();c.arc(a,b,boundary?5:3,0,Math.PI*2);c.fill();
     if(i===0||i===pointsOnCanvas.length-1||i%Math.ceil(pointsOnCanvas.length/Math.max(2,Math.floor(w/48)))===0){c.fillStyle="#94a5b6";c.textAlign="center";c.fillText("T"+report.turns[i].turn,a,H-10);}
   }
 }

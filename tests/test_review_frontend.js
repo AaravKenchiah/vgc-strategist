@@ -1,0 +1,89 @@
+"use strict";
+const {test} = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const path = require("node:path");
+
+const web = path.join(__dirname, "..", "web");
+const source = fs.readFileSync(path.join(web, "app.js"), "utf8");
+const html = fs.readFileSync(path.join(web, "index.html"), "utf8");
+
+function frontend() {
+  const nodes = new Map(), calls = [];
+  const context = new Proxy({}, {get: (_, key) => (...args) => {
+    calls.push([key,...args]);
+    if (key==="createLinearGradient") return {addColorStop(){}};
+  }});
+  function getElementById(id) {
+    assert.ok(html.includes('id="'+id+'"'), "missing HTML target: "+id);
+    if (!nodes.has(id)) nodes.set(id, {
+      textContent:"", className:"", addEventListener(){},
+      getBoundingClientRect(){return {width:500,height:250};}, getContext(){return context;}
+    });
+    return nodes.get(id);
+  }
+  const sandbox=vm.createContext({
+    document:{getElementById,querySelectorAll:()=>[]},
+    ResizeObserver:class{observe(){}}, window:{devicePixelRatio:1},
+    fetch:()=>new Promise(()=>{})
+  });
+  vm.runInContext(source,sandbox);
+  const evaluate=script=>vm.runInContext(script,sandbox);
+  return {getElementById,evaluate,calls};
+}
+
+test("selected turn displays before, after, and signed net change",()=>{
+  const {getElementById:el,evaluate}=frontend();
+  evaluate(`report={result:"win",probability_model:{available:true}};
+    renderOutlook({turn:6,estimated_win_probability_at_start:.983},
+                  {turn:7,estimated_win_probability_at_start:.927});`);
+  assert.equal(el("outlook-title").textContent,"Turn 6 outlook");
+  assert.equal(el("before-prob").textContent,"98.3%");
+  assert.equal(el("after-prob").textContent,"92.7%");
+  assert.equal(el("turn-delta").textContent,"−5.6 pp");
+  assert.equal(el("turn-delta").className,"negative");
+  assert.match(el("outlook-note").textContent,/start of turn 7/);
+  evaluate(`renderOutlook({turn:7,estimated_win_probability_at_start:.3},
+                          {turn:8,estimated_win_probability_at_start:.7});`);
+  assert.equal(el("turn-delta").textContent,"+40.0 pp");
+  assert.equal(el("turn-delta").className,"positive");
+});
+
+test("last turn shows observed outcome rather than an estimated after probability",()=>{
+  const {getElementById:el,evaluate}=frontend();
+  for (const [result,label] of [["win","Victory"],["loss","Defeat"],["tie","Tie"]]){
+    evaluate(`report={result:"${result}",probability_model:{available:true}};
+      renderOutlook({turn:10,estimated_win_probability_at_start:.6},undefined);`);
+    assert.equal(el("after-label").textContent,"Final result");
+    assert.equal(el("after-prob").textContent,label);
+    assert.equal(el("turn-delta").textContent,"—");
+    assert.match(el("outlook-note").textContent,/observed, not a model estimate/);
+  }
+});
+
+test("unsupported model and zero probability are handled without stale numbers",()=>{
+  const {getElementById:el,evaluate}=frontend();
+  evaluate(`report={result:"loss",probability_model:{available:true}};
+    renderOutlook({turn:1,estimated_win_probability_at_start:0},
+                  {turn:2,estimated_win_probability_at_start:0});`);
+  assert.equal(el("before-prob").textContent,"0.0%");
+  assert.equal(el("turn-delta").textContent,"0.0 pp");
+  evaluate(`report.probability_model.available=false;renderOutlook({turn:1},{turn:2});`);
+  assert.equal(el("before-prob").textContent,"—");
+  assert.equal(el("after-label").textContent,"After turn");
+  assert.equal(el("after-prob").textContent,"—");
+  assert.equal(el("turn-delta").textContent,"—");
+  assert.equal(el("turn-delta").className,"");
+});
+
+test("plot highlights the two boundaries, with no fabricated terminal interval",()=>{
+  const {evaluate,calls}=frontend();
+  evaluate(`report={probability_model:{available:true},turns:[{turn:1,estimated_win_probability_at_start:.3},{turn:2,estimated_win_probability_at_start:.6},{turn:3,estimated_win_probability_at_start:.8}]};selected=1;draw();`);
+  assert.equal(calls.filter(c=>c[0]==="fillRect").length,1);
+  assert.equal(calls.filter(c=>c[0]==="arc"&&c[3]===5).length,2);
+  calls.length=0;
+  evaluate("selected=2;draw();");
+  assert.equal(calls.filter(c=>c[0]==="fillRect").length,0);
+  assert.equal(calls.filter(c=>c[0]==="arc"&&c[3]===5).length,1);
+});

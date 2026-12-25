@@ -229,3 +229,8 @@ updated: 2026-12-25
 - Collected 63 separate public BO1 games in bounded batches. Combined with 25 eligible BO1 games from the original mixed checkpoint, trained on 60 older games (425 turns), evaluated 28 later games (268 turns). Private Parquet tables: 1,386 rows each, mirrored perspectives and separate outcome labels. No uploaded user replay in training.
 - Fixed logistic pilot achieved 71.24% game-weighted turn accuracy, 0.17807 Brier and 0.51966 log loss. Pilot display gate passed; portable prediction parity, HTTP routing and ten-turn uploaded replay passed. Existing BO3 model remains unchanged. See [[BO1 Model]].
 - Local-only; no new cloud services or publishing. Next verify updated UI in the developer’s browser, expand a truly untouched evaluation window, then validate mechanics and alternative-decision review.
+
+## 2026-12-25 | Before/after turn review
+
+- Developer confirmed BO1 chart and HP display in Chrome and requested a single view for before/after turn probability. Added selected-turn outlook with both estimates, signed percentage-point change, and highlighted interval on the existing trace. Board is marked before turn; final outcome shown separately, no synthetic terminal probability. No model or AWS changes.
+- Four Node regression tests passed for before/after, unavailable model, terminal outcome and chart boundaries. Actual updated browser rendering remains unverified locally (Chromium executable missing).
