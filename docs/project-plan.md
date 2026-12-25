@@ -62,6 +62,7 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [x] Compare logistic regression, random forest and XGBoost using the new pre-turn dataset and series-aware evaluation.
 - [ ] Expand the private dataset toward 1,000 accepted BO3; reserve an untouched later test window, assess calibration and sample bias.
 - [x] Add optional pinned Champions calculator, conditional speed/type checks and known-move damage scenarios.
+- [x] Import Showdown team exports, save named browser-local profiles, match replay preview and calculate supplied-set scenarios.
 - [ ] Validate richer battle-state semantics, legal actions, damage calculations, hidden information and random effects.
 - [ ] Compare alternative decisions with uncertainty before introducing mistake/blunder ratings or coaching recommendations.
 

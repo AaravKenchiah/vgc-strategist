@@ -1,0 +1,24 @@
+# Showdown team profiles
+
+## User workflow
+
+1. In Showdown Teambuilder, open the Regulation M-D team and copy the single team's Import/Export text. Paste the six sets in the review page's Your team editor or upload a plain text file.
+2. Preview team to validate and see the six Pokémon, item, ability, moves and calculated stats when a nature and SP allocation are supplied.
+3. Give it a name and Save / update profile if desired. Saved profiles can be loaded, edited, updated or deleted. Clear team clears the editor without deleting the saved profile.
+4. Upload the completed Showdown JSON replay (existing HTML and plain logs still work), choose the matching player, and analyze. The example replay intentionally ignores the imported team.
+
+Profiles are stored in localStorage, at most 20 named profiles in the current browser/origin. No account or server persistence is necessary. The team export is sent only to the local HTTP server for parsing and analysis. Profile names are not sent. No uploaded replay or team is saved to the repository, AWS or the model datasets. Clearing browser storage, changing browser or port, or private browsing can make saved profiles disappear; keep an original Showdown backup.
+
+## Supported format
+
+Single-team text export, six unique species separated by blank lines with four moves and an Ability line each. Optional nickname, gender, held item, level 50, nature and allocation. Champions exports may label their allocation EVs or SPs; both are interpreted as Champions Stat Points (0–32 per stat, maximum 66 sum), not Scarlet/Violet EVs. Non-31 IVs are rejected. Omitted nature/allocation stays unknown rather than silently claiming an exact build. Cosmetic and unsupported format metadata are ignored; the pinned calculator validates recognized names, not complete learnset, item clause or tournament legality. Packed team strings, a URL and a multi-team export are not supported.
+
+## Integration
+
+- Local POST /api/team validates a bounded text export and returns canonical team data without nicknames. POST /api/review optionally accepts the same raw team and internally validates it again. Input scripts are never executed.
+- Match by normalized six-species preview against the selected player independent of order, plus recognized disclosed open-team-sheet move, item and ability consistency. The roster match cannot certify an exact closed-sheet set version; observed moves outside the imported team are flagged without assuming a contradiction (copied/called moves are possible).
+- Imported move options are available from the opening. Known base form sets with nature and SP provide calculated stats, conditional speed and a conditional damage scenario against the original neutral, no-item/no-ability opponent. Mega forms may inherit moves, but no base-form ability/stat set is projected onto a distinct form.
+- The initial exported held item/ability are scenario inputs, not current state. HP-dependent effects are evaluated with full-HP calculator Pokémon, no critical hit. Opponent stat points, nature, item and ability remain unknown. No claim of exact observed damage, legal move selection or an optimal play. Existing probability models and their feature schema are unchanged.
+- Missing calculator dependency or wrong replay roster fails explicitly instead of silently applying another team. Replay-only review continues to work without the optional team.
+
+Setup and local run: [[Mechanics Review]]. Tests: calculator team import/roster validation, model parity, loopback JSON validation, browser storage lifecycle via frontend regression tests.

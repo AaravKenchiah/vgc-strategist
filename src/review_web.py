@@ -7,7 +7,7 @@ from pathlib import Path
 from src.replay_parser import ROOT, ParseError
 from src.replay_review import MAX_BYTES, decode_replay, review
 from src.review_inference import annotate, validate_model
-from src.review_mechanics import attach_mechanics
+from src.review_mechanics import attach_mechanics, validate_team, TeamImportError
 
 WEB = ROOT / "web"
 MAX_REQUEST = MAX_BYTES
@@ -18,15 +18,17 @@ STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
 
 
 def analyze(payload, model, bo1_model=None, mechanics=False):
-    if not isinstance(payload, dict) or set(payload) != {"side", "format", "content"}:
+    if not isinstance(payload, dict) or set(payload) not in ({"side", "format", "content"}, {"side", "format", "content", "team"}):
         raise ValueError("Expected replay file and player side.")
     side, kind, content = payload["side"], payload["format"], payload["content"]
     if side not in ("p1", "p2") or kind not in ("json", "log", "html") or not isinstance(content, str):
         raise ValueError("Invalid replay type or player side.")
     log = decode_replay(content, kind)
     report = review(log, side)
-    if mechanics:
-        attach_mechanics(report, log)
+    if "team" in payload and not isinstance(payload["team"], str):
+        raise TeamImportError("Use a Showdown team text export.")
+    if mechanics or "team" in payload:
+        attach_mechanics(report, log, payload.get("team"))
     if not report["format"].endswith("(Bo3)") and bo1_model is not None:
         return annotate(report, bo1_model)
     return annotate(report, model)
@@ -74,7 +76,7 @@ def handler(model, bo1_model=None, mechanics=False):
         def do_POST(self):
             if not self.local():
                 return self.send_json(403, {"error": "Local access only."})
-            if self.path != "/api/review":
+            if self.path not in ("/api/review", "/api/team"):
                 return self.send_json(404, {"error": "Not found."})
             if self.headers.get_content_type() != "application/json" or self.headers.get("Transfer-Encoding"):
                 return self.send_json(415, {"error": "Expected JSON."})
@@ -89,8 +91,16 @@ def handler(model, bo1_model=None, mechanics=False):
                 body = self.rfile.read(n)
                 if len(body) != n:
                     raise ValueError("incomplete request")
-                result = analyze(json.loads(body), model, bo1_model, mechanics)
+                payload = json.loads(body)
+                if self.path == "/api/team":
+                    if not isinstance(payload, dict) or set(payload) != {"team"}:
+                        raise TeamImportError("Expected a Showdown team text export.")
+                    result = validate_team(payload["team"])
+                else:
+                    result = analyze(payload, model, bo1_model, mechanics)
                 self.send_json(200, result)
+            except TeamImportError as e:
+                self.send_json(400, {"error": str(e)})
             except (ValueError, UnicodeError, RecursionError, OverflowError, TimeoutError):
                 # Generic failure: unexpected protocol strings and personal data
                 # never appear in errors. Do not reflect uploaded log fragments.

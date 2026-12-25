@@ -2,6 +2,7 @@
 // Local analytical adapter, not a battle simulator. Champions generation 0.
 const {Generations, Pokemon, Move, Field, calculate, toID, Stats} = require("@smogon/calc");
 const gen = Generations.get(0);
+const {parseTeam,matchTeam,TeamError}=require("./team.cjs");
 const WEATHER = {SunnyDay:"Sun",RainDance:"Rain",Sandstorm:"Sand",Snowscape:"Snow",Hail:"Hail",
   DesolateLand:"Harsh Sunshine",PrimordialSea:"Heavy Rain",DeltaStream:"Strong Winds"};
 const TERRAIN = {"Electric Terrain":"Electric","Grassy Terrain":"Grassy","Psychic Terrain":"Psychic","Misty Terrain":"Misty"};
@@ -21,7 +22,7 @@ function stages(m, stat){
   const v=m.boosts?.[stat];
   return Number.isInteger(v)&&v>=-6&&v<=6?v:null;
 }
-function speedRange(mon, dex, context, side) {
+function speedRange(mon, dex, context, side, set=null) {
   const stage=stages(mon,"spe");
   if(stage===null)return null;
   const mod = stage>=0?(2+stage)/2:2/(2-stage);
@@ -31,6 +32,7 @@ function speedRange(mon, dex, context, side) {
     if(mon.status==="par")s=Math.floor(s/2);
     return Math.max(1,s);
   };
+  if(set?.sp&&set.nature){const exact=speed(set.sp.spe,set.nature);return {min:exact,max:exact};}
   return {min:speed(0,"Brave"),max:speed(32,"Timid")};
 }
 function speedOrder(a,b,trickRoom){
@@ -43,16 +45,17 @@ function sideField(effects){
   return {isReflect:effects.includes("Reflect"),isLightScreen:effects.includes("Light Screen"),
     isAuroraVeil:effects.includes("Aurora Veil"),isTailwind:effects.includes("Tailwind")};
 }
-function scenarioMon(mon,dex){
-  // No hidden set guesses: an explicitly artificial neutral 0-SP, no item/ability scenario.
+function scenarioMon(mon,dex,set=null){
+  // Use a complete imported starting set or an explicitly artificial neutral scenario.
   const boosts={};
   for(const s of ["atk","def","spa","spd","spe"]){
     const n=stages(mon,s);if(n===null)return null;boosts[s]=n;
   }
-  return new Pokemon(gen,dex.name,{level:50,nature:"Serious",evs:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0},
-    ability:"No Ability",item:"",boosts,status:mon.status||""});
+  const known=set?.sp&&set.nature;
+  return new Pokemon(gen,dex.name,{level:50,nature:known?set.nature:"Serious",evs:known?set.sp:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0},
+    ability:known?set.ability:"No Ability",item:known?set.item:"",gender:known?set.gender||undefined:undefined,boosts,status:mon.status||""});
 }
-function damageScenario(attacker,defender,move,ctx,attackerSide,defenderSide,active) {
+function damageScenario(attacker,defender,move,ctx,attackerSide,defenderSide,active,set=null) {
   if(!FIXED.has(move.id)||!move.basePower||!["Physical","Special"].includes(move.category))return null;
   // Explicitly avoid calculating spread when target count or its reduction is uncertain.
   if(SPREAD.has(move.id)){
@@ -62,7 +65,7 @@ function damageScenario(attacker,defender,move,ctx,attackerSide,defenderSide,act
   }
   if(ctx.weather&&!WEATHER[ctx.weather])return null;
   if(ctx.field_effects.includes("Gravity"))return null; // affects some ordinary type immunities
-  const a=scenarioMon(attacker, species(attacker.species)),d=scenarioMon(defender,species(defender.species));
+  const a=scenarioMon(attacker, species(attacker.species),set),d=scenarioMon(defender,species(defender.species));
   if(!a||!d)return null;
   const field=new Field({gameType:"Doubles",weather:WEATHER[ctx.weather],
     terrain:ctx.field_effects.map(e=>TERRAIN[e]).find(Boolean),
@@ -71,7 +74,7 @@ function damageScenario(attacker,defender,move,ctx,attackerSide,defenderSide,act
   try {
     const result=calculate(gen,a,d,new Move(gen,move.name),field),[lo,hi]=result.range();
     if(!Number.isFinite(lo)||!Number.isFinite(hi)||lo<0||hi<lo||!d.maxHP())return null;
-    return {min:lo/d.maxHP()*100,max:hi/d.maxHP()*100, min_hp:lo,max_hp:hi,target_max_hp:d.maxHP()};
+    return {min:lo/d.maxHP()*100,max:hi/d.maxHP()*100, min_hp:lo,max_hp:hi,target_max_hp:d.maxHP(), ...(set?.sp&&set.nature?{scenario:"Imported starting set vs neutral opponent"}:{})};
   }catch{return null;}
 }
 function sheetMoves(sheets,side,dex){
@@ -84,13 +87,16 @@ function sheetMoves(sheets,side,dex){
 }
 function analyze(input) {
   const side=input.perspective,opp=side==="p1"?"p2":"p1",seen={p1:new Map(),p2:new Map()};
+  const imported=input.team?matchTeam(parseTeam(input.team),input.sheets[side]):new Map();
   const result=[];
   for(const t of input.turns){
     const active=Object.entries(t.start).filter(([,m])=>!m.fainted);
     const boards=active.map(([slot,m])=>{
       const dex=species(m.species);
+      const set=slot.startsWith(side)&&dex?imported.get(dex.id):null;
       return {slot,species:m.species,types:dex?.types??null,base_stats:dex?.baseStats??null,
-        speed:dex?speedRange(m,dex,t.start_context,slot.slice(0,2)):null};
+        speed:dex?speedRange(m,dex,t.start_context,slot.slice(0,2),set):null,
+        ...(set?{imported_set:{nature:set.nature,sp:set.sp,stats:set.stats??null,ability:set.ability,item:set.item}}:{})};
     });
     const pairs=[];
     for(const a of boards.filter(m=>m.slot.startsWith(side))){
@@ -106,8 +112,11 @@ function analyze(input) {
     for(const [slot,m] of active.filter(([s])=>s.startsWith(side))){
       const dex=species(m.species);
       if(!dex)continue;
+      const set=imported.get(dex.id);
+      const moveset=set||((dex.name.includes("-Mega")&&dex.baseSpecies)?imported.get(toID(dex.baseSpecies)):null);
       const known=new Map();
-      for(const name of sheetMoves(input.sheets,side,dex)) known.set(toID(name),{name,source:"team sheet"});
+      for(const name of moveset?.moves||[]) known.set(toID(name),{name,source:"imported team"});
+      for(const name of sheetMoves(input.sheets,side,dex)) if(!known.has(toID(name)))known.set(toID(name),{name,source:"team sheet"});
       for(const name of seen[side].get(dex.id)||[]) if(!known.has(toID(name)))known.set(toID(name),{name,source:"earlier observed"});
       // Current turn only as retrospective evidence, never silently introduce a future move.
       for(const e of t.events.filter(e=>e.kind==="move"&&e.slot===slot&&toID(e.species)===dex.id)){
@@ -126,13 +135,14 @@ function analyze(input) {
             const dd=species(dm.species);
             if(!dd)continue;
             targets.push({species:dm.species,type_multiplier:effectiveness(md.type,dd.types),
-              damage:damageScenario(m,dm,md,t.start_context,side,opp,active)});
+              damage:damageScenario(m,dm,md,t.start_context,side,opp,active,set)});
           }
         }
         options.push({name:md.name,source:k.source,used:!!k.used,type:md.type,category:md.category||"Status",
           power:md.basePower,priority:md.priority||0,spread:SPREAD.has(md.id),ally_risk:md.target==="allAdjacent",targets});
       }
-      choices.push({species:m.species,slot,options});
+      const offSet=moveset?options.filter(o=>o.source!=="imported team").map(o=>o.name):[];
+      choices.push({species:m.species,slot,options,...(offSet.length?{off_set_moves:offSet}:{})});
     }
     result.push({turn:t.turn,boards,pairs,choices,trick_room:t.start_context.field_effects.includes("Trick Room")});
     for(const e of t.events.filter(e=>e.kind==="move")){
@@ -145,7 +155,7 @@ function analyze(input) {
 }
 if(require.main===module){
   let s="";process.stdin.setEncoding("utf8");process.stdin.on("data",c=>s+=c);
-  process.stdin.on("end",()=>{try{process.stdout.write(JSON.stringify(analyze(JSON.parse(s))));}
-    catch(e){process.stderr.write("Mechanics analysis unavailable\n");process.exitCode=1;}});
+  process.stdin.on("end",()=>{try{const input=JSON.parse(s);process.stdout.write(JSON.stringify(input.operation==="team"?{team:parseTeam(input.team)}:analyze(input)));}
+    catch(e){if(e instanceof TeamError){process.stdout.write(JSON.stringify({team_error:e.message}));return;}process.stderr.write("Mechanics analysis unavailable\n");process.exitCode=1;}});
 }
 module.exports={analyze,effectiveness,speedRange,speedOrder,damageScenario,gen,species,moveData};

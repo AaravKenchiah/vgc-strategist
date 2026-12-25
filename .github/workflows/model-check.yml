@@ -68,5 +68,5 @@ jobs:
           VGC_TEST_MECHANICS: "1"
         run: |
           npm ci --prefix mechanics --ignore-scripts --no-audit --no-fund
-          node --test mechanics/review.test.cjs
+          node --test mechanics/*.test.cjs
           python -m unittest discover -s tests -p test_review_mechanics.py -v

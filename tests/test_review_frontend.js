@@ -9,17 +9,17 @@ const web = path.join(__dirname, "..", "web");
 const source = fs.readFileSync(path.join(web, "app.js"), "utf8");
 const html = fs.readFileSync(path.join(web, "index.html"), "utf8");
 
-function frontend() {
+function frontend(storage=new Map(), fetchMock=()=>new Promise(()=>{})) {
   const nodes = new Map(), calls = [];
   const context = new Proxy({}, {get: (_, key) => (...args) => {
     calls.push([key,...args]);
     if (key==="createLinearGradient") return {addColorStop(){}};
   }});
-  function node(){return {textContent:"",className:"",children:[],append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}};}
+  function node(){return {textContent:"",className:"",value:"",classList:{toggle(){}},children:[],append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}};}
   function getElementById(id) {
     assert.ok(html.includes('id="'+id+'"'), "missing HTML target: "+id);
     if (!nodes.has(id)) nodes.set(id, {
-      ...node(), addEventListener(){},
+      ...node(), listeners:{}, addEventListener(event,fn){this.listeners[event]=fn;},
       getBoundingClientRect(){return {width:500,height:250};}, getContext(){return context;}
     });
     return nodes.get(id);
@@ -27,7 +27,7 @@ function frontend() {
   const sandbox=vm.createContext({
     document:{getElementById,querySelectorAll:()=>[],createElement:node},
     ResizeObserver:class{observe(){}}, window:{devicePixelRatio:1},
-    fetch:()=>new Promise(()=>{})
+    fetch:fetchMock,localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)}
   });
   vm.runInContext(source,sandbox);
   const evaluate=script=>vm.runInContext(script,sandbox);
@@ -118,4 +118,38 @@ test("mechanics panel labels assumptions and hides unavailable content",()=>{
   evaluate(`report.mechanics={available:false,reason:"Missing calculator"};renderMechanics({turn:2});`);
   assert.equal(el("mechanics-content").hidden,true);
   assert.equal(el("mechanics-status").textContent,"Missing calculator");
+});
+
+test("team profiles validate, persist, reload, clear and delete without server persistence",async()=>{
+  const store=new Map(),calls=[];
+  const team=Array.from({length:6},(_,i)=>({species:"Mon "+i,ability:"Ability",item:"",nature:"Adamant",moves:["A","B","C","D"],stats:{spe:100}}));
+  const mock=async(url,opts)=>{calls.push([url,JSON.parse(opts.body)]);return {ok:true,json:async()=>({team})};};
+  const a=frontend(store,mock);
+  a.getElementById("team-text").value="export text";
+  a.getElementById("team-name").value="Ladder";
+  await a.evaluate("previewOrSave(true)");
+  assert.equal(calls[0][0],"/api/team");
+  assert.deepEqual(calls[0][1],{team:"export text"});
+  assert.equal(a.getElementById("team-status").textContent,"Profile saved on this browser.");
+  assert.equal(a.getElementById("team-summary").children.length,6);
+  const b=frontend(store,mock);
+  b.evaluate('selectProfile("Ladder")');
+  assert.equal(b.getElementById("team-text").value,"export text");
+  assert.equal(b.getElementById("team-name").value,"Ladder");
+  b.getElementById("team-clear").listeners.click();
+  assert.equal(b.getElementById("team-text").value,"");
+  assert.equal(b.evaluate("readProfiles().length"),1);
+  b.getElementById("team-select").value="Ladder";
+  b.getElementById("team-delete").listeners.click();
+  assert.equal(b.evaluate("readProfiles().length"),0);
+});
+
+test("rejected imports cannot overwrite saved profiles",async()=>{
+  const key="vgc.review.teams.v1",store=new Map([[key,JSON.stringify([{name:"Ladder",text:"original"}])]]);
+  const a=frontend(store,async()=>({ok:false,json:async()=>({error:"Wrong format"})}));
+  a.getElementById("team-text").value="bad";
+  a.getElementById("team-name").value="Ladder";
+  await a.evaluate("previewOrSave(true)");
+  assert.equal(a.getElementById("team-status").textContent,"Wrong format");
+  assert.equal(JSON.parse(store.get(key))[0].text,"original");
 });

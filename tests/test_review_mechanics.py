@@ -4,7 +4,12 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from src.review_web import analyze
+from src.review_web import analyze, handler
+from src.review_mechanics import validate_team, TeamImportError
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
+import threading
+import json
 from test_review_web import model_fixture
 
 LOG = (Path(__file__).resolve().parents[1] / "web/demo.log").read_text()
@@ -35,3 +40,62 @@ class MechanicsTests(unittest.TestCase):
         for turn in result["turns"]:
             turn.pop("mechanics")
         self.assertEqual(result, baseline)
+
+def demo_team():
+    sets = [
+        ("Incineroar @ Life Orb", "Intimidate", ["Fake Out", "Flare Blitz", "Protect", "Close Combat"]),
+        ("Rillaboom", "Grassy Surge", ["Wood Hammer", "Protect", "Fake Out", "U-turn"]),
+        ("Garchomp", "Rough Skin", ["Earthquake", "Protect", "Dragon Claw", "Rock Slide"]),
+        ("Rotom-Wash", "Levitate", ["Hydro Pump", "Thunderbolt", "Protect", "Volt Switch"]),
+        ("Gardevoir", "Trace", ["Moonblast", "Psychic", "Protect", "Dazzling Gleam"]),
+        ("Talonflame", "Gale Wings", ["Brave Bird", "Flare Blitz", "Protect", "Tailwind"]),
+    ]
+    return "\n\n".join("\n".join([species, "Ability: " + ability,
+        "EVs: 2 HP / 32 Atk / 32 Spe", "Adamant Nature"] + ["- " + move for move in moves])
+        for species, ability, moves in sets)
+
+
+@unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
+class TeamIntegrationTests(unittest.TestCase):
+    def test_preview_and_same_roster_replay(self):
+        text = demo_team()
+        self.assertEqual(len(validate_team(text)["team"]), 6)
+        payload = {"format": "json", "content": json.dumps({"log": LOG}), "side": "p1"}
+        base = analyze(payload, model_fixture())
+        with_team = analyze({**payload, "team": text}, model_fixture())
+        self.assertTrue(with_team["mechanics"]["team_matched"])
+        first = with_team["turns"][0]["mechanics"]
+        self.assertEqual(first["boards"][0]["imported_set"]["stats"]["atk"], 183)
+        self.assertEqual(len(first["choices"][0]["options"]), 4)
+        for t, ref in zip(with_team["turns"], base["turns"], strict=True):
+            self.assertEqual(t["estimated_win_probability_at_start"], ref["estimated_win_probability_at_start"])
+        with self.assertRaisesRegex(TeamImportError, "does not match"):
+            analyze({**payload, "side": "p2", "team": text}, model_fixture())
+
+    def test_http_team_validation_and_error_privacy(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler(model_fixture()))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        def post(path, body):
+            c = HTTPConnection("127.0.0.1", server.server_port, timeout=15)
+            try:
+                c.request("POST", path, json.dumps(body), {"Content-Type": "application/json"})
+                response = c.getresponse()
+                return response.status, json.loads(response.read())
+            finally:
+                c.close()
+        try:
+            status, data = post("/api/team", {"team": demo_team()})
+            self.assertEqual(status, 200)
+            self.assertEqual(len(data["team"]), 6)
+            status, data = post("/api/team", {"team": "secret arbitrary malformed export"})
+            self.assertEqual(status, 400)
+            self.assertNotIn("secret", data["error"])
+            payload = {"format": "json", "content": json.dumps({"log": LOG}), "side": "p2", "team": demo_team()}
+            status, data = post("/api/review", payload)
+            self.assertEqual(status, 400)
+            self.assertIn("does not match", data["error"])
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()

@@ -17,15 +17,15 @@ Omit model flags for mechanics-only review, or omit `--mechanics` for the origin
 
 - Pinned MIT-licensed [@smogon/calc](https://github.com/smogon/damage-calc) 0.12.0, Champions generation 0. The repository contains the adapter and lockfile, not copied game assets or the dependency itself.
 - Active species base stats and base type chart (dual-type multipliers, including immunities), conditional speed ranges at level 50, 0–32 Stat Points, hindering/boosting nature, observed speed stage, Tailwind and paralysis. Same-priority comparisons account for Trick Room; items, abilities and other ordering mechanics are not considered.
-- Available move names come from pre-start team sheets or earlier public moves. Current-turn observed choices are labeled retrospective; no future reveals, no invented learnset options. Availability and target legality are not established.
+- Available move names come from imported player sets, pre-start team sheets or earlier public moves. Current-turn observed choices are labeled retrospective; no future reveals, no invented learnset options. Availability and target legality are not established.
 - For an allowlist of fixed-power moves, compute non-critical damage conditional on a hit, neutral nature, zero SP, no items or abilities, supported weather/terrain/screens and observed stages/status. Percentage of full target HP, not actual damage or KO chance. Unsupported conditions or moves return unavailable. Spread scenarios require multiple potential targets; damage to allies, secondary effects, accuracy, protection, redirection and special type rules are not modeled.
-- Actual sets, changed typing, ability/item modifiers, hidden Pokémon, exact legal choices and counterfactual opponent responses are not reconstructed here.
+- Optional imported sets now supply the player's starting stats, nature, moves, ability and item for labeled hypothetical calculations against an unknown neutral opponent. Actual item/ability activation, changed typing, hidden Pokémon, exact legal choices and counterfactual opponent responses are not reconstructed. See [[Team Profiles]].
 
 ## Tests
 
 ```sh
-node --test mechanics/review.test.cjs tests/test_review_frontend.js
+node --test mechanics/*.test.cjs tests/test_review_frontend.js
 VGC_TEST_MECHANICS=1 python -m unittest discover -s tests -p test_review_mechanics.py -v
 ```
 
-Next: import optional player-provided stat points, nature, item, ability and complete moves; validate more mechanics against known results; add pre-turn matchup features and independent calibration; then compare legal paired actions across plausible opponent sets and responses. Keep outcome leakage out of features. No automatic misplay rankings yet.
+Next: validate more mechanics, against known results, including changing item/ability state and opponent-set uncertainty; add pre-turn matchup features and independent calibration; then compare legal paired actions across plausible opponent sets and responses. Keep outcome leakage out of features. No automatic misplay rankings yet.

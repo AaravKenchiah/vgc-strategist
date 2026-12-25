@@ -247,3 +247,9 @@ updated: 2026-12-25
 - Added optional local pinned Champions calculator and separate turn-level matchup panel: base stats, base type multipliers, conditional speed ranges, public/observed move choices, and explicitly neutral zero-SP damage scenarios. No future move reveals or new probability inputs. No AWS resources or paid calls.
 - Test results: 95 Python tests discovered, 88 passed, seven optional skips; four calculator and six frontend JavaScript tests passed. Ran local analysis on the developer's uploaded HTML and the synthetic BO3 demo. Browser rendering of the new panel remains unverified.
 - Next import optional complete player-supplied sets, validate more mechanics and develop matchup-aware features with independent chronological evaluation before conditional legal-action comparisons.
+
+## 2026-12-25 | Team import and local team profiles
+
+- Added optional six-member Showdown text/file import, team preview, named save/load/update/delete, and completed replay JSON/HTML/log workflow. Profiles persist only in browser localStorage; no cloud resources or model changes. Replay validation checks selected-player roster and disclosed team-sheet fields.
+- Imported four-move choices are available from turn one; complete nature/SP plus starting item and ability inform conditional damage scenarios against a neutral unknown opponent. Closed-sheet exact set version and changing battle item/ability state remain unverified.
+- Regression results: 97 Python tests discovered, 90 passed, seven optional skips; eight mechanics JS and eight frontend JS tests passed, including profile persistence and HTTP JSON import. Real browser layout remains unverified because no local Chromium executable is installed. Next validate dynamic mechanics and opponent scenarios, then add matchup-aware pre-turn features and evaluate.

@@ -9,14 +9,15 @@ const resultLabel = result => result === "win" ? "Victory" : result === "loss" ?
 function setStatus(text, error = false) { $("status").textContent = text; $("status").classList.toggle("error", error); }
 function loading(flag) {
   busy = flag; $("analyze").disabled = flag; $("demo").disabled = flag;
-  document.querySelectorAll('input[name="side"],#file').forEach(n => n.disabled = flag);
+  document.querySelectorAll('input[name="side"],#file,#team-text,#team-file,#team-name,#team-select,#team-preview,#team-save,#team-delete,#team-clear').forEach(n => n.disabled = flag);
 }
 const getSide = () => document.querySelector('input[name="side"]:checked').value;
 async function submitReplay(input) {
   if (busy) return;
   loading(true); setStatus("Analyzing completed replay…");
   try {
-    const body = JSON.stringify({side:getSide(), format:input.format, content:input.content});
+    const team = input.demo ? "" : $("team-text").value.trim();
+    const body = JSON.stringify({side:getSide(), format:input.format, content:input.content,...(team?{team}:{})});
     if (new TextEncoder().encode(body).length > 8 * 1024 * 1024) throw new Error("Replay request exceeds the 8 MiB limit.");
     const response = await fetch("/api/review",{method:"POST",headers:{"Content-Type":"application/json"},body});
     const data = await response.json();
@@ -25,7 +26,8 @@ async function submitReplay(input) {
     report = data;
     selected = 0;
     render(input.demo);
-    setStatus(input.demo ? "Example loaded. Upload your own completed replay to review it." : "Replay analyzed locally.");
+    setStatus(input.demo ? "Example loaded without your team. Upload your own completed replay to review it." : data.mechanics?.team_matched ? "Replay analyzed locally. Imported roster matches the selected player. Verify this is the same team version." : "Replay analyzed locally.");
+    if(data.mechanics?.team_matched)$("team-badge").textContent="Roster matched";
   } catch (e) {
     report = null; current = null; $("results").hidden = true;
     setStatus(e instanceof Error ? e.message : "Review unavailable.",true);
@@ -182,7 +184,7 @@ function renderMechanics(t){
   $("mechanics-content").hidden=!m;
   if(!meta)return;
   $("mechanics-title").textContent="Turn "+t.turn+" matchup and move analysis";
-  $("mechanics-status").textContent=meta.available?"Champions calculator · separate from the win-probability model":meta.reason;
+  $("mechanics-status").textContent=meta.available?(meta.team_matched?"Imported roster matched · opponent set unknown · separate from win model":"Champions calculator · separate from the win-probability model"):meta.reason;
   if(!m)return;
   const stats=$("mechanics-stats"),pairs=$("mechanics-pairs"),choices=$("mechanics-choices");
   stats.replaceChildren();pairs.replaceChildren();choices.replaceChildren();
@@ -192,7 +194,8 @@ function renderMechanics(t){
     card.append(el("p",x.types?.join(" / ")||"Species unavailable in pinned data","hint"));
     if(x.base_stats){
       card.append(el("p",Object.entries(x.base_stats).map(([k,v])=>k.toUpperCase()+" "+v).join(" · "),"hint"));
-      card.append(el("p",x.speed?"Conditional speed: "+x.speed.min+"–"+x.speed.max:"Speed unavailable"));
+      card.append(el("p",x.speed?"Conditional speed: "+(x.speed.min===x.speed.max?x.speed.min:x.speed.min+"–"+x.speed.max):"Speed unavailable"));
+      if(x.imported_set){const set=x.imported_set;card.append(el("p","Imported: "+set.ability+" · "+(set.item||"No item")+" · "+(set.nature||"Nature unknown"),"hint"));if(set.stats)card.append(el("p","Set stats: "+Object.entries(set.stats).map(([k,v])=>k.toUpperCase()+" "+v).join(" · "),"hint"));else card.append(el("p","Missing nature or SP; neutral damage scenario.","hint"));}
     }stats.append(card);
   }
   const coverage=types=>types.map(x=>x.type+" ×"+(x.multiplier??"?")).join(" · ");
@@ -205,6 +208,7 @@ function renderMechanics(t){
   for(const x of m.choices){
     const card=el("div",undefined,"mechanics-card mechanics-option");
     card.append(el("strong",x.species));
+    if(x.off_set_moves?.length)card.append(el("p","Observed outside imported move list: "+x.off_set_moves.join(", ")+". Check the profile version or a called/copied move.","hint"));
     if(!x.options.length)card.append(el("p","No move known before this turn or observed in it. Upload a replay with an open team sheet for more options.","hint"));
     for(const o of x.options){
       const line=el("div",undefined,"move-option");
@@ -213,7 +217,7 @@ function renderMechanics(t){
       if(o.ally_risk)line.append(el("p","May also hit your partner; ally damage not calculated.","hint"));
       for(const target of o.targets){
         const d=target.damage;
-        line.append(el("p",target.species+" · base type ×"+(target.type_multiplier??"?")+" · "+(d?d.min.toFixed(1)+"–"+d.max.toFixed(1)+"% scenario damage":"damage unavailable")));
+        line.append(el("p",target.species+" · base type ×"+(target.type_multiplier??"?")+" · "+(d?d.min.toFixed(1)+"–"+d.max.toFixed(1)+"% scenario damage"+(d.scenario?" ("+d.scenario+")":""):"damage unavailable")));
       }
       if(!o.targets.length&&!o.unavailable)line.append(el("p","No direct damage estimate for this move.","hint"));
       card.append(line);
@@ -286,3 +290,99 @@ $("chart").addEventListener("click",e=>{
 });
 new ResizeObserver(draw).observe($("chart-wrap"));
 loadDemo();
+
+// Explicitly saved profiles live only in local browser storage. No server file writes.
+const PROFILE_KEY="vgc.review.teams.v1";
+const MAX_PROFILES=20, MAX_TEAM_TEXT=24000;
+function readProfiles(){
+  try {
+    const data=JSON.parse(localStorage.getItem(PROFILE_KEY)||"[]");
+    return Array.isArray(data)?data.filter(p=>p&&typeof p.name==="string"&&p.name.length<=80&&typeof p.text==="string"&&p.text.length<=MAX_TEAM_TEXT).slice(0,MAX_PROFILES):[];
+  }catch{return [];}
+}
+function writeProfiles(profiles){
+  localStorage.setItem(PROFILE_KEY,JSON.stringify(profiles));
+}
+function refreshProfiles(name=""){
+  const select=$("team-select");
+  const blank=el("option","New team / no profile");blank.value="";
+  select.replaceChildren(blank,...readProfiles().map(p=>{const option=el("option",p.name);option.value=p.name;return option;}));
+  select.value=name;
+}
+function teamStatus(message,error=false){
+  $("team-status").textContent=message;
+  $("team-status").className=error?"hint error":"hint";
+}
+function markTeamEdited(){
+  $("team-badge").textContent=$("team-text").value?.trim()?"Team ready to validate":"No team selected";
+  $("team-summary").replaceChildren();
+  teamStatus("");
+  // A previous report must not be presented as if it used the newly edited team.
+  if(report&&!current?.demo){report=null;current=null;$("results").hidden=true;setStatus("Team changed. Analyze the replay again.");}
+}
+function selectProfile(name){
+  const p=readProfiles().find(x=>x.name===name);
+  $("team-text").value=p?.text||"";
+  $("team-name").value=p?.name||"";
+  $("team-file").value="";
+  markTeamEdited();
+  if(p)teamStatus("Profile loaded. Analyze a replay to verify the team matches.");
+}
+function renderTeamPreview(team){
+  const summary=$("team-summary");
+  summary.replaceChildren(...team.map(m=>{
+    const card=el("div",undefined,"mechanics-card");
+    card.append(el("strong",m.species),
+      el("p",m.ability+" · "+(m.item||"No item"),"hint"),
+      el("p",m.nature||"Nature unknown","hint"),
+      el("p",m.stats?Object.entries(m.stats).map(([k,v])=>k.toUpperCase()+" "+v).join(" · "):"Stat allocation incomplete","hint"),
+      el("p",m.moves.join(" · "),"hint"));
+    return card;
+  }));
+  $("team-badge").textContent="6 Pokémon imported";
+}
+async function checkTeam(text){
+  if(!text||text.length>MAX_TEAM_TEXT)throw new Error("Paste six Showdown sets (24,000 characters maximum).");
+  const response=await fetch("/api/team",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({team:text})});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||"Team could not be imported.");
+  return data.team;
+}
+async function previewOrSave(save=false){
+  if(busy)return;
+  const content=$("team-text").value.trim(),name=$("team-name").value.trim();
+  if(save&&(!name||name.length>80)){teamStatus("Enter a profile name (1–80 characters).",true);return;}
+  loading(true);teamStatus("Validating team…");
+  try {
+    const team=await checkTeam(content);
+    renderTeamPreview(team);
+    if(save){
+      const profiles=readProfiles(),index=profiles.findIndex(p=>p.name===name);
+      if(index<0&&profiles.length>=MAX_PROFILES)throw new Error("Up to 20 profiles can be saved. Delete one before adding another.");
+      if(index>=0)profiles[index]={name,text:content};else profiles.push({name,text:content});
+      try{writeProfiles(profiles);}catch{throw new Error("Browser storage is unavailable. The team is imported but was not saved.");}
+      refreshProfiles(name);teamStatus("Profile saved on this browser.");
+    }else teamStatus("Team validated. Choose a completed battle to match this roster.");
+  }catch(e){teamStatus(e instanceof Error?e.message:"Team import failed.",true);}
+  finally{loading(false);}
+}
+$("team-text").addEventListener("input",markTeamEdited);
+$("team-file").addEventListener("change",async()=>{
+  const file=$("team-file").files[0];
+  if(!file)return;
+  if(file.size>MAX_TEAM_TEXT*4){teamStatus("Team file is too large.",true);return;}
+  try{const content=await file.text();if(content.length>MAX_TEAM_TEXT)throw new Error();
+    $("team-text").value=content;markTeamEdited();await previewOrSave(false);}
+  catch{teamStatus("Could not read the team text file.",true);}
+});
+$("team-preview").addEventListener("click",()=>previewOrSave(false));
+$("team-save").addEventListener("click",()=>previewOrSave(true));
+$("team-select").addEventListener("change",()=>selectProfile($("team-select").value));
+$("team-clear").addEventListener("click",()=>{refreshProfiles();selectProfile("");});
+$("team-delete").addEventListener("click",()=>{
+  const name=$("team-select").value;
+  if(!name){teamStatus("Select a saved profile first.",true);return;}
+  try{writeProfiles(readProfiles().filter(p=>p.name!==name));refreshProfiles();selectProfile("");teamStatus("Saved profile deleted.");}
+  catch{teamStatus("Could not delete profile from browser storage.",true);}
+});
+refreshProfiles();

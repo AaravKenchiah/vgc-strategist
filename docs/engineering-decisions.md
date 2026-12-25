@@ -237,3 +237,7 @@ Use exact grouped Shapley decomposition on the existing symmetric logistic infer
 ## 2026-12-25: Local Champions calculator before counterfactual modeling
 
 Use pinned open-source @smogon/calc 0.12.0 via an optional Node subprocess rather than reimplementing complex Champions damage arithmetic or introducing a hosted LLM. Stat Points differ from standard EVs. Keep the existing fitted model unchanged, and label zero-SP neutral no-item/no-ability scenarios as hypothetical. Report base type-chart coverage and conditional speed, and show only disclosed or observed moves; this provides transparent context before any validated legal move search. Costs: local dependency only, no cloud charges. See [[Mechanics Review]].
+
+## 2026-12-25: Browser-local team profiles and supplied-set scenarios
+
+Accept Showdown text exports plus replay JSON/HTML/log. Persist named profiles in browser localStorage only on explicit save, rather than a new database, account or cloud service; simple offline workflow, with browser/port-specific persistence and a user-managed backup tradeoff. Validate against the pinned Champions calculator, reject mismatched preview or exposed sheet fields, and preserve unknown missing allocations and opponent sets. Imported set attributes are starting-set scenario inputs, not verified dynamic state. Do not modify model predictions. See [[Team Profiles]].

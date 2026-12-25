@@ -17,8 +17,28 @@
     <div><h1>Replay review</h1><p>Find turning points in a completed VGC battle.</p></div>
     <button class="secondary" id="demo" type="button">Load example</button>
   </section>
+  <section class="panel team-panel" aria-labelledby="team-heading">
+    <div class="panel-header"><div><h2 id="team-heading">Your team</h2><p>Optional · paste your full team from Showdown's Teambuilder (Import/Export), or upload a text file.</p></div><span id="team-badge" class="tag subtle">No team selected</span></div>
+    <div class="team-layout">
+      <div class="team-input">
+        <label for="team-text">Showdown team export</label>
+        <textarea id="team-text" rows="8" maxlength="24000" spellcheck="false" placeholder="Pokémon @ Held Item&#10;Ability: ...&#10;EVs: 2 HP / 32 Atk / 32 Spe&#10;Jolly Nature&#10;- Move 1&#10;- Move 2&#10;- Move 3&#10;- Move 4"></textarea>
+        <label for="team-file">Or import a team file</label><input type="file" id="team-file" accept=".txt,.paste,.team,text/plain">
+        <div class="team-actions"><button id="team-preview" type="button" class="secondary">Preview team</button><button id="team-clear" type="button" class="secondary">Clear team</button></div>
+      </div>
+      <div class="team-profiles">
+        <label for="team-select">Saved team profiles</label>
+        <select id="team-select"><option value="">New team / no profile</option></select>
+        <label for="team-name">Profile name</label><input id="team-name" type="text" maxlength="80" placeholder="e.g. Regulation M-D ladder">
+        <div class="team-actions"><button id="team-save" class="secondary" type="button">Save / update profile</button><button id="team-delete" class="secondary" type="button">Delete profile</button></div>
+        <p class="hint">Profiles stay in this browser on this computer. Original team exports are saved locally only when you choose Save.</p>
+        <p id="team-status" class="hint" role="status" aria-live="polite"></p>
+        <div id="team-summary" class="team-summary" aria-label="Imported team preview"></div>
+      </div>
+    </div>
+  </section>
   <form id="upload" class="upload panel">
-    <div class="file-field"><label for="file">Replay file</label><input id="file" type="file" accept=".html,.htm,.json,.log,.txt"><span class="hint">Showdown HTML, JSON or plain-text log · stays on this computer</span></div>
+    <div class="file-field"><label for="file">Completed battle replay</label><input id="file" type="file" accept=".html,.htm,.json,.log,.txt"><span class="hint">Showdown HTML, JSON or plain-text log · stays on this computer</span></div>
     <fieldset><legend>Your perspective</legend><div class="segment">
       <label><input type="radio" name="side" value="p1" checked><span>Player 1</span></label>
       <label><input type="radio" name="side" value="p2"><span>Player 2</span></label>
@@ -74,7 +94,7 @@
           <h3>Active Pokémon · base stats and speed</h3><div id="mechanics-stats" class="mechanics-grid"></div>
           <h3>Type matchups</h3><div id="mechanics-pairs" class="mechanics-grid"></div>
           <h3>Known and observed move options</h3><div id="mechanics-choices"></div>
-          <p class="hint">Damage ranges use Champions level 50, neutral nature, zero Stat Points, no items or abilities, no critical hit, and recorded stages, status and supported field conditions. They are illustrative percentages of full target HP, not predictions of actual damage. Speed ranges use 0–32 Stat Points and hindering/boosting nature, recorded speed stage, paralysis and Tailwind; priority, abilities, items and turn-order effects are excluded. Type matchups use listed species types, not ability immunities, type changes or special move rules. A shown move may be unavailable due to PP, locks or other effects; this is not a legal-action search or move ranking. Earlier observed and current-turn moves are labeled separately.</p>
+          <p class="hint">Damage ranges use the imported starting set when nature and Stat Points are supplied; otherwise a neutral zero-SP, no-item/no-ability scenario. All opponents use that neutral scenario. Imported items/abilities are assumed to remain as exported; activation, consumption and ownership changes are not established. Both calculator Pokémon start at full HP for HP-dependent effects. No critical hits or hit probabilities. Ranges are percentages of full target HP, not predictions of actual damage. Speed uses imported nature/SP or 0–32 SP and hindering/boosting nature, recorded speed stage, paralysis and Tailwind; priority, abilities, items and other turn-order effects are excluded. Type matchups use listed species types, not ability immunities, type changes or special move rules. A shown move may be unavailable due to PP, locks or other effects; this is not a legal-action search or move ranking. Earlier observed and current-turn moves are labeled separately.</p>
         </div>
       </section>
       <section class="panel events-panel">

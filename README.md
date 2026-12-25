@@ -211,3 +211,7 @@ Pokémon and related names belong to their respective owners. This is an indepen
 ## Optional battle-mechanics review
 
 Install Node.js and run `npm ci --prefix mechanics --ignore-scripts --no-audit --no-fund`, then add `--mechanics` to the existing replay web launch command. See [Mechanics Review](docs/Mechanics%20Review.md) for assumptions, tests and limits.
+
+## Optional Showdown team profiles
+
+Paste or upload your single-team Showdown export, optionally save a browser-local named profile, then upload the completed replay JSON/HTML/log. Team imports validate against the chosen player’s preview and enable the local mechanics calculator. See [Team Profiles](docs/Team%20Profiles.md).
