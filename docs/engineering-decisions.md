@@ -190,3 +190,9 @@ and no automatic cloud retries. A cron script has fewer dependencies; Airflow
 adds visible task states and retry boundaries for the portfolio, not improved
 compute speed. No paid managed Airflow, no automatic schedule, and no shared
 mutable raw checkpoint are introduced. See [[Airflow Pipeline]].
+
+## 2026-12-25 | Bounded expansion and transparent choice prediction
+
+Use a serial, resumable CLI wrapping the existing pipeline's freeze/audit stages for multiple small collection batches, rather than a continuously scheduled crawler. This avoids rebuilding Spark after every 25 raw records, retains the original checkpoint and stops at a failed validation, external throttle or zero-growth batch. The local receipt and ZIP remain private and cannot trigger cloud writes. The final checkpoint can enter the same Airflow validation DAG.
+
+Before choosing an ML architecture, compare species, pair and shrunk opponent-context historical choice baselines on the fixed chronological known-series split. This is preferable to a complex model on a small, repeatedly sampled set; it establishes a transparent reference without using outcomes or guessing unknown reserve labels. Report both side-weighted and equal-series-weighted metrics, and seen/unseen-team performance. This benchmark predicts what players selected, not which selection maximizes wins. Reserve a future independent test window before tuning.

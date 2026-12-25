@@ -115,3 +115,13 @@ Accepted data: 686 sides, 4,116 previews, 3,828 disclosed sets, 15,310 moves, 2,
 The full snapshot was loaded through the normal Psycopg loader on a temporary PostgreSQL 16.2 server: 343 insertions, 343 duplicates on repeat, exact row reconciliation across all six tables and three views. Temporary server removed after validation; persistent Mac Compose remains separate. No AWS resources created.
 
 Raw SHA-256: `a524ecd42a0d671a12fa8849a057dd501d47f68ff74aa4f7e53b0d2909f8998d`; manifest SHA-256: `dcda699831596c12ed224d6d4617580f873ec07a6094989cf682f824cb7daa96`.
+
+## Resumable expansion toward 1,000 accepted BO3
+
+```bash
+python -m src.expand_collection --name winter-break --batches 4
+```
+
+Each batch adds no more than 25 public BO3 replays via at most five search pages, with two seconds between requests. The first search boundaries prioritize gaps in dates sampled by the pilot, then rotate through earlier dates; a boundary is not a strict day filter. Runs are serial and local only, with no AWS calls. The original raw checkpoint is kept unchanged. Each run freezes a new immutable checkpoint and requires at least 90% total parser acceptance and both known-series chronological partitions before advancing the state. Track total accepted BO3 separately from eligible train and holdout counts; crossing-cutoff series can be excluded from modeling.
+
+The private state and latest validated `checkpoint.zip` live in `data/processed/expansions/<name>/`. The ZIP contains only raw records and their manifest. Interruptions preserve the last audited batch; failed/throttled batches stop without an automatic retry. Repeat the same command to resume, or use a new name for distinct settings. Zero-growth batches stop and the next invocation advances the boundary. Pass the printed `latest_source` into the local Airflow DAG with collection disabled for a Spark rebuild; check validation before considering any separately approved cloud publish. Never add private outputs to Git.
