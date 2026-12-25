@@ -89,6 +89,7 @@ function selectTurn(i){
   $("events-title").textContent="Turn "+t.turn+" events";
   $("event-count").textContent=t.events.length+" events";
   renderOutlook(t, report.turns[i+1]);
+  renderExplanation(t);
   const boards=$("boards");boards.replaceChildren();
   for(const side of [report.perspective,report.perspective==="p1"?"p2":"p1"]){
     boards.append(el("div",side===report.perspective?"Your active Pokémon":"Opponent active Pokémon","side-label"));
@@ -142,6 +143,37 @@ function renderOutlook(t, next){
     ?"Battle ended. The final result is observed, not a model estimate."
     :available?"After = start of turn "+next.turn+", including intervening events and replacements."
     :"Probability estimates are unavailable for this replay.";
+}
+function renderFactors(container, factors, change){
+  const visible=factors.filter(f=>Math.abs(f.contribution)>=.0005);
+  container.replaceChildren();
+  for(const f of visible){
+    const row=el("div",undefined,"factor");
+    const heading=el("div",undefined,"factor-heading");
+    heading.append(el("strong",f.label),el("strong",pp(f.contribution),f.contribution>0?"positive":"negative"));
+    row.append(heading);
+    const details=f.inputs.map(input=>{
+      const format=n=>Number(n.toFixed(2)).toString();
+      return input.label+": "+(change?format(input.from)+" → ":"")+format(input.to);
+    });
+    row.append(el("p",details.join(" · "),"hint"));
+    container.append(row);
+  }
+  if(!visible.length)container.append(el("p","No material model contribution at this precision.","hint"));
+}
+function renderExplanation(t){
+  const explain=t.probability_explanation;
+  $("explanation").hidden=!explain;
+  $("before-factors").replaceChildren();
+  $("change-factors").replaceChildren();
+  if(!explain)return;
+  $("why-before").textContent="Why "+percent(t.estimated_win_probability_at_start)+" before turn "+t.turn+"?";
+  renderFactors($("before-factors"),explain.before,false);
+  $("why-change-wrap").hidden=!Array.isArray(explain.change);
+  if(Array.isArray(explain.change)){
+    $("why-change").textContent="Why "+pp(t.change_to_next_turn)+" during turn "+t.turn+"?";
+    renderFactors($("change-factors"),explain.change,true);
+  }
 }
 function describe(e){
   const side=e.slot?.slice(0,2)===report.perspective?"Your ":"Opponent ";

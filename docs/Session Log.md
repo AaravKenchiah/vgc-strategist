@@ -234,3 +234,10 @@ updated: 2026-12-25
 
 - Developer confirmed BO1 chart and HP display in Chrome and requested a single view for before/after turn probability. Added selected-turn outlook with both estimates, signed percentage-point change, and highlighted interval on the existing trace. Board is marked before turn; final outcome shown separately, no synthetic terminal probability. No model or AWS changes.
 - Four Node regression tests passed for before/after, unavailable model, terminal outcome and chart boundaries. Actual updated browser rendering remains unverified locally (Chromium executable missing).
+
+
+## 2026-12-25 | Explainable turn probabilities
+
+- Developer confirmed before/after view and requested reasons for a below-50% opening estimate. Added exact seven-group probability-space Shapley decomposition, comparing the starting estimate to a symmetric 50% mathematical reference and the turn change to the previous observed board. The board panel reveals group contribution and actual feature differences. No fabricated causal or matchup explanations.
+- Model probabilities and artifacts remain unchanged. All 693 BO1 physical turns reconciled to within 2.78e-16, and private HTML and BO3 demo passed local analysis. Python suite: 93 discovered, 86 passed, seven optional skips; five Node frontend tests passed. Updated visual layout still needs real browser verification. No new AWS spend.
+- Next expand independent evaluation, assess early-turn calibration and incorporate validated species/type/mechanics features before coaching recommendations.

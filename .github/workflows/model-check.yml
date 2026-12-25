@@ -5,6 +5,7 @@ on:
     paths:
       - "src/bo1_model.py"
       - "src/review_inference.py"
+      - "src/review_explanation.py"
       - "src/review_web.py"
       - "web/**"
       - "src/compare_models.py"
@@ -49,7 +50,7 @@ jobs:
         env:
           VGC_TEST_MODELS: "1"
         run: python -m unittest discover -s tests -p test_review_web.py -v
-      - name: Check frontend JavaScript syntax and turn outlook
+      - name: Check frontend JavaScript syntax, turn outlook and explanations
         run: |
           node --check web/app.js
           node --test tests/test_review_frontend.js

@@ -45,3 +45,12 @@ HTML import verified over loopback HTTP with a developer-supplied ten-turn M-D B
 Next: verify actual browser behavior, freeze the provisional model, obtain a fresh independent test window, and develop a validated mechanics simulator. No cloud publication performed.
 
 The developer confirmed BO1 probability plotting and HTML HP display in desktop Chrome. The before/after outlook is covered by Node tests for signed changes, terminal results, unavailable model, zero values and chart boundaries. Updated layout still requires real browser verification; the Chromium launcher is installed but its executable is absent in this workspace.
+
+
+## Why the model estimates a probability
+
+The selected turn now shows two grouped explanations: starting estimate relative to a symmetric all-zero reference (exactly 50%), and change relative to the actual next observed turn start. Both use exact grouped Shapley values in probability space, not feature coefficients interpreted directly as percentage points. The seven groups are faints, active HP/availability, statuses, stat stages, field/side conditions, observed Mega evolution, and revealed-information counts. Each group shows its signed contribution and changed or nonzero model inputs. The final turn has no change explanation; unsupported formats have no probability explanation. Effects below 0.05 percentage points are omitted from the display and displayed values are rounded independently.
+
+The reference is a mathematical comparison, not a neutral legal battle state. Group substitutions average over all orders, may create unrealistic mixed inputs, and are not gameplay simulations or causal explanations. The current feature allowlist does not encode species/type matchups, base stats, individual damage mechanics, exact hidden moves/items or player skill. Revealed-information features may be confounded and weights may be counterintuitive, especially in the small BO1 pilot. No retraining, model downloads, cloud deployment or paid API required.
+
+Verified grouped contributions and changes over 693 physical turns across all 88 BO1 games; maximum absolute additivity discrepancy 2.78e-16. Also confirmed real uploaded HTML and BO3 synthetic demo, both orientations in synthetic tests, zero/unsupported/terminal conditions and frontend state resets. The user confirmed the prior before/after UI in desktop Chrome; the updated explanations themselves still require visual verification.

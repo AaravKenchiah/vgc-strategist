@@ -56,6 +56,17 @@
         <div class="panel-header"><div><h2 id="board-title">Turn state</h2><p>Publicly observed at turn start</p></div></div>
         <div id="boards"></div>
         <div id="conditions" class="conditions"></div>
+        <section id="explanation" class="explanation" hidden>
+          <h3 id="why-before">Why this estimate?</h3>
+          <p class="hint">Model contributions from a neutral 50% reference.</p>
+          <div id="before-factors" class="factor-list"></div>
+          <div id="why-change-wrap">
+            <h3 id="why-change">Why the change?</h3>
+            <p class="hint">Contributions to the change across this turn.</p>
+            <div id="change-factors" class="factor-list"></div>
+          </div>
+          <p class="hint explanation-note">Contributions are rounded; effects below 0.05 pp are hidden. These are learned model effects, not proven causes or move grades. The model does not evaluate species/type matchups, base stats or hidden moves/items; early estimates are especially uncertain.</p>
+        </section>
       </section>
       <section class="panel events-panel">
         <div class="panel-header"><div><h2 id="events-title">Turn events</h2><p>Events in recorded order</p></div><span class="tag subtle" id="event-count"></span></div>

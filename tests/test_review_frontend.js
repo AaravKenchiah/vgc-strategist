@@ -15,16 +15,17 @@ function frontend() {
     calls.push([key,...args]);
     if (key==="createLinearGradient") return {addColorStop(){}};
   }});
+  function node(){return {textContent:"",className:"",children:[],append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}};}
   function getElementById(id) {
     assert.ok(html.includes('id="'+id+'"'), "missing HTML target: "+id);
     if (!nodes.has(id)) nodes.set(id, {
-      textContent:"", className:"", addEventListener(){},
+      ...node(), addEventListener(){},
       getBoundingClientRect(){return {width:500,height:250};}, getContext(){return context;}
     });
     return nodes.get(id);
   }
   const sandbox=vm.createContext({
-    document:{getElementById,querySelectorAll:()=>[]},
+    document:{getElementById,querySelectorAll:()=>[],createElement:node},
     ResizeObserver:class{observe(){}}, window:{devicePixelRatio:1},
     fetch:()=>new Promise(()=>{})
   });
@@ -86,4 +87,23 @@ test("plot highlights the two boundaries, with no fabricated terminal interval",
   evaluate("selected=2;draw();");
   assert.equal(calls.filter(c=>c[0]==="fillRect").length,0);
   assert.equal(calls.filter(c=>c[0]==="arc"&&c[3]===5).length,1);
+});
+
+test("explanations show signed model factors and clear on unsupported/final turns",()=>{
+  const {getElementById:el,evaluate}=frontend();
+  evaluate(`const factors=[{label:"Stat stages",contribution:-.05,inputs:[{label:"Attack stages",from:0,to:-2}]}];
+    renderExplanation({turn:1,estimated_win_probability_at_start:.45,change_to_next_turn:.05,
+      probability_explanation:{before:factors,change:[{label:"Active HP",contribution:.05,inputs:[{label:"Combined HP",from:0,to:1}]}]}});`);
+  assert.equal(el("explanation").hidden,false);
+  assert.equal(el("why-before").textContent,"Why 45.0% before turn 1?");
+  assert.equal(el("before-factors").children[0].children[0].children[1].textContent,"−5.0 pp");
+  assert.equal(el("before-factors").children[0].children[1].textContent,"Attack stages: -2");
+  assert.equal(el("change-factors").children[0].children[0].children[1].textContent,"+5.0 pp");
+  assert.equal(el("change-factors").children[0].children[1].textContent,"Combined HP: 0 → 1");
+  evaluate(`renderExplanation({turn:2,estimated_win_probability_at_start:.5,probability_explanation:{before:[]}});`);
+  assert.equal(el("why-change-wrap").hidden,true);
+  assert.equal(el("change-factors").children.length,0);
+  evaluate("renderExplanation({turn:1})");
+  assert.equal(el("explanation").hidden,true);
+  assert.equal(el("before-factors").children.length,0);
 });

@@ -228,3 +228,8 @@ Keep the fixed BO3 benchmark unchanged and avoid cross-domain predictions. Use t
 ### Selected-turn probability boundaries (2026-12-25)
 
 Show the existing pre-turn model probability immediately alongside the next observed turn start, not a newly fitted post-turn estimate. The interval includes all intervening recorded events and replacements; it is not a causal action score. The last logged turn shows the observed result, without an artificial terminal probability or delta. The chart highlights both boundaries and the board remains explicitly pre-turn. No model or server changes required.
+
+
+### Grouped probability explanations (2026-12-25)
+
+Use exact grouped Shapley decomposition on the existing symmetric logistic inference in probability space. Neutral reference uses two all-zero vectors, producing exactly 50%; change reference uses the prior observed vectors. Seven groups fully cover the 45-feature allowlist; enumerate only groups with nonzero logit changes. Contribution sums reconcile to actual estimates and changes, model weights and feature contract unchanged. This was chosen over raw coefficient ranking (which ignores standardization and probability nonlinearity) or a paid language model (which could invent explanations). Model attribution is not a counterfactual move evaluator: mixed states need not be legal, and information-count correlations are not strategic causes. No species/type matchup model or independent validation introduced.

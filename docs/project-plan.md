@@ -53,7 +53,9 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [x] Confirm downloaded HTML upload in the developer’s desktop browser.
 - [x] Confirm initial BO1 probability chart and HP display in the developer’s desktop browser.
 - [x] Show paired before/after turn estimates and signed change in the same selected-turn view.
-- [ ] Verify updated before/after layout and mobile UI in a real browser.
+- [x] Confirm before/after layout in desktop browser.
+- [x] Explain signed probability contributions for the selected turn and its change; preserve model and feature contracts.
+- [ ] Verify updated explanations and mobile UI in a real browser.
 - [x] Repair escaped HP in downloaded HTML; train separate BO1 pilot with temporal game holdout, and verify format routing.
 - [x] Persist versioned richer public turn features and outcomes in separate private Parquet tables with native Spark transformations and Python round-trip parity.
 - [ ] Integrate the turn lake into local orchestration.

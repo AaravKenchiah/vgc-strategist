@@ -1,6 +1,7 @@
 """Data-only inference and loopback replay upload tests."""
 import copy
 import json
+import math
 import os
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
@@ -14,6 +15,7 @@ from src.compare_models import FEATURE_NAMES, predict, samples, train_candidates
 from src.replay_review import decode_replay, read_log, review
 from src.replay_parser import ParseError
 from src.review_inference import annotate, probability, validate_model
+from src.review_explanation import explain, group, GROUP_LABELS
 from src.review_web import analyze, handler
 from src.turn_lake import python_derived, review_rows
 from test_compare_models import synthetic_tables
@@ -83,6 +85,49 @@ class InferenceTests(unittest.TestCase):
         for pre,post in zip(a["turns"],a["turns"][1:]):
             self.assertAlmostEqual(pre["change_to_next_turn"],post["estimated_win_probability_at_start"]-pre["estimated_win_probability_at_start"])
 
+    def test_exact_explanations_for_all_turns_and_perspectives(self):
+        a,b = [annotate(review(example(),side),model_fixture()) for side in ("p1","p2")]
+        for i,(p,q) in enumerate(zip(a["turns"],b["turns"],strict=True)):
+            for key, expected in (("before",p["estimated_win_probability_at_start"]-.5),
+                                  ("change",p.get("change_to_next_turn"))):
+                attr=p["probability_explanation"]
+                if expected is None:
+                    self.assertNotIn(key,attr)
+                    continue
+                factors=attr[key]
+                self.assertAlmostEqual(math.fsum(f["contribution"] for f in factors),expected,places=12)
+                opposite={f["group"]:f["contribution"] for f in q["probability_explanation"][key]}
+                for f in factors:
+                    self.assertAlmostEqual(f["contribution"],-opposite[f["group"]],places=12)
+        self.assertNotIn("change", a["turns"][-1]["probability_explanation"])
+
+    def test_neutral_and_mixed_group_explanation(self):
+        model=model_fixture()
+        self.assertEqual(set(map(group,FEATURE_NAMES)),set(GROUP_LABELS))
+        zero=(0.,)*len(FEATURE_NAMES)
+        self.assertEqual(explain(model,(zero,zero)),[])
+        x=tuple(.3*(i%5-2) for i in range(len(FEATURE_NAMES)))
+        y=tuple(v if n.startswith(("weather:","field:")) else -v for n,v in zip(FEATURE_NAMES,x))
+        # Deliberately use nonzero means and nonunit scales to exercise the
+        # paired nonlinear probability, not an unsymmetrized logit shortcut.
+        model={**model,"mean":[.2]*len(x),"scale":[2.]*len(x)}
+        base=(x,y)
+        target=(tuple(v*2 for v in x),tuple(v*2 for v in y))
+        for ref in (None,base):
+            f=explain(model,target,ref)
+            expected=probability(model,*target)-(probability(model,*base) if ref else .5)
+            self.assertAlmostEqual(sum(v["contribution"] for v in f),expected,places=12)
+        self.assertEqual(explain(model,base,base),[])
+
+    def test_opening_attack_and_information_evidence(self):
+        model=model_fixture()
+        x=tuple(-2. if n=="atk_stage_advantage" else -1. if n=="revealed_ability_count_difference" else 0. for n in FEATURE_NAMES)
+        f=explain(model,(x,tuple(-v for v in x)))
+        self.assertEqual({r["group"] for r in f},{"stages","information"})
+        stages=next(r for r in f if r["group"]=="stages")
+        self.assertEqual(stages["inputs"][0]["to"],-2.)
+        self.assertLess(stages["contribution"],0.)
+
     def test_future_independence_and_scope(self):
         original=review(example(),"p1")
         changed=copy.deepcopy(original)
@@ -91,11 +136,13 @@ class InferenceTests(unittest.TestCase):
         a,b=[annotate(r,model_fixture()) for r in (original,changed)]
         self.assertEqual([t["estimated_win_probability_at_start"] for t in a["turns"]],
                          [t["estimated_win_probability_at_start"] for t in b["turns"]])
+        self.assertEqual([t["probability_explanation"] for t in a["turns"]],
+                         [t["probability_explanation"] for t in b["turns"]])
         for modified,m in [(example().replace("M-D (Bo3)","M-B (Bo3)"),model_fixture()),
                           (example().replace("M-D (Bo3)","M-D"),model_fixture()),(example(),None)]:
             r=annotate(review(modified,"p1"),m)
             self.assertFalse(r["probability_model"]["available"])
-            self.assertTrue(all("estimated_win_probability_at_start" not in t for t in r["turns"]))
+            self.assertTrue(all("estimated_win_probability_at_start" not in t and "probability_explanation" not in t for t in r["turns"]))
 
     def test_invalid_model(self):
         for key,value in [("scale",[0]*45),("mean",[float("nan")]*45),("coefficients",[]),("feature_names",[])]:

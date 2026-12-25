@@ -9,6 +9,7 @@ import re
 from src.compare_models import FEATURE_NAMES
 from src.compare_models import vector
 from src.replay_parser import ROOT
+from src.review_explanation import explain
 from src.turn_lake import VERSION, python_derived, review_rows
 
 MODEL_NAME = "extended_logistic"
@@ -78,16 +79,22 @@ def annotate(report, model):
     model = validate_model(model)
     rows = iter(review_rows(report))
     previous = None
+    previous_vectors = None
     for turn in report["turns"]:
         a,b = next(rows),next(rows)
         own,other = (a,b) if report["perspective"] == "p1" else (b,a)
-        p = probability(model, vector({**own, **python_derived(own)}),
-                        vector({**other, **python_derived(other)}))
+        vectors = (vector({**own, **python_derived(own)}),
+                   vector({**other, **python_derived(other)}))
+        p = probability(model, *vectors)
         turn["estimated_win_probability_at_start"] = p
+        turn["probability_explanation"] = {"before": explain(model, vectors)}
         if previous is not None:
             previous["change_to_next_turn"] = p - previous["estimated_win_probability_at_start"]
+            previous["probability_explanation"]["change"] = explain(model, vectors, previous_vectors)
         previous = turn
+        previous_vectors = vectors
     report["limitations"].append("Changes compare successive observed turn starts, not a specific action. No estimate is fabricated after the last logged turn.")
+    report["limitations"].append("Model explanations are grouped probability contributions relative to a neutral 50% input or the prior observed state. They are not causal, legal move simulations, or assessments of species matchups. Counts of revealed information are observational, not necessarily strategic advantages.")
     return report
 
 
