@@ -220,3 +220,7 @@ Replace serial HTTPServer with loopback-only ThreadingHTTPServer; browsers can o
 ## 2026-12-25 | Native downloaded Showdown HTML import
 
 The common downloaded replay is an HTML container with an inert text/plain script named battle-log-data. Use Python HTMLParser to extract one complete, inline, unique data block without rendering the upload, executing scripts, fetching resources or unescaping raw script entities. Reject missing, ambiguous or executable blocks. Share the container decoder between CLI and HTTP; route .html/.htm in the file picker. Retain size, completion, supported-format, visibility and model-domain checks. The supplied BO1 is useful for timeline analysis but does not justify BO3 model probabilities.
+
+## 2026-12-25 | BO1-specific probability pilot
+
+Keep the fixed BO3 benchmark unchanged and avoid cross-domain predictions. Use the same pre-turn vector and outcome separation for BO1; a game rather than a known series is its grouping unit, with a fixed UTC temporal split and exact-log deduplication. Write typed private Parquet via PyArrow at this small scale and check exact round-trip before evaluating the fixed logistic estimator. Set a minimum 50 train / 25 holdout game gate plus lower probability loss and paired game-bootstrap Brier improvement over chance. A passed gate allows an explicitly labeled exploratory display; it is not independent final validation. Keep model artifacts private and route with a separate --bo1-model flag. Fix escaped HP fractional separators narrowly in the HP parser; preserve raw uploaded HTML.

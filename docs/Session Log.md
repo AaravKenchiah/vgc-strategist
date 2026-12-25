@@ -3,7 +3,7 @@ title: Session Log
 tags:
   - vgc
   - development
-updated: 2026-12-22
+updated: 2026-12-25
 ---
 
 # Session Log
@@ -222,3 +222,10 @@ updated: 2026-12-22
 - Added native .html/.htm upload and CLI import using inert battle-log-data extraction. Shared container decoder preserves raw protocol text and rejects missing, duplicate, unclosed, external or executable data blocks. No uploaded HTML rendered or executed, no remote resources fetched.
 - Actual developer-provided ten-turn M-D BO1 replay returned HTTP 200 for both player perspectives with complementary outcomes. Only timeline analysis is available because the existing model is evaluated on BO3. No raw player identifiers or replay contents committed.
 - Synthetic tests cover malformed containers, exact extraction, CLI formats, analysis parity and HTTP upload/privacy. Standard suite: 86 discovered, 77 passed, nine optional skips. JavaScript syntax passed. Real browser verification remains pending.
+
+## 2026-12-25 | Separate BO1 replay-review pilot
+
+- Developer verified downloaded Showdown HTML upload in desktop Chrome. Fixed escaped HP slash, confirmed all four reported starting HP values on the private uploaded replay; existing 5,986 BO3 feature vectors remain unchanged.
+- Collected 63 separate public BO1 games in bounded batches. Combined with 25 eligible BO1 games from the original mixed checkpoint, trained on 60 older games (425 turns), evaluated 28 later games (268 turns). Private Parquet tables: 1,386 rows each, mirrored perspectives and separate outcome labels. No uploaded user replay in training.
+- Fixed logistic pilot achieved 71.24% game-weighted turn accuracy, 0.17807 Brier and 0.51966 log loss. Pilot display gate passed; portable prediction parity, HTTP routing and ten-turn uploaded replay passed. Existing BO3 model remains unchanged. See [[BO1 Model]].
+- Local-only; no new cloud services or publishing. Next verify updated UI in the developer’s browser, expand a truly untouched evaluation window, then validate mechanics and alternative-decision review.

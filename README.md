@@ -160,6 +160,11 @@ only Python. Probabilities are limited to M-D BO3 and are exploratory; the
 viewer does not grade decisions or simulate alternatives. No uploads are saved.
 See [Replay Interface](docs/Replay%20Interface.md) for limitations and tests.
 
+For best-of-one ladder games, see [BO1 Model](docs/BO1%20Model.md). A
+separate BO1 model can be loaded with `--bo1-model /path/to/model.json`;
+the existing `--model` argument still selects the BO3 model. A model
+must be evaluated on its own domain; no cross-format substitution.
+
 ### AWS data lake (deployed and verified)
 
 The CloudFormation template and offline-first AWS publisher are ready in

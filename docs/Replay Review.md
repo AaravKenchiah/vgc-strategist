@@ -39,6 +39,8 @@ All 440 previously parser-accepted records yielded a review timeline (3,157 logg
 
 This is winner prediction from partially played games, not pre-game prediction, not a causal estimate, and not proof that probabilities are calibrated. It uses the already explored chronological partition, not an untouched final test. Later turns may be easier to predict; repeated teams and voluntary public uploads limit generalization. Use a later independent window and report metrics by turn horizon and calibration before making performance claims.
 
+The separate BO1 pilot is described in [[BO1 Model]]. Downloaded HTML stores escaped fractional HP; the HP parser normalizes that field without modifying arbitrary protocol text.
+
 ## Next milestones
 
 1. Local upload interface with player selection, timeline, evidence and exploratory probability visualization is implemented and HTTP-tested; real browser verification is pending. See [[Replay Interface]].

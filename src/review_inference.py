@@ -37,6 +37,8 @@ def export_model(benchmark):
 def validate_model(model):
     if not isinstance(model, dict) or model.get("version") != MODEL_VERSION or model.get("model") != MODEL_NAME or model.get("turn_schema") != VERSION or model.get("feature_names") != list(FEATURE_NAMES):
         raise ValueError("incompatible inference model")
+    if model.get("domain", "bo3") not in ("bo1", "bo3"):
+        raise ValueError("invalid model domain")
     for field in ("mean", "scale", "coefficients"):
         values = model.get(field)
         if not isinstance(values, list) or len(values) != len(FEATURE_NAMES) or not all(type(n) in (float, int) and math.isfinite(n) for n in values):
@@ -62,11 +64,14 @@ def annotate(report, model):
     # The observed timeline is available for supported formats even when the
     # probability model is out of domain. Never silently substitute a model.
     reason = None
+    domain = model.get("domain", "bo3") if model is not None else None
+    replay_domain = "bo3" if report["format"].endswith("(Bo3)") else "bo1"
     if model is None:
-        reason = "No local model loaded. The observed timeline is still available."
-    elif report["regulation"] != "M-D" or not report["format"].endswith("(Bo3)"):
-        reason = "Probability model was evaluated only on Regulation M-D best-of-three games."
+        reason = "No local model loaded for this format. The observed timeline is still available."
+    elif report["regulation"] != "M-D" or domain != replay_domain:
+        reason = "Probability model was evaluated only on Regulation M-D " + ("best-of-one" if domain == "bo1" else "best-of-three") + " games."
     report["probability_model"] = {"available": reason is None, "name": MODEL_NAME if reason is None else None,
+                                   "domain": domain if reason is None else None,
                                    "reason": reason, "validation": "Exploratory holdout; not independently validated."}
     if reason:
         return report

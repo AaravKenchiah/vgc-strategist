@@ -3,6 +3,7 @@ on:
   push:
     branches: ["setup/**", main]
     paths:
+      - "src/bo1_model.py"
       - "src/review_inference.py"
       - "src/review_web.py"
       - "web/**"
@@ -10,6 +11,7 @@ on:
       - "src/turn_lake.py"
       - "src/replay_review.py"
       - "src/review_model.py"
+      - "tests/test_bo1_model.py"
       - "tests/test_review_web.py"
       - "tests/test_compare_models.py"
       - "requirements-models.txt"
@@ -19,6 +21,7 @@ on:
     paths:
       - "src/**"
       - "web/**"
+      - "tests/test_bo1_model.py"
       - "tests/test_review_web.py"
       - "tests/test_compare_models.py"
       - "requirements-models.txt"
@@ -46,3 +49,7 @@ jobs:
         run: python -m unittest discover -s tests -p test_review_web.py -v
       - name: Check frontend JavaScript syntax
         run: node --check web/app.js
+      - name: Check BO1 partitions, typed Parquet and local fit
+        env:
+          VGC_TEST_MODELS: "1"
+        run: python -m unittest discover -s tests -p test_bo1_model.py -v

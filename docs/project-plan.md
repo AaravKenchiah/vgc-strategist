@@ -50,7 +50,9 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [x] Verify timeline parser on the private accepted checkpoint and synthetic tests.
 - [x] Fit and evaluate an exploratory public-board logistic winner model against coin-flip and faint-only baselines with known-series temporal separation.
 - [x] Implement a local replay-upload UI with evidence, timeline and probability chart; verify backend HTTP workflow.
-- [ ] Verify the UI in a real browser on desktop/mobile.
+- [x] Confirm downloaded HTML upload in the developer’s desktop browser.
+- [ ] Verify updated probability chart and mobile UI in a real browser.
+- [x] Repair escaped HP in downloaded HTML; train separate BO1 pilot with temporal game holdout, and verify format routing.
 - [x] Persist versioned richer public turn features and outcomes in separate private Parquet tables with native Spark transformations and Python round-trip parity.
 - [ ] Integrate the turn lake into local orchestration.
 - [x] Compare logistic regression, random forest and XGBoost using the new pre-turn dataset and series-aware evaluation.

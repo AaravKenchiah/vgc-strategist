@@ -16,16 +16,19 @@ STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
           "/demo.log": ("demo.log", "text/plain; charset=utf-8")}
 
 
-def analyze(payload, model):
+def analyze(payload, model, bo1_model=None):
     if not isinstance(payload, dict) or set(payload) != {"side", "format", "content"}:
         raise ValueError("Expected replay file and player side.")
     side, kind, content = payload["side"], payload["format"], payload["content"]
     if side not in ("p1", "p2") or kind not in ("json", "log", "html") or not isinstance(content, str):
         raise ValueError("Invalid replay type or player side.")
-    return annotate(review(decode_replay(content, kind), side), model)
+    report = review(decode_replay(content, kind), side)
+    if not report["format"].endswith("(Bo3)") and bo1_model is not None:
+        return annotate(report, bo1_model)
+    return annotate(report, model)
 
 
-def handler(model):
+def handler(model, bo1_model=None):
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
             # Browsers may open speculative sockets before sending any HTTP bytes.
@@ -82,7 +85,7 @@ def handler(model):
                 body = self.rfile.read(n)
                 if len(body) != n:
                     raise ValueError("incomplete request")
-                result = analyze(json.loads(body), model)
+                result = analyze(json.loads(body), model, bo1_model)
                 self.send_json(200, result)
             except (ValueError, UnicodeError, RecursionError, OverflowError, TimeoutError):
                 # Generic failure: unexpected protocol strings and personal data
@@ -95,9 +98,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--model", type=Path, help="Optional trusted portable JSON model")
+    parser.add_argument("--bo1-model", type=Path, help="Optional trusted portable M-D BO1 JSON")
     args = parser.parse_args()
     model = validate_model(json.loads(args.model.read_text())) if args.model else None
-    with ThreadingHTTPServer(("127.0.0.1", args.port), handler(model)) as http:
+    bo1_model = validate_model(json.loads(args.bo1_model.read_text())) if args.bo1_model else None
+    if model is not None and model.get("domain", "bo3") != "bo3":
+        parser.error("--model requires a BO3 model")
+    if bo1_model is not None and bo1_model.get("domain") != "bo1":
+        parser.error("--bo1-model requires a BO1 model")
+    with ThreadingHTTPServer(("127.0.0.1", args.port), handler(model, bo1_model)) as http:
         print(f"Replay review: http://127.0.0.1:{http.server_port} (local only)", flush=True)
         http.serve_forever()
 

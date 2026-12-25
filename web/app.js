@@ -60,7 +60,7 @@ function render(demo) {
   const changes = report.turns.map((t,i)=>({t,i})).filter(({t})=>typeof t.change_to_next_turn==="number" && t.change_to_next_turn<0).sort((a,b)=>a.t.change_to_next_turn-b.t.change_to_next_turn);
   $("drop").textContent = changes.length ? pp(changes[0].t.change_to_next_turn) : "—";
   $("drop-label").textContent = changes.length ? "Turn "+changes[0].t.turn+" → "+report.turns[changes[0].i+1].turn : report.probability_model.available?"No estimated drop between turn starts":"Model unavailable";
-  $("model-tag").textContent = report.probability_model.available ? "Extended logistic" : "Not available";
+  $("model-tag").textContent = report.probability_model.available ? "Extended logistic · "+report.probability_model.domain.toUpperCase() : "Not available";
   $("chart-wrap").hidden = !report.probability_model.available;
   $("chart-footer").hidden = !report.probability_model.available;
   $("no-model").hidden = report.probability_model.available;
