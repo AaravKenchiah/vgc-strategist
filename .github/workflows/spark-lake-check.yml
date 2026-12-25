@@ -5,10 +5,13 @@ on:
     branches: ["setup/**", main]
     paths:
       - "src/spark_lake.py"
+      - "src/turn_lake.py"
+      - "src/replay_review.py"
       - "src/lake_features.py"
       - "src/analytics.py"
       - "src/replay_parser.py"
       - "tests/test_spark_lake.py"
+      - "tests/test_turn_lake.py"
       - "requirements-spark.txt"
       - ".github/workflows/spark-lake-check.yml"
   pull_request:
@@ -16,6 +19,7 @@ on:
     paths:
       - "src/**"
       - "tests/test_spark_lake.py"
+      - "tests/test_turn_lake.py"
       - "requirements-spark.txt"
       - ".github/workflows/spark-lake-check.yml"
   workflow_dispatch:
@@ -42,4 +46,6 @@ jobs:
         env:
           VGC_TEST_SPARK: "1"
           SPARK_LOCAL_IP: "127.0.0.1"
-        run: python -m unittest discover -s tests -p test_spark_lake.py -v
+        run: |
+          python -m unittest discover -s tests -p test_spark_lake.py -v
+          python -m unittest discover -s tests -p test_turn_lake.py -v

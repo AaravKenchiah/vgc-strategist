@@ -1,7 +1,7 @@
 """Post-battle public-log review; observations, not counterfactual move ratings."""
 import argparse
 from collections import Counter
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 import json
 from pathlib import Path
 import re
@@ -12,6 +12,18 @@ MAX_BYTES = 8 * 1024 * 1024
 SLOT = re.compile(r"(p[12][ab])(?::.*)?")
 HP = re.compile(r"(\d+)/(\d+)(?: (brn|par|psn|tox|slp|frz))?")
 STATUSES = {"brn", "par", "psn", "tox", "slp", "frz"}
+BOOST_STATS = ("atk", "def", "spa", "spd", "spe", "accuracy", "evasion")
+TERRAINS = {"Grassy Terrain", "Psychic Terrain", "Electric Terrain", "Misty Terrain"}
+FIELD_EFFECTS = TERRAINS | {"Trick Room", "Gravity", "Wonder Room", "Magic Room"}
+SIDE_EFFECTS = {"Tailwind", "Reflect", "Light Screen", "Aurora Veil", "Toxic Spikes",
+                "Spikes", "Stealth Rock", "Sticky Web", "Safeguard", "Mist"}
+WEATHERS = {"SunnyDay", "RainDance", "Sandstorm", "Snowscape", "Hail", "DesolateLand",
+            "PrimordialSea", "DeltaStream"}
+
+
+def effect_name(value):
+    return value.removeprefix("move: ").removeprefix("ability: ")
+
 LIMITATIONS = [
     "Public replay observations only; HP fractions may be rounded.",
     "Turn boundaries include logged events, not reconstructed private decision requests.",
@@ -61,6 +73,7 @@ class Active:
     hp_fraction: float | None = None
     status: str | None = None
     fainted: bool = False
+    boosts: dict = field(default_factory=lambda: dict.fromkeys(BOOST_STATS, 0))
 
     def hp(self, condition):
         if condition == "0 fnt":
@@ -89,9 +102,25 @@ class Timeline:
         self.started = False
         self.finished = False
         self.unknown_events = Counter()
+        self.weather = None
+        self.field_effects = set()
+        self.side_effects = {s: set() for s in SIDES}
+        self.prior_moves = {s: Counter() for s in SIDES}
+        self.mega_observed = dict.fromkeys(SIDES, False)
+        self.revealed_items = {s: set() for s in SIDES}
+        self.revealed_abilities = {s: set() for s in SIDES}
 
     def snapshot(self):
         return {k: asdict(v) for k, v in sorted(self.active.items())}
+
+    def context(self):
+        # Fresh containers: later mutations cannot change previously captured state.
+        return {"weather": self.weather, "field_effects": sorted(self.field_effects),
+                "side_effects": {s: sorted(self.side_effects[s]) for s in SIDES},
+                "prior_move_counts": {s: dict(self.prior_moves[s]) for s in SIDES},
+                "mega_observed": dict(self.mega_observed),
+                "revealed_items": {s: sorted(self.revealed_items[s]) for s in SIDES},
+                "revealed_abilities": {s: sorted(self.revealed_abilities[s]) for s in SIDES}}
 
     def actor(self, value):
         s = slot(value)
@@ -112,6 +141,7 @@ class Timeline:
         if self.turn is None:
             return
         self.turn["end"] = self.snapshot()
+        self.turn["end_context"] = self.context()
         counts = Counter(e["side"] for e in self.turn["events"] if e["kind"] == "faint")
         own = counts[self.side]
         other = sum(counts.values()) - own
@@ -144,12 +174,14 @@ class Timeline:
     def event_line(self, kind, a):
         if kind == "turn":
             self.close_turn()
-            self.turn = {"turn": int(a[0]), "start": self.snapshot(), "events": [],
+            self.turn = {"turn": int(a[0]), "start": self.snapshot(), "start_context": self.context(), "events": [],
                          "review_points": []}
         elif kind in ("switch", "drag"):
             s = slot(a[0])
             pokemon = Active(label(species(a[1])))
             pokemon.hp(a[2])
+            if any(t in ("[from] Baton Pass", "[from] move: Baton Pass") for t in a[3:]):
+                pokemon.boosts = dict(self.active[s].boosts) if s in self.active else dict.fromkeys(BOOST_STATS)
             self.active[s] = pokemon
             self.event("entry", slot=s, species=pokemon.species, forced_drag=kind == "drag",
                        hp_fraction=pokemon.hp_fraction)
@@ -166,6 +198,95 @@ class Timeline:
                 raise ParseError("unresolved active swap")
             self.active[s], self.active[other] = self.active[other], mon
             self.event("position_swap", slot=s, other_slot=other)
+        elif kind in ("-boost", "-unboost", "-setboost"):
+            s, mon = self.actor(a[0])
+            stat = a[1]
+            if stat not in BOOST_STATS:
+                self.unknown_events["untracked_stat"] += 1
+                return
+            try:
+                amount = int(a[2])
+            except ValueError:
+                raise ParseError("invalid boost amount") from None
+            if not -6 <= amount <= 6 or (kind != "-setboost" and amount < 0):
+                raise ParseError("invalid boost amount")
+            current = mon.boosts[stat]
+            mon.boosts[stat] = (amount if kind == "-setboost" else
+                                None if current is None else
+                                max(-6, min(6, current + (amount if kind == "-boost" else -amount))))
+            self.event("boost_change", slot=s, stat=stat, stage=mon.boosts[stat])
+        elif kind in ("-clearboost", "-clearnegativeboost", "-clearpositiveboost", "-invertboost", "-clearallboost"):
+            mons = list(self.active.values()) if kind == "-clearallboost" else [self.actor(a[0])[1]]
+            for mon in mons:
+                for stat, value in mon.boosts.items():
+                    if kind in ("-clearboost", "-clearallboost"):
+                        mon.boosts[stat] = 0
+                    elif value is not None:
+                        if kind == "-clearnegativeboost":
+                            mon.boosts[stat] = max(0, value)
+                        elif kind == "-clearpositiveboost":
+                            mon.boosts[stat] = min(0, value)
+                        else:
+                            mon.boosts[stat] = -value
+            self.event("boost_reset", operation=kind[1:])
+        elif kind in ("-copyboost", "-swapboost"):
+            _, target = self.actor(a[0])
+            _, source = self.actor(a[1])
+            # Protocol may specify a comma-separated stat subset.
+            selected = BOOST_STATS if len(a) < 3 or a[2].startswith("[") else tuple(x.strip() for x in a[2].split(","))
+            if any(stat not in BOOST_STATS for stat in selected):
+                target.boosts = dict.fromkeys(BOOST_STATS)
+                if kind == "-swapboost":
+                    source.boosts = dict.fromkeys(BOOST_STATS)
+                self.unknown_events["untracked_boost_transfer"] += 1
+            else:
+                for stat in selected:
+                    if kind == "-swapboost":
+                        target.boosts[stat], source.boosts[stat] = source.boosts[stat], target.boosts[stat]
+                    else:
+                        target.boosts[stat] = source.boosts[stat]
+            self.event("boost_transfer", operation=kind[1:])
+        elif kind == "-weather":
+            # 'upkeep' reports do not imply a new weather or fresh duration.
+            value = a[0]
+            self.weather = value if value in WEATHERS else None
+            if value not in WEATHERS and value != "none":
+                self.unknown_events["untracked_weather"] += 1
+            self.event("weather", weather=self.weather)
+        elif kind in ("-fieldstart", "-fieldend"):
+            effect = effect_name(a[0])
+            if effect not in FIELD_EFFECTS:
+                self.unknown_events["untracked_field_effect"] += 1
+                return
+            if kind == "-fieldstart":
+                if effect in TERRAINS:
+                    self.field_effects.difference_update(TERRAINS)
+                self.field_effects.add(effect)
+            else:
+                self.field_effects.discard(effect)
+            self.event("field_effect", effect=effect, active=kind == "-fieldstart")
+        elif kind in ("-sidestart", "-sideend"):
+            side = a[0].split(":", 1)[0]
+            if side not in SIDES:
+                raise ParseError("invalid side effect target")
+            effect = effect_name(a[1])
+            if effect not in SIDE_EFFECTS:
+                self.unknown_events["untracked_side_effect"] += 1
+                return
+            if kind == "-sidestart":
+                self.side_effects[side].add(effect)
+            else:
+                self.side_effects[side].discard(effect)
+            self.event("side_effect", side=side, effect=effect, active=kind == "-sidestart")
+        elif kind in ("-ability", "-item", "-enditem", "-mega"):
+            s, mon = self.actor(a[0])
+            if kind == "-mega":
+                self.mega_observed[s[:2]] = True
+            elif kind == "-ability":
+                self.revealed_abilities[s[:2]].add(label(a[1]))
+            else:
+                self.revealed_items[s[:2]].add(label(a[1]))
+            self.event("public_reveal", slot=s, reveal_type=kind[1:])
         elif kind in ("-damage", "-heal", "-sethp"):
             # -sethp can update more than one slot. Do not treat tags as targets.
             pairs = [(a[0], a[1])]
@@ -191,7 +312,9 @@ class Timeline:
             s, mon = self.actor(a[0])
             # A target can be absent, a side, or a specific slot. Never infer all targets.
             target = SLOT.fullmatch(a[2]) if len(a) > 2 else None
-            self.event("move", slot=s, species=mon.species, move=label(a[1]),
+            move = label(a[1])
+            self.prior_moves[s[:2]][move] += 1
+            self.event("move", slot=s, species=mon.species, move=move,
                        target_slot=target[1] if target else None)
         elif kind in ("-miss", "-fail", "-immune", "cant", "-crit", "-block"):
             # These reference different roles by event type. Do not assign a missed
@@ -228,12 +351,17 @@ def review(log, perspective):
         raise ParseError("completed turn timeline required")
     counts = Counter(p["category"] for t in timeline.turns for p in t["review_points"])
     return {
-        "schema_version": 1, "format": parsed.format, "regulation": parsed.regulation,
+        "schema_version": 2, "format": parsed.format, "regulation": parsed.regulation,
         "perspective": perspective,
         "result": "tie" if parsed.result == "tie" else "win" if parsed.winner_side == perspective else "loss",
         "turn_count": len(timeline.turns), "review_point_counts": dict(counts),
         "untracked_mechanic_counts": dict(timeline.unknown_events),
-        "turns": timeline.turns, "limitations": LIMITATIONS,
+        "preview": {s: [{"species": label(m.species), "disclosed": m.set_data is not None}
+                        for m in parsed.sides[s]] for s in SIDES},
+        "turns": timeline.turns, "limitations": LIMITATIONS + [
+            "Boost stages and field effects follow observed protocol events; durations and layers are not inferred.",
+            "Revealed move, item and ability sets summarize earlier public events, not current ownership or legal choices."
+        ],
     }
 
 

@@ -18,7 +18,7 @@ updated: 2026-12-25
 
 Completed: repository setup, tested replay ETL, PostgreSQL relational model, analytical views, M-D collection, and local Spark/Parquet transformations. The latest private collection checkpoint contains 450 games (440 accepted, 415 BO3 across 219 known series and 17 UTC dates). The initial 350-replay checkpoint (343 accepted, 318 BO3) was verified with the normal Psycopg loader in a temporary PostgreSQL server and reconciled a duplicate-only rerun. Preview-only feature tables and separate outcome/selection labels use a chronological known-series split. See [[Spark Lake]] and [[M-D Collection]].
 
-**Next action:** The initial private cloud lake is deployed, populated and verified (33 objects, 10 Glue tables and 18 successful Athena queries). The local Airflow DAG has passed a full private checkpoint run with AWS tasks skipped. A resumable local expansion runner and initial three-method recommendation benchmark are implemented. Four bounded batches added 97 accepted BO3 games. The replay review CLI and public-board model now run locally; next build a replay upload interface and validate mechanics before scoring alternatives. Continue bounded expansion as needed. The deployed AWS snapshot remains the original validated 350-replay snapshot. See [[AWS Lake]].
+**Next action:** The initial private cloud lake is deployed, populated and verified (33 objects, 10 Glue tables and 18 successful Athena queries). The local Airflow DAG has passed a full private checkpoint run with AWS tasks skipped. A resumable local expansion runner and initial three-method recommendation benchmark are implemented. Four bounded batches added 97 accepted BO3 games. The replay review CLI, public-board model and richer local turn-state Parquet lake now run locally. The latter contains 6,314 turn-perspective rows in each of two separate feature/label tables. Next benchmark richer models and build a replay upload interface; validate mechanics before scoring alternatives. Continue bounded expansion as needed. The deployed AWS snapshot remains the original validated 350-replay snapshot. See [[AWS Lake]].
 
 > [!warning] Sample limitations
 > M-D public uploaded games are not representative of all play. Keep BO1 separate, quarantine unsupported Illusion and incomplete/ambiguous cases, and avoid outcome or within-series leakage.
@@ -40,6 +40,7 @@ Completed: repository setup, tested replay ETL, PostgreSQL relational model, ana
 - [[Airflow Pipeline|Local orchestration and safety gates]]
 - [[Recommendation Baseline|Leakage-safe historical choice prediction]]
 - [[Replay Review|Retrospective analyzer and turn-state model]]
+- [[Turn Lake|Versioned pre-turn feature and label tables]]
 - [[Session Log|Session checkpoints and progress]]
 
 ## Planned scope

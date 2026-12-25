@@ -114,6 +114,14 @@ SPARK_LOCAL_IP=127.0.0.1 python -m src.spark_lake --cutoff 2026-12-19 --output d
 
 Run after collection finishes. Spark writes separate team-preview features and observed-selection labels, grouped chronological BO3 splits, and two scopes of the four analytical reports. Parquet rows and report cells are validated against independent Python logic before publishing. The manifest records hashes, counts, and optional warm aggregation benchmarks. See [Spark Lake](docs/Spark%20Lake.md). Spark CI uses a synthetic fixture; the private snapshot is not published.
 
+### Pre-turn review feature lake
+
+```bash
+SPARK_LOCAL_IP=127.0.0.1 python -m src.turn_lake --input data/raw/reg_md.json --cutoff 2026-12-19 --output data/processed/turn-lake-md
+```
+
+This independently versioned local Spark transform creates separate pre-turn feature and outcome label Parquet tables. It tracks observed stat stages, field effects, side effects and prior reveals without inferring unknown game mechanics or exposing player names. The 450-record checkpoint produced 6,314 turn-perspective rows in each table, with exact Python reference parity. See [Turn Lake](docs/Turn%20Lake.md) for the schema, validation and limitations. It is not yet integrated into Airflow or uploaded to AWS.
+
 ### AWS data lake (deployed and verified)
 
 The CloudFormation template and offline-first AWS publisher are ready in
