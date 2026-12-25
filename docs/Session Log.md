@@ -241,3 +241,9 @@ updated: 2026-12-25
 - Developer confirmed before/after view and requested reasons for a below-50% opening estimate. Added exact seven-group probability-space Shapley decomposition, comparing the starting estimate to a symmetric 50% mathematical reference and the turn change to the previous observed board. The board panel reveals group contribution and actual feature differences. No fabricated causal or matchup explanations.
 - Model probabilities and artifacts remain unchanged. All 693 BO1 physical turns reconciled to within 2.78e-16, and private HTML and BO3 demo passed local analysis. Python suite: 93 discovered, 86 passed, seven optional skips; five Node frontend tests passed. Updated visual layout still needs real browser verification. No new AWS spend.
 - Next expand independent evaluation, assess early-turn calibration and incorporate validated species/type/mechanics features before coaching recommendations.
+
+## 2026-12-25 | Champions mechanics pilot
+
+- Added optional local pinned Champions calculator and separate turn-level matchup panel: base stats, base type multipliers, conditional speed ranges, public/observed move choices, and explicitly neutral zero-SP damage scenarios. No future move reveals or new probability inputs. No AWS resources or paid calls.
+- Test results: 95 Python tests discovered, 88 passed, seven optional skips; four calculator and six frontend JavaScript tests passed. Ran local analysis on the developer's uploaded HTML and the synthetic BO3 demo. Browser rendering of the new panel remains unverified.
+- Next import optional complete player-supplied sets, validate more mechanics and develop matchup-aware features with independent chronological evaluation before conditional legal-action comparisons.

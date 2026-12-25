@@ -90,6 +90,7 @@ function selectTurn(i){
   $("event-count").textContent=t.events.length+" events";
   renderOutlook(t, report.turns[i+1]);
   renderExplanation(t);
+  renderMechanics(t);
   const boards=$("boards");boards.replaceChildren();
   for(const side of [report.perspective,report.perspective==="p1"?"p2":"p1"]){
     boards.append(el("div",side===report.perspective?"Your active Pokémon":"Opponent active Pokémon","side-label"));
@@ -174,6 +175,52 @@ function renderExplanation(t){
     $("why-change").textContent="Why "+pp(t.change_to_next_turn)+" during turn "+t.turn+"?";
     renderFactors($("change-factors"),explain.change,true);
   }
+}
+function renderMechanics(t){
+  const meta=report.mechanics,m=t.mechanics;
+  $("mechanics-panel").hidden=!meta;
+  $("mechanics-content").hidden=!m;
+  if(!meta)return;
+  $("mechanics-title").textContent="Turn "+t.turn+" matchup and move analysis";
+  $("mechanics-status").textContent=meta.available?"Champions calculator · separate from the win-probability model":meta.reason;
+  if(!m)return;
+  const stats=$("mechanics-stats"),pairs=$("mechanics-pairs"),choices=$("mechanics-choices");
+  stats.replaceChildren();pairs.replaceChildren();choices.replaceChildren();
+  for(const x of m.boards){
+    const card=el("div",undefined,"mechanics-card");
+    card.append(el("strong",(x.slot.startsWith(report.perspective)?"Your ":"Opponent ")+x.species));
+    card.append(el("p",x.types?.join(" / ")||"Species unavailable in pinned data","hint"));
+    if(x.base_stats){
+      card.append(el("p",Object.entries(x.base_stats).map(([k,v])=>k.toUpperCase()+" "+v).join(" · "),"hint"));
+      card.append(el("p",x.speed?"Conditional speed: "+x.speed.min+"–"+x.speed.max:"Speed unavailable"));
+    }stats.append(card);
+  }
+  const coverage=types=>types.map(x=>x.type+" ×"+(x.multiplier??"?")).join(" · ");
+  for(const x of m.pairs){
+    const card=el("div",undefined,"mechanics-card");
+    card.append(el("strong",x.attacker+" vs "+x.defender),el("p","Your STAB types: "+coverage(x.your_types)),el("p","Opponent STAB types: "+coverage(x.opposing_types)),el("p","Same-priority speed: "+x.speed_order,"hint"));
+    pairs.append(card);
+  }
+  if(!m.pairs.length)pairs.append(el("p","No supported active matchup.","hint"));
+  for(const x of m.choices){
+    const card=el("div",undefined,"mechanics-card mechanics-option");
+    card.append(el("strong",x.species));
+    if(!x.options.length)card.append(el("p","No move known before this turn or observed in it. Upload a replay with an open team sheet for more options.","hint"));
+    for(const o of x.options){
+      const line=el("div",undefined,"move-option");
+      line.append(el("strong",o.name+(o.used?" · used this turn":"")),el("p",o.source+(o.type?" · "+o.type+" · "+o.category+" · BP "+o.power+" · priority "+o.priority:""),"hint"));
+      if(o.unavailable)line.append(el("p",o.unavailable,"hint"));
+      if(o.ally_risk)line.append(el("p","May also hit your partner; ally damage not calculated.","hint"));
+      for(const target of o.targets){
+        const d=target.damage;
+        line.append(el("p",target.species+" · base type ×"+(target.type_multiplier??"?")+" · "+(d?d.min.toFixed(1)+"–"+d.max.toFixed(1)+"% scenario damage":"damage unavailable")));
+      }
+      if(!o.targets.length&&!o.unavailable)line.append(el("p","No direct damage estimate for this move.","hint"));
+      card.append(line);
+    }
+    choices.append(card);
+  }
+  if(!m.choices.length)choices.append(el("p","No supported active Pokémon.","hint"));
 }
 function describe(e){
   const side=e.slot?.slice(0,2)===report.perspective?"Your ":"Opponent ";

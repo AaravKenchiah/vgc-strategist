@@ -107,3 +107,15 @@ test("explanations show signed model factors and clear on unsupported/final turn
   assert.equal(el("explanation").hidden,true);
   assert.equal(el("before-factors").children.length,0);
 });
+
+test("mechanics panel labels assumptions and hides unavailable content",()=>{
+  const {getElementById:el,evaluate}=frontend();
+  evaluate(`report={perspective:"p1",mechanics:{available:true}};
+    renderMechanics({turn:1,mechanics:{boards:[{slot:"p1a",species:"Whimsicott",types:["Grass","Fairy"],base_stats:{spe:116},speed:{min:122,max:184}}],pairs:[],choices:[{species:"Whimsicott",options:[{name:"Moonblast",source:"used this turn",used:true,type:"Fairy",category:"Special",power:95,priority:0,targets:[{species:"Salamence",type_multiplier:2,damage:{min:61.2,max:74.1}}]}]}]}});`);
+  assert.equal(el("mechanics-panel").hidden,false);
+  assert.match(el("mechanics-status").textContent,/separate from the win-probability model/);
+  assert.match(el("mechanics-choices").children[0].children[1].children[2].textContent,/61.2–74.1% scenario damage/);
+  evaluate(`report.mechanics={available:false,reason:"Missing calculator"};renderMechanics({turn:2});`);
+  assert.equal(el("mechanics-content").hidden,true);
+  assert.equal(el("mechanics-status").textContent,"Missing calculator");
+});

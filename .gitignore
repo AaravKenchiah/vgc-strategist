@@ -26,3 +26,6 @@ data/processed/*
 # Local orchestration metadata and task logs
 .airflow/
 .venv-airflow/
+
+# Local mechanics dependencies
+node_modules/

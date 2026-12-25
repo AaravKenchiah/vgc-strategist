@@ -6,7 +6,7 @@ A data engineering and data science project for competitive Pokémon VGC prepara
 
 The primary product is a retrospective Pokémon Showdown replay analyzer. Upload or select a completed replay, choose the player perspective, inspect reconstructed public turn states and observed review points, and optionally view historical win-probability estimates.
 
-Implemented: local replay review CLI, turn-level public board snapshots, observational review points, and a chronological series-separated win-probability baseline. Team-preview analytics and the existing data lake remain reusable. A browser upload interface, mechanics simulator and validated alternative-move comparisons are planned, not implemented. No live coaching, no paid LLM API, and no claim that a loss or probability swing proves a mistake.
+Implemented: local replay review CLI, turn-level public board snapshots, observational review points, and a chronological series-separated win-probability baseline. Team-preview analytics and the existing data lake remain reusable. A local browser upload interface and optional Champions mechanics scenario panel are implemented; a full mechanics simulator and validated alternative-move comparisons are planned. No live coaching, no paid LLM API, and no claim that a loss or probability swing proves a mistake.
 
 ```bash
 python -m src.replay_review --input /path/to/replay.json --side p1
@@ -207,3 +207,7 @@ See [Airflow Pipeline](docs/Airflow%20Pipeline.md) for setup, configuration and 
 Initial source: [VGC-Bench battle logs](https://huggingface.co/datasets/cameronangliss/vgc-battle-logs), a research dataset derived from public Pokémon Showdown replays. The initial small Regulation M-B file contains 324 historical battles. This sample is not necessarily representative of current play. Source data is downloaded locally rather than redistributed here.
 
 Pokémon and related names belong to their respective owners. This is an independent educational project, not affiliated with the official game or tournaments.
+
+## Optional battle-mechanics review
+
+Install Node.js and run `npm ci --prefix mechanics --ignore-scripts --no-audit --no-fund`, then add `--mechanics` to the existing replay web launch command. See [Mechanics Review](docs/Mechanics%20Review.md) for assumptions, tests and limits.

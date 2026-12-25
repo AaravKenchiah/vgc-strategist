@@ -7,6 +7,7 @@ from pathlib import Path
 from src.replay_parser import ROOT, ParseError
 from src.replay_review import MAX_BYTES, decode_replay, review
 from src.review_inference import annotate, validate_model
+from src.review_mechanics import attach_mechanics
 
 WEB = ROOT / "web"
 MAX_REQUEST = MAX_BYTES
@@ -16,19 +17,22 @@ STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
           "/demo.log": ("demo.log", "text/plain; charset=utf-8")}
 
 
-def analyze(payload, model, bo1_model=None):
+def analyze(payload, model, bo1_model=None, mechanics=False):
     if not isinstance(payload, dict) or set(payload) != {"side", "format", "content"}:
         raise ValueError("Expected replay file and player side.")
     side, kind, content = payload["side"], payload["format"], payload["content"]
     if side not in ("p1", "p2") or kind not in ("json", "log", "html") or not isinstance(content, str):
         raise ValueError("Invalid replay type or player side.")
-    report = review(decode_replay(content, kind), side)
+    log = decode_replay(content, kind)
+    report = review(log, side)
+    if mechanics:
+        attach_mechanics(report, log)
     if not report["format"].endswith("(Bo3)") and bo1_model is not None:
         return annotate(report, bo1_model)
     return annotate(report, model)
 
 
-def handler(model, bo1_model=None):
+def handler(model, bo1_model=None, mechanics=False):
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
             # Browsers may open speculative sockets before sending any HTTP bytes.
@@ -85,7 +89,7 @@ def handler(model, bo1_model=None):
                 body = self.rfile.read(n)
                 if len(body) != n:
                     raise ValueError("incomplete request")
-                result = analyze(json.loads(body), model, bo1_model)
+                result = analyze(json.loads(body), model, bo1_model, mechanics)
                 self.send_json(200, result)
             except (ValueError, UnicodeError, RecursionError, OverflowError, TimeoutError):
                 # Generic failure: unexpected protocol strings and personal data
@@ -99,6 +103,7 @@ def main():
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--model", type=Path, help="Optional trusted portable JSON model")
     parser.add_argument("--bo1-model", type=Path, help="Optional trusted portable M-D BO1 JSON")
+    parser.add_argument("--mechanics", action="store_true", help="Enable optional local Champions calculator (npm ci --prefix mechanics)")
     args = parser.parse_args()
     model = validate_model(json.loads(args.model.read_text())) if args.model else None
     bo1_model = validate_model(json.loads(args.bo1_model.read_text())) if args.bo1_model else None
@@ -106,7 +111,7 @@ def main():
         parser.error("--model requires a BO3 model")
     if bo1_model is not None and bo1_model.get("domain") != "bo1":
         parser.error("--bo1-model requires a BO1 model")
-    with ThreadingHTTPServer(("127.0.0.1", args.port), handler(model, bo1_model)) as http:
+    with ThreadingHTTPServer(("127.0.0.1", args.port), handler(model, bo1_model, args.mechanics)) as http:
         print(f"Replay review: http://127.0.0.1:{http.server_port} (local only)", flush=True)
         http.serve_forever()
 
