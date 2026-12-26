@@ -4,7 +4,7 @@ const el = (tag, text, cls) => { const n = document.createElement(tag); if (text
 const percent = x => typeof x === "number" ? (x * 100).toFixed(1) + "%" : "—";
 const pp = x => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x * 100).toFixed(1) + " pp";
 const human = x => String(x).replaceAll("_", " ").replace(/^./, c => c.toUpperCase());
-let report = null, selected = 0, current = null, busy = false, pointsOnCanvas = [], largestDrop = null;
+let report = null, selected = 0, current = null, busy = false, pointsOnCanvas = [], largestDrop = null, roadmapButtons = new Map();
 const resultLabel = result => result === "win" ? "Victory" : result === "loss" ? "Defeat" : "Tie";
 function setStatus(text, error = false) { $("status").textContent = text; $("status").classList.toggle("error", error); }
 function loading(flag, reviewing = false) {
@@ -54,7 +54,7 @@ $("demo").addEventListener("click",loadDemo);
 document.querySelectorAll('input[name="side"]').forEach(n=>n.addEventListener("change",()=>{if(current)submitReplay(current);}));
 $("prev").addEventListener("click",()=>selectTurn(selected-1));
 $("next").addEventListener("click",()=>selectTurn(selected+1));
-$("jump-drop").addEventListener("click",()=>{if(largestDrop!==null){selectTurn(largestDrop);$("turn-buttons").children[largestDrop]?.focus();}});
+$("jump-drop").addEventListener("click",()=>{if(largestDrop!==null)jumpToTurn(largestDrop);});
 $("turn-buttons").addEventListener("keydown",e=>{
   if(!report||!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
   e.preventDefault();
@@ -71,7 +71,7 @@ function render(demo) {
   $("outcome").className = "tag "+report.result;
   $("turn-count").textContent = report.turn_count;
   $("point-count").textContent = Object.values(report.review_point_counts).reduce((a,b)=>a+b,0);
-  const changes = report.turns.map((t,i)=>({t,i})).filter(({t})=>typeof t.change_to_next_turn==="number" && t.change_to_next_turn<0).sort((a,b)=>a.t.change_to_next_turn-b.t.change_to_next_turn);
+  const changes = report.turns.map((t,i)=>({t,i})).filter(({t})=>report.probability_model.available && Number.isFinite(t.change_to_next_turn) && t.change_to_next_turn<0).sort((a,b)=>a.t.change_to_next_turn-b.t.change_to_next_turn);
   largestDrop=changes.length?changes[0].i:null;
   $("jump-drop").hidden=largestDrop===null;
   $("drop").textContent = changes.length ? pp(changes[0].t.change_to_next_turn) : "—";
@@ -93,11 +93,13 @@ function render(demo) {
     button.addEventListener("click",()=>selectTurn(i));
     return button;
   }));
+  renderRoadmap(report.turns,largestDrop,report.probability_model.available);
   selectTurn(changes.length ? changes[0].i : 0);
 }
 function selectTurn(i){
   if(!report || i<0 || i>=report.turns.length)return;
   selected=i;
+  updateRoadmapSelection(i);
   const t=report.turns[i];
   [...$("turn-buttons").children].forEach((b,j)=>{
     b.classList.toggle("active",i===j);b.setAttribute("aria-pressed",String(i===j));b.tabIndex=i===j?0:-1;
@@ -149,15 +151,96 @@ function selectTurn(i){
     const row=el("div",undefined,"event"), k=el("span",human(e.kind),"kind "+e.kind);
     row.append(k,el("p",describe(e)));return row;
   }):[el("p","No tracked events on this turn.","empty")]));
-  $("points").replaceChildren();
-  if(typeof t.change_to_next_turn==="number" && t.change_to_next_turn<0){
-    const card=el("div",undefined,"point");card.append(el("strong",pp(t.change_to_next_turn)+" during turn "+t.turn),el("p","Review all intervening events. This change is not attributable to any single action."));$("points").append(card);
-  }
-  for(const p of t.review_points){
-    const card=el("div",undefined,"point");card.append(el("strong",human(p.category)),el("p",p.explanation));$("points").append(card);
-  }
-  if(!$("points").children.length)$("points").append(el("p","No flagged observations for this turn.","empty"));
+  renderReviewPoints(t,report.probability_model.available);
   draw();
+}
+// Parser flags are evidence categories. These prompts are review questions, not
+// inferred causal mistakes, legal actions, or labels produced by the model.
+const REVIEW_GROUPS={
+  decision:{label:"Decision review",prompt:"Inspect the positions and actions before the faint exchange. Could a known move, switch or defensive option change the risk? Legality and outcome are not established."},
+  randomness:{label:"Critical-hit context",prompt:"Check whether the hit was guaranteed to be critical or could have been random. Compare normal and critical scenario ranges when available."},
+  uncertain:{label:"Uncertain outcome",prompt:"Inspect the surrounding events. The recorded signal alone does not establish why the action failed or whether a different action would have helped."},
+  model:{label:"Estimated shift",prompt:"Check all intervening events and the model contributions. The estimate is not a causal explanation or a move grade."}
+};
+function reviewGroup(category){
+  if(category==="unfavorable_faint_exchange")return "decision";
+  if(category==="critical_hit_received")return "randomness";
+  return "uncertain";
+}
+function reviewTag(group){
+  return el("span",REVIEW_GROUPS[group].label,"review-tag review-"+group);
+}
+function jumpToTurn(i){
+  selectTurn(i);
+  const target=$("turn-buttons").children[i];
+  if(target)target.focus(); // Browser scrolls the focused turn control into view.
+}
+function updateRoadmapSelection(i){
+  for(const [index,b] of roadmapButtons){
+    b.setAttribute("aria-pressed",String(i===index));
+    b.classList.toggle("is-selected",i===index);
+  }
+}
+function renderRoadmap(turns,largest,hasModel){
+  roadmapButtons=new Map();
+  const first=$("roadmap-turns"), rest=$("roadmap-more-turns");
+  first.replaceChildren();rest.replaceChildren();$("roadmap-more").open=false;
+  const flagged=turns.map((t,i)=>({t,i,groups:[...new Set((t.review_points||[]).map(p=>reviewGroup(p.category)))]}))
+    .filter(x=>x.groups.length||hasModel&&x.i===largest);
+  const counts=Object.fromEntries(["decision","randomness","uncertain"].map(g=>[g,flagged.filter(x=>x.groups.includes(g)).length]));
+  $("roadmap-counts").replaceChildren(...Object.entries(counts).map(([g,n])=>{
+    const item=el("span",undefined,"roadmap-count review-"+g);
+    item.append(el("strong",String(n)),el("span",REVIEW_GROUPS[g].label+(n===1?" turn":" turns")));return item;
+  }));
+  // Only the largest available modeled drop is singled out; other evidence
+  // turns remain chronological, avoiding an invented severity ranking.
+  if(hasModel&&largest!==null)flagged.sort((a,b)=>Number(b.i===largest)-Number(a.i===largest)||a.i-b.i);
+  $("roadmap-order").textContent=flagged.length
+    ?(hasModel&&largest!==null?"Largest estimated drop first; other flagged turns in replay order.":"Flagged turns in replay order.")+" Categories can overlap."
+    :"No flagged events or estimated drop to surface. This is not evidence of mistake-free play.";
+  $("roadmap-more").hidden=flagged.length<=3;
+  $("roadmap-more-label").textContent="Show "+Math.max(0,flagged.length-3)+" more flagged turns";
+  for(const [rank,x] of flagged.entries()){
+    const b=el("button",undefined,"roadmap-card");
+    b.type="button";
+    const headline=el("span",undefined,"roadmap-card-head");
+    headline.append(el("strong","Turn "+x.t.turn));
+    if(hasModel&&Number.isFinite(x.t.change_to_next_turn)){
+      headline.append(el("span",pp(x.t.change_to_next_turn)+" estimate change",x.t.change_to_next_turn<0?"negative":"hint"));
+    }
+    const tags=el("span",undefined,"roadmap-tags");
+    if(hasModel&&x.i===largest)tags.append(reviewTag("model"));
+    for(const g of x.groups)tags.append(reviewTag(g));
+    const reasons=[...new Set((x.t.review_points||[]).map(p=>human(p.category)))];
+    b.append(headline,tags,el("span",reasons.join(" · ")||"Largest estimate drop across logged turns","roadmap-card-text"),
+      el("span","Inspect turn →","roadmap-action"));
+    b.setAttribute("aria-pressed","false");
+    b.addEventListener("click",()=>jumpToTurn(x.i));
+    roadmapButtons.set(x.i,b);
+    (rank<3?first:rest).append(b);
+  }
+}
+function renderReviewPoints(t,hasModel){
+  const container=$("points");
+  container.replaceChildren();$("review-title").textContent="Turn "+t.turn+" · review opportunities";
+  function card(group,title,body){
+    const box=el("article",undefined,"point point-"+group);
+    box.append(reviewTag(group),el("strong",title),el("p",body),el("p",REVIEW_GROUPS[group].prompt,"review-prompt"));
+    return box;
+  }
+  if(hasModel&&Number.isFinite(t.change_to_next_turn)&&t.change_to_next_turn<0){
+    container.append(card("model",pp(t.change_to_next_turn)+" during turn "+t.turn,"The estimated change spans all logged events and replacements; it is not attributable to one action."));
+  }
+  for(const p of t.review_points||[]){
+    const group=reviewGroup(p.category);
+    container.append(card(group,human(p.category),p.explanation));
+  }
+  if(!container.children.length)container.append(el("p","No flagged observations for this turn. Unflagged turns can still contain decisions worth reviewing.","empty"));
+  if(t.mechanics?.alternatives?.available){
+    const link=el("a","Inspect conditional move comparisons →","review-link");
+    link.href="#alternative-panel";
+    container.append(link);
+  }
 }
 function renderChartData(turns,available){
   $("chart-data").hidden=!available;

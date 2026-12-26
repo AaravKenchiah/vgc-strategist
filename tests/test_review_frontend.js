@@ -15,7 +15,7 @@ function frontend(storage=new Map(), fetchMock=()=>new Promise(()=>{})) {
     calls.push([key,...args]);
     if (key==="createLinearGradient") return {addColorStop(){}};
   }});
-  function node(){return {textContent:"",className:"",value:"",classList:{toggle(){}},children:[],attributes:{},setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;},getBoundingClientRect(){return {left:10,right:60,width:50,height:44};},addEventListener(){},append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}};}
+  function node(){return {textContent:"",className:"",value:"",classList:{toggle(){}},children:[],attributes:{},setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;},getBoundingClientRect(){return {left:10,right:60,width:50,height:44};},listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}};}
   function getElementById(id) {
     assert.ok(html.includes('id="'+id+'"'), "missing HTML target: "+id);
     if (!nodes.has(id)) nodes.set(id, {
@@ -239,4 +239,64 @@ test("conditional alternatives are displayed as comparison evidence and clear be
   evaluate("renderAlternatives({turn:6})");
   assert.equal(el("alternative-panel").hidden,true);
   assert.equal(el("alternative-status").textContent,"");
+});
+
+
+test("review roadmap groups flags without equating model changes with observed decisions",()=>{
+  const {evaluate,getElementById:el}=frontend();
+  evaluate(`renderRoadmap([
+    {turn:1,review_points:[{category:"missed_move"}],change_to_next_turn:.02},
+    {turn:2,review_points:[{category:"critical_hit_received"},{category:"critical_hit_received"},{category:"unfavorable_faint_exchange"}]},
+    {turn:3,review_points:[],change_to_next_turn:-.25},
+    {turn:4,review_points:[{category:"action_interrupted"}]},
+    {turn:5,review_points:[]}
+  ],2,true)`);
+  const counts=el("roadmap-counts").children;
+  assert.deepEqual(counts.map(c=>c.children[0].textContent),["1","1","2"]);
+  const cards=el("roadmap-turns").children;
+  assert.deepEqual(cards.map(c=>c.children[0].children[0].textContent),["Turn 3","Turn 1","Turn 2"]);
+  assert.equal(cards[0].children[1].children[0].textContent,"Estimated shift");
+  assert.equal(cards[0].children[1].children.length,1);
+  assert.deepEqual(cards[2].children[1].children.map(c=>c.textContent),["Critical-hit context","Decision review"]);
+  assert.equal(el("roadmap-more").hidden,false);
+  assert.equal(el("roadmap-more-label").textContent,"Show 1 more flagged turns");
+  assert.equal(el("roadmap-more-turns").children[0].children[0].children[0].textContent,"Turn 4");
+  evaluate("updateRoadmapSelection(2)");
+  assert.equal(cards[0].attributes["aria-pressed"],"true");
+  assert.equal(cards[1].attributes["aria-pressed"],"false");
+  evaluate(`$("turn-buttons").replaceChildren(el("button","T1"),el("button","T2"),el("button","T3"));selectTurn=i=>{selected=i};`);
+  cards[1].listeners.click();
+  assert.equal(evaluate("selected"),0);
+  assert.equal(el("turn-buttons").children[0].focused,true);
+});
+
+test("roadmap clears stale cards and hides model shifts when model unavailable",()=>{
+  const {evaluate,getElementById:el}=frontend();
+  evaluate(`renderRoadmap([{turn:1,review_points:[],change_to_next_turn:-.75}],0,false);`);
+  assert.equal(el("roadmap-turns").children.length,0);
+  assert.equal(el("roadmap-more").hidden,true);
+  assert.match(el("roadmap-order").textContent,/not evidence of mistake-free/);
+  evaluate(`renderRoadmap([{turn:1,review_points:[{category:"missed_move"}],change_to_next_turn:-.75}],0,false);`);
+  const card=el("roadmap-turns").children[0];
+  assert.equal(card.children[0].children.length,1);
+  assert.equal(card.children[1].children[0].textContent,"Uncertain outcome");
+});
+
+test("turn coaching uses questions and preserves exact evidence, not move grades",()=>{
+  const {evaluate,getElementById:el}=frontend();
+  evaluate(`renderReviewPoints({turn:6,change_to_next_turn:-.13,review_points:[
+    {category:"critical_hit_received",explanation:"Sneasler received a critical hit."},
+    {category:"unfavorable_faint_exchange",explanation:"Your side lost 1 Pokémon."},
+    {category:"missed_move",explanation:"Salamence missed."}
+  ],mechanics:{alternatives:{available:true}}},true);`);
+  const [model,crit,decision,uncertain,link]=el("points").children;
+  assert.equal(model.children[0].textContent,"Estimated shift");
+  assert.equal(crit.children[2].textContent,"Sneasler received a critical hit.");
+  assert.match(crit.children[3].textContent,/guaranteed to be critical/);
+  assert.match(decision.children[3].textContent,/Legality and outcome are not established/);
+  assert.match(uncertain.children[3].textContent,/does not establish why/);
+  assert.equal(link.href,"#alternative-panel");
+  evaluate(`renderReviewPoints({turn:7,change_to_next_turn:-.3,review_points:[]},false);`);
+  assert.equal(el("points").children.length,1);
+  assert.match(el("points").children[0].textContent,/Unflagged turns can still/);
 });

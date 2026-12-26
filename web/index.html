@@ -64,6 +64,18 @@
       </article>
       <article class="metric"><span>Observed review points</span><strong id="point-count"></strong></article>
     </div>
+    <section id="review-roadmap" class="panel roadmap" aria-labelledby="roadmap-title">
+      <div class="panel-header">
+        <div><h2 id="roadmap-title">Where to focus your review</h2><p>Recorded events and estimated shifts are separate evidence, not a verdict on your plays.</p></div>
+      </div>
+      <div id="roadmap-counts" class="roadmap-counts" aria-label="Flagged turn counts"></div>
+      <p id="roadmap-order" class="hint roadmap-order"></p>
+      <div id="roadmap-turns" class="roadmap-list"></div>
+      <details id="roadmap-more" class="inline-disclosure" hidden>
+        <summary id="roadmap-more-label">More turns to review</summary>
+        <div id="roadmap-more-turns" class="roadmap-list"></div>
+      </details>
+    </section>
     <div class="layout">
       <section class="panel chart-panel" aria-labelledby="chart-title">
         <div class="panel-header"><div><h2 id="chart-title">Estimated win probability</h2><p>Each point is a turn start. The highlighted interval is the selected turn.</p></div><span class="tag subtle" id="model-tag"></span></div>
@@ -96,7 +108,7 @@
         <div id="conditions" class="conditions"></div>
       </section>
       <section class="panel points-panel">
-        <div class="panel-header"><div><h2>Review opportunities</h2><p>Inspect the evidence, not a move grade</p></div></div>
+        <div class="panel-header"><div><h2 id="review-title">Review opportunities</h2><p>What to inspect in the selected turn</p></div></div>
         <div id="points"></div>
       </section>
       <section class="panel events-panel">
