@@ -302,3 +302,9 @@ updated: 2026-12-25
 - Historical coverage: fixed 12 BO1 plus 12 distinct-series BO3, 199 physical turns, no imported teams. Evidence on 49/109 BO1 turns and 87/90 BO3 turns; joint scenarios only 0/109 and 2/90. All 24 middle-turn raw-prefix comparisons matched. These are coverage counts, not accuracy or legality. Expand validated field/status/mechanics and direct move support before relying on recommendations.
 - Private ten-turn HTML smoke: evidence on 9 turns without a team and all 10 with a matched imported team; no supported joint result in either case. Probability report unchanged. Both analyses completed in under one second in this environment, not a general performance guarantee.
 - Regression: 96 JavaScript and 139 Python tests discovered (132 Python passed, seven optional skips). Prospective seal validates unchanged. No cloud services or paid resources added; only code and aggregate documentation are published. Limited staged-repo audit, not an exhaustive secret guarantee.
+
+
+## 2026-12-25 | Pokédex-inspired light review redesign
+
+- Board-first, light white/ink-blue surfaces and original coral V branding. Clear opposing/own active groups, slot emblems, aligned type tags, optional six-stat catalog disclosure, readable HP and status. Turn probability and navigation are adjacent on wide screens; detailed evidence and comparisons remain below.
+- 24 frontend tests pass (100 JavaScript tests across all suites); 139 Python tests discovered (132 passed, seven optional skips). The prospective seal validates unchanged. No external assets, dependencies, game artwork, AWS changes or model changes. Browser visual QA is still pending; Chromium's executable is missing in the development environment.

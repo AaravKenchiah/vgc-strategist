@@ -125,35 +125,76 @@ function selectTurn(i){
   renderMechanics(t);
   renderAlternatives(t);
   renderJointScenarios(t);
-  const boards=$("boards");boards.replaceChildren();
-  for(const side of [report.perspective,report.perspective==="p1"?"p2":"p1"]){
-    boards.append(el("div",side===report.perspective?"Your active Pokémon":"Opponent active Pokémon","side-label"));
-    const grid=el("div",undefined,"mon-grid");
-    for(const slot of [side+"a",side+"b"]){
-      const m=t.start[slot], box=el("div",undefined,"mon");
-      if(!m){box.append(el("strong","Not observed"));grid.append(box);continue;}
-      box.append(el("strong",m.species));
-      const meta=el("div",undefined,"mon-meta");
-      meta.append(el("span",m.fainted?"Fainted":m.status?m.status.toUpperCase():"No status"),el("span",percent(m.hp_fraction)));
-      box.append(meta);
-      if(typeof m.hp_fraction==="number"){
-        const bar=el("progress",undefined,"hp"+(m.hp_fraction<.35?" low":""));
-        bar.max=1;bar.value=m.hp_fraction;bar.setAttribute("aria-label",m.species+" reported HP");box.append(bar);
-      }
-      const boosts=Object.entries(m.boosts).filter(([,n])=>n!==0).map(([s,n])=>s.toUpperCase()+" "+(n===null?"?":n>0?"+"+n:n));
-      if(boosts.length)box.append(el("div",boosts.join(" · "),"boosts"));
-      grid.append(box);
-    }
-    boards.append(grid);
-  }
-  const ctx=t.start_context, yours=ctx.side_effects[report.perspective], opponent=ctx.side_effects[report.perspective==="p1"?"p2":"p1"];
-  $("conditions").replaceChildren(el("div","Weather: "+(ctx.weather||"Not recorded")),el("div","Field: "+(ctx.field_effects.join(" · ")||"None recorded")),el("div","Your side: "+(yours.join(" · ")||"None recorded")),el("div","Opponent: "+(opponent.join(" · ")||"None recorded")));
+  renderBoard(t,report.perspective);
   $("events").replaceChildren(...(t.events.length?t.events.map(e=>{
     const row=el("div",undefined,"event"), k=el("span",human(e.kind),"kind "+e.kind);
     row.append(k,el("p",describe(e)));return row;
   }):[el("p","No tracked events on this turn.","empty")]));
   renderReviewPoints(t,report.probability_model.available);
   draw();
+}
+// The dossier is a display of the public turn-start state, not a reconstructed
+// game scene. The optional mechanics catalog supplies species types/stat data.
+function renderBoard(t,perspective){
+  const boards=$("boards");boards.replaceChildren();
+  const other=perspective==="p1"?"p2":"p1";
+  const typeNames=new Set(["Normal","Fire","Water","Electric","Grass","Ice","Fighting","Poison","Ground","Flying","Psychic","Bug","Rock","Ghost","Dragon","Dark","Steel","Fairy"]);
+  for(const side of [other,perspective]){
+    if(side===perspective){
+      const divider=el("div","VS","board-divider");divider.setAttribute("aria-hidden","true");boards.append(divider);
+    }
+    const group=el("section",undefined,"board-side "+(side===perspective?"own-side":"opponent-side"));
+    group.append(el("h3",side===perspective?"Your active Pokémon":"Opponent active Pokémon","side-label"));
+    const grid=el("div",undefined,"mon-grid");
+    for(const slot of [side+"a",side+"b"]){
+      const m=t.start?.[slot], seen=m&&typeof m.species==="string"&&m.species.trim();
+      const box=el("article",undefined,"mon"+(!seen?" is-unknown":m.fainted?" is-fainted":""));
+      const identity=el("div",undefined,"mon-identity"), label=el("div",undefined,"mon-text");
+      const initials=seen?Array.from(m.species).filter(c=>/[A-Za-z0-9]/.test(c)).slice(0,2).join("").toUpperCase():"";
+      const emblem=el("span",initials||"—","mon-emblem");emblem.setAttribute("aria-hidden","true");
+      label.append(el("strong",seen?m.species:"Not observed","mon-name"),el("small","Slot "+slot.slice(-1).toUpperCase(),"mon-slot"));
+      identity.append(emblem,label);box.append(identity);
+      if(!seen){grid.append(box);continue;}
+      const catalog=t.mechanics?.boards?.find(b=>b.slot===slot&&b.species===m.species);
+      const types=Array.isArray(catalog?.types)?catalog.types.filter(x=>typeNames.has(x)):[];
+      if(types.length){
+        const typeRow=el("div",undefined,"mon-types");
+        for(const type of types)typeRow.append(el("span",type,"mon-type type-"+type.toLowerCase()));
+        box.append(typeRow);
+      }
+      const hp=typeof m.hp_fraction==="number"&&Number.isFinite(m.hp_fraction)&&m.hp_fraction>=0&&m.hp_fraction<=1?m.hp_fraction:null;
+      const meta=el("div",undefined,"mon-meta");
+      meta.append(el("span",m.fainted?"Fainted":m.status?m.status.toUpperCase():"No status"),
+        el("span",hp===null?"HP unknown":percent(hp)));
+      box.append(meta);
+      if(hp!==null){
+        const bar=el("progress",undefined,"hp"+(hp<.35?" low":""));
+        bar.max=1;bar.value=hp;bar.setAttribute("aria-label",m.species+" reported HP");box.append(bar);
+      }
+      const boosts=Object.entries(m.boosts||{}).filter(([,n])=>n!==0).map(([stat,n])=>stat.toUpperCase()+" "+(n===null?"?":n>0?"+"+n:n));
+      if(boosts.length)box.append(el("div",boosts.join(" · "),"boosts"));
+      const statLabels=[["hp","HP"],["atk","Attack"],["def","Defense"],["spa","Sp. Atk"],["spd","Sp. Def"],["spe","Speed"]];
+      const stats=catalog?.base_stats;
+      if(stats&&statLabels.every(([key])=>Number.isInteger(stats[key])&&stats[key]>0&&stats[key]<=255)){
+        const details=el("details",undefined,"mon-dex");
+        details.append(el("summary","Base stats"));
+        const bars=el("div",undefined,"mon-stat-list");
+        for(const [key,name] of statLabels){
+          const row=el("div",undefined,"mon-stat-row"),bar=el("progress",undefined,"stat-meter");
+          bar.max=255;bar.value=stats[key];bar.setAttribute("aria-label",m.species+" base "+name);
+          row.append(el("span",name),bar,el("strong",String(stats[key])));bars.append(row);
+        }
+        details.append(bars,el("p","Species base stats, not current battle stats.","hint"));box.append(details);
+      }
+      grid.append(box);
+    }
+    group.append(grid);boards.append(group);
+  }
+  const ctx=t.start_context||{}, effects=ctx.side_effects||{};
+  const list=x=>Array.isArray(x)&&x.length?x.join(" · "):"None recorded";
+  $("conditions").replaceChildren(el("div","Weather: "+(ctx.weather||"Not recorded")),
+    el("div","Field: "+list(ctx.field_effects)),el("div","Your side: "+list(effects[perspective])),
+    el("div","Opponent: "+list(effects[other])));
 }
 // Parser flags are evidence categories. These prompts are review questions, not
 // inferred causal mistakes, legal actions, or labels produced by the model.
@@ -723,31 +764,31 @@ function draw(){
   const y=p=>top+(1-p)*h,x=i=>l+(report.turns.length===1?w/2:i*w/(report.turns.length-1));
   c.font="12px system-ui";c.textBaseline="middle";
   if(selected<report.turns.length-1){
-    c.fillStyle="#61e1b917";
+    c.fillStyle="#2455a612";
     c.fillRect(x(selected),top,x(selected+1)-x(selected),h);
   }
   for(const p of [0,.25,.5,.75,1]){
-    c.strokeStyle=p===.5?"#8ea0b5":"#324357";c.setLineDash(p===.5?[4,5]:[]);c.beginPath();c.moveTo(l,y(p));c.lineTo(W-r,y(p));c.stroke();c.fillStyle="#a7b7c9";c.textAlign="right";c.fillText(Math.round(p*100)+"%",l-8,y(p));
+    c.strokeStyle=p===.5?"#7d90aa":"#e3e9f3";c.setLineDash(p===.5?[4,5]:[]);c.beginPath();c.moveTo(l,y(p));c.lineTo(W-r,y(p));c.stroke();c.fillStyle="#53647b";c.textAlign="right";c.fillText(Math.round(p*100)+"%",l-8,y(p));
   }
   c.setLineDash([]);pointsOnCanvas=report.turns.map((t,i)=>[x(i),y(t.estimated_win_probability_at_start)]);
   if(pointsOnCanvas.length>1){
-    const gradient=c.createLinearGradient(0,top,0,H);gradient.addColorStop(0,"#61e1b941");gradient.addColorStop(1,"#61e1b900");
+    const gradient=c.createLinearGradient(0,top,0,H);gradient.addColorStop(0,"#2455a628");gradient.addColorStop(1,"#2455a600");
     c.beginPath();c.moveTo(pointsOnCanvas[0][0],H-bottom);for(const [a,b] of pointsOnCanvas)c.lineTo(a,b);c.lineTo(pointsOnCanvas.at(-1)[0],H-bottom);c.closePath();c.fillStyle=gradient;c.fill();
   }
-  c.beginPath();pointsOnCanvas.forEach(([a,b],i)=>i?c.lineTo(a,b):c.moveTo(a,b));c.strokeStyle="#61e1b9";c.lineWidth=2.5;c.stroke();
-  c.lineWidth=1;c.strokeStyle="#a7b7c9";c.setLineDash([3,4]);
+  c.beginPath();pointsOnCanvas.forEach(([a,b],i)=>i?c.lineTo(a,b):c.moveTo(a,b));c.strokeStyle="#2455a6";c.lineWidth=2.5;c.stroke();
+  c.lineWidth=1;c.strokeStyle="#53647b";c.setLineDash([3,4]);
   for(const boundary of [pointsOnCanvas[selected],pointsOnCanvas[selected+1]].filter(Boolean)){
     c.beginPath();c.moveTo(boundary[0],top);c.lineTo(boundary[0],H-bottom);c.stroke();
   }
   c.setLineDash([]);
   if(pointsOnCanvas[selected+1]){
-    c.strokeStyle="#e9fff6";c.lineWidth=3.5;c.beginPath();
+    c.strokeStyle="#172d55";c.lineWidth=3.5;c.beginPath();
     c.moveTo(...pointsOnCanvas[selected]);c.lineTo(...pointsOnCanvas[selected+1]);c.stroke();
   }
   for(const [i,[a,b]] of pointsOnCanvas.entries()){
     const boundary=i===selected||i===selected+1;
-    c.fillStyle=boundary?"#e9fff6":"#61e1b9";c.beginPath();c.arc(a,b,boundary?5:3,0,Math.PI*2);c.fill();
-    if(i===0||i===pointsOnCanvas.length-1||i%Math.ceil(pointsOnCanvas.length/Math.max(2,Math.floor(w/48)))===0){c.fillStyle="#a7b7c9";c.textAlign="center";c.fillText("T"+report.turns[i].turn,a,H-10);}
+    c.fillStyle=boundary?"#172d55":"#2455a6";c.beginPath();c.arc(a,b,boundary?5:3,0,Math.PI*2);c.fill();
+    if(i===0||i===pointsOnCanvas.length-1||i%Math.ceil(pointsOnCanvas.length/Math.max(2,Math.floor(w/48)))===0){c.fillStyle="#53647b";c.textAlign="center";c.fillText("T"+report.turns[i].turn,a,H-10);}
   }
 }
 $("chart").addEventListener("click",e=>{

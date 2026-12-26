@@ -17,7 +17,7 @@
 </header>
 <main id="main-content">
   <section class="page-head">
-    <div><h1>Replay review</h1><p>Find turning points in a completed VGC battle.</p></div>
+    <div><h1>Replay review</h1><p>Explore the battle state, turning points, and possible plays.</p></div>
     <button class="secondary" id="demo" type="button">Load example</button>
   </section>
   <section class="panel setup-panel" aria-label="Replay inputs">
@@ -64,19 +64,12 @@
       </article>
       <article class="metric"><span>Observed review points</span><strong id="point-count"></strong></article>
     </div>
-    <section id="review-roadmap" class="panel roadmap" aria-labelledby="roadmap-title">
-      <div class="panel-header">
-        <div><h2 id="roadmap-title">Where to focus your review</h2><p>Recorded events and estimated shifts are separate evidence, not a verdict on your plays.</p></div>
-      </div>
-      <div id="roadmap-counts" class="roadmap-counts" aria-label="Flagged turn counts"></div>
-      <p id="roadmap-order" class="hint roadmap-order"></p>
-      <div id="roadmap-turns" class="roadmap-list"></div>
-      <details id="roadmap-more" class="inline-disclosure" hidden>
-        <summary id="roadmap-more-label">More turns to review</summary>
-        <div id="roadmap-more-turns" class="roadmap-list"></div>
-      </details>
-    </section>
     <div class="layout">
+      <section class="panel board-panel" aria-labelledby="board-title">
+        <div class="panel-header"><div><h2 id="board-title">Turn state</h2><p>Publicly observed at turn start</p></div></div>
+        <div id="boards" class="battle-board" aria-label="Active battle roster"></div>
+        <div id="conditions" class="conditions"></div>
+      </section>
       <section class="panel chart-panel" aria-labelledby="chart-title">
         <div class="panel-header"><div><h2 id="chart-title">Estimated win probability</h2><p>Each point is a turn start. The highlighted interval is the selected turn.</p></div><span class="tag subtle" id="model-tag"></span></div>
         <div class="turn-nav">
@@ -102,10 +95,17 @@
           <table class="data-table"><caption class="sr-only">Estimated win probability at the start of each logged turn, with the change to the next logged turn</caption><thead><tr><th scope="col">Turn</th><th scope="col">Estimate</th><th scope="col">Change</th></tr></thead><tbody id="chart-data-rows"></tbody></table>
         </details>
       </section>
-      <section class="panel board-panel" aria-labelledby="board-title">
-        <div class="panel-header"><div><h2 id="board-title">Turn state</h2><p>Publicly observed at turn start</p></div></div>
-        <div id="boards"></div>
-        <div id="conditions" class="conditions"></div>
+      <section id="review-roadmap" class="panel roadmap full-width" aria-labelledby="roadmap-title">
+        <div class="panel-header">
+          <div><h2 id="roadmap-title">Where to focus your review</h2><p>Recorded events and estimated shifts are separate evidence, not a verdict on your plays.</p></div>
+        </div>
+        <div id="roadmap-counts" class="roadmap-counts" aria-label="Flagged turn counts"></div>
+        <p id="roadmap-order" class="hint roadmap-order"></p>
+        <div id="roadmap-turns" class="roadmap-list"></div>
+        <details id="roadmap-more" class="inline-disclosure" hidden>
+          <summary id="roadmap-more-label">More turns to review</summary>
+          <div id="roadmap-more-turns" class="roadmap-list"></div>
+        </details>
       </section>
       <section class="panel points-panel">
         <div class="panel-header"><div><h2 id="review-title">Review opportunities</h2><p>What to inspect in the selected turn</p></div></div>

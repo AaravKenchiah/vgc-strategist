@@ -277,3 +277,8 @@ The review UI now surfaces observed event prompts and modeled shifts separately,
 ### Pre-turn conditional decision evidence and replay bridge
 
 Keep candidate generation separate from retrospective events and compare only explicitly supported actions in a coherent neutral hypothetical board. Do not mix imported exact stats with neutral HP or unknown opponent builds. Do not consume a current-turn or future move when proposing options. Conditional candidate evidence (including reserve evidence) is not legality; unavailable turns remain explicit. Bound profile enumeration and outcome work, keep the existing model unchanged, and use per-response envelopes rather than assigning win percentages or rankings. See [[Replay Decision Scenarios]].
+
+
+### Light replay dossier visual direction
+
+Make the turn-start battle board the primary workspace, with the estimate chart/turn navigation alongside and progressively disclosed analytical evidence below. Use an original light visual identity, local system fonts and original textual emblems rather than reproducing game art. Only slot/species-aligned catalog evidence can add types or complete base stats; never infer missing HP or copy prior turn data. Base stat bars represent species metadata, not current boosted or imported allocated stats. This is a display-only change; the model seal, probability inference and mechanics behavior remain untouched.

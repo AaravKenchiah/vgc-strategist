@@ -15,7 +15,7 @@ function frontend(storage=new Map(), fetchMock=()=>new Promise(()=>{})) {
     calls.push([key,...args]);
     if (key==="createLinearGradient") return {addColorStop(){}};
   }});
-  function node(){return {textContent:"",className:"",value:"",classList:{toggle(){}},children:[],attributes:{},setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;},getBoundingClientRect(){return {left:10,right:60,width:50,height:44};},listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}};}
+  function node(tag){return {tagName:typeof tag==="string"?tag.toUpperCase():undefined,textContent:"",className:"",value:"",classList:{toggle(){}},children:[],attributes:{},setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;},getBoundingClientRect(){return {left:10,right:60,width:50,height:44};},listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}};}
   function getElementById(id) {
     assert.ok(html.includes('id="'+id+'"'), "missing HTML target: "+id);
     if (!nodes.has(id)) nodes.set(id, {
@@ -433,4 +433,129 @@ test("unavailable joint scenarios expose only labeled pre-turn candidate evidenc
   evaluate("renderJointScenarios({turn:10})");
   assert.equal(el("joint-evidence").hidden,true);
   assert.equal(el("joint-evidence-list").children.length,0);
+});
+
+// Board-specific assertions use semantic text/attributes rather than layout dimensions.
+const descendants=n=>[n,...n.children.flatMap(descendants)];
+const classes=(n,c)=>descendants(n).filter(x=>x.className.split(/\s+/).includes(c));
+const boardText=n=>descendants(n).map(x=>x.textContent).join(" ");
+test("board places opponent first and flips sides and recorded side effects with explicit perspective",()=>{
+  const {evaluate,getElementById:el}=frontend();
+  evaluate(`var boardFixture={turn:7,start:{
+    p2b:{species:"Sneasler",hp_fraction:.65,status:"par",boosts:{atk:-1,spe:2}},
+    p1b:{species:"Primarina",hp_fraction:1,status:null,boosts:{}},
+    p1a:{species:"Salamence",hp_fraction:.8,status:null,boosts:{}},
+    p2a:{species:"Arcanine-Hisui",hp_fraction:.4,status:null,boosts:{}}
+  },start_context:{weather:"Sandstorm",field_effects:["Trick Room"],side_effects:{p1:["Tailwind"],p2:["Reflect"]}}};
+  renderBoard(boardFixture,"p1");`);
+  const inspect=()=>{
+    const sides=classes(el("boards"),"board-side");
+    assert.equal(sides.length,2);
+    assert.equal(classes(sides[0],"mon-grid").length,1);
+    assert.equal(classes(sides[1],"mon-grid").length,1);
+    assert.match(boardText(sides[0]),/Opponent/i);
+    assert.match(boardText(sides[1]),/Your/i);
+    const names=sides.map(s=>classes(s,"mon-name").map(x=>x.textContent));
+    for(const side of sides){
+      assert.equal(classes(side,"mon").length,2);
+      assert.equal(classes(side,"mon-slot").length,2);
+      const slots=classes(side,"mon-slot").map(n=>n.textContent);
+      assert.notEqual(slots[0],slots[1]);
+    }
+    return names;
+  };
+  assert.deepEqual(inspect(),[["Arcanine-Hisui","Sneasler"],["Salamence","Primarina"]]);
+  let text=boardText(el("conditions"));
+  assert.match(text,/Weather.*Sandstorm/i);
+  assert.match(text,/Field.*Trick Room/i);
+  assert.match(text,/Your side[:\s]+Tailwind/i);assert.match(text,/Opponent(?: side)?[:\s]+Reflect/i);
+  evaluate('renderBoard(boardFixture,"p2")');
+  assert.deepEqual(inspect(),[["Salamence","Primarina"],["Arcanine-Hisui","Sneasler"]]);
+  text=boardText(el("conditions"));
+  assert.match(text,/Your side[:\s]+Reflect/i);assert.match(text,/Opponent(?: side)?[:\s]+Tailwind/i);
+  assert.match(boardText(el("boards")),/PAR/i);
+  assert.match(boardText(el("boards")),/ATK -1/);
+  assert.match(boardText(el("boards")),/SPE \+2/);
+});
+
+test("board only renders aligned type evidence, preserves unknown HP, and omits unobserved species",()=>{
+  const requests=[];
+  const {evaluate,getElementById:el}=frontend(new Map(),(...args)=>{requests.push(args);throw Error("unexpected fetch");});
+  requests.length=0; // Startup may request local API metadata; board rendering must not fetch.
+  evaluate(`var sparseBoard={turn:2,start:{
+    p1a:{species:"Salamence",hp_fraction:.9,status:null,boosts:{}},
+    p2a:{species:"Arcanine-Hisui",hp_fraction:null,status:null,boosts:{}},
+    p2b:{species:"Sneasler",fainted:true,hp_fraction:0,boosts:{}}
+  },start_context:{weather:null,field_effects:[],side_effects:{p1:[],p2:[]}},
+    mechanics:{boards:[
+      {slot:"p1a",species:"Salamence",types:["Dragon","Flying"]},
+      {slot:"p1b",species:"Primarina",types:["Water","Fairy"]},
+      {slot:"p2a",species:"Tyranitar",types:["Rock","Dark"]}
+    ]}};
+  renderBoard(sparseBoard,"p1");`);
+  const cards=classes(el("boards"),"mon");
+  assert.equal(cards.length,4);
+  const find=name=>cards.find(c=>classes(c,"mon-name").some(x=>x.textContent===name));
+  const salamence=find("Salamence"),arcanine=find("Arcanine-Hisui"),sneasler=find("Sneasler");
+  assert.ok(salamence&&arcanine&&sneasler);
+  assert.match(boardText(salamence),/Dragon/);assert.match(boardText(salamence),/Flying/);
+  assert.doesNotMatch(boardText(arcanine),/Rock|Dark|Tyranitar/);
+  assert.doesNotMatch(boardText(el("boards")),/Primarina|Water|Fairy/);
+  assert.match(boardText(el("boards")),/Not observed/i);
+  assert.match(boardText(arcanine),/—|unknown|not recorded|unavailable/i);
+  assert.doesNotMatch(boardText(arcanine),/0\.0%|100\.0%/);
+  assert.equal(descendants(arcanine).filter(n=>n.tagName==="PROGRESS").length,0);
+  assert.match(boardText(sneasler),/Fainted/i);
+  assert.match(boardText(sneasler),/0\.0%|0%/);
+  const progress=descendants(salamence).find(n=>n.tagName==="PROGRESS");
+  assert.ok(progress);assert.equal(progress.max,1);assert.equal(progress.value,.9);
+  assert.match(progress.attributes["aria-label"]||"",/Salamence.*HP/i);
+  for(const known of [salamence,arcanine,sneasler]){
+    const emblem=classes(known,"mon-emblem")[0];
+    assert.ok(emblem);assert.equal(emblem.attributes["aria-hidden"],"true");
+    assert.match(emblem.textContent,/^[A-Z0-9]{1,3}$/);
+  }
+  assert.equal(requests.length,0);
+  assert.equal(descendants(el("boards")).filter(n=>n.tagName==="IMG"||n.src||n.attributes.src).length,0);
+  evaluate(`renderBoard({turn:3,start:{},start_context:{weather:null,field_effects:[],side_effects:{p1:[],p2:[]}}},"p1")`);
+  assert.equal(classes(el("boards"),"mon").length,4);
+  assert.doesNotMatch(boardText(el("boards")),/Salamence|Arcanine-Hisui|Sneasler|Dragon|Flying|90\.0%/);
+  assert.doesNotMatch(boardText(el("conditions")),/Sandstorm|Trick Room|Tailwind|Reflect/);
+});
+
+test("board treats invalid HP as unknown and filters invalid type tokens",()=>{
+  const {evaluate,getElementById:el}=frontend();
+  evaluate(`renderBoard({turn:1,start:{
+    p1a:{species:"Heatran",hp_fraction:1.1},
+    p1b:{species:"Raichu",hp_fraction:-.1},
+    p2a:{species:"Primarina",hp_fraction:NaN},
+    p2b:{species:"Sneasler",hp_fraction:"0.9"}
+  },mechanics:{boards:[{slot:"p1a",species:"Heatran",types:["Fire","Steel","bogus-type"]}]}},"p1")`);
+  const cards=classes(el("boards"),"mon");
+  assert.equal(cards.length,4);
+  for(const card of cards){
+    assert.match(boardText(card),/HP unknown/);
+    assert.equal(descendants(card).some(n=>n.tagName==="PROGRESS"),false);
+  }
+  assert.match(boardText(el("boards")),/Fire Steel/);
+  assert.doesNotMatch(boardText(el("boards")),/bogus-type/);
+});
+
+test("Pokédex-style disclosure displays only complete aligned species base stats",()=>{
+  const {evaluate,getElementById:el}=frontend();
+  evaluate(`renderBoard({turn:1,start:{
+    p1a:{species:"Salamence",hp_fraction:.8},
+    p1b:{species:"Primarina",hp_fraction:1},
+    p2a:{species:"Heatran",hp_fraction:.5}},
+    mechanics:{boards:[
+      {slot:"p1a",species:"Salamence",base_stats:{hp:95,atk:135,def:80,spa:110,spd:80,spe:100}},
+      {slot:"p1b",species:"Primarina",base_stats:{hp:80,atk:74}},
+      {slot:"p2a",species:"Tyranitar",base_stats:{hp:100,atk:134,def:110,spa:95,spd:100,spe:61}}
+    ]}}, "p1");`);
+  const disclosures=classes(el("boards"),"mon-dex");
+  assert.equal(disclosures.length,1);
+  const meters=classes(disclosures[0],"stat-meter");
+  assert.deepEqual(meters.map(x=>x.value),[95,135,80,110,80,100]);
+  assert.ok(meters.every(x=>x.max===255&&x.attributes["aria-label"].startsWith("Salamence base ")));
+  assert.match(boardText(disclosures[0]),/not current battle stats/);
 });
