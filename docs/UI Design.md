@@ -180,3 +180,11 @@ Escape/Close dismiss and focus returns to the opener or playback control.
 Validation: 52 frontend tests, 128 JavaScript tests overall; 147 Python tests
 (140 passed, seven optional skips). Live visual validation remains pending:
 the local Chromium wrapper lacks a browser binary.
+
+## Final turn and missing sprites
+
+Next plays the selected turn even when it is the last recorded turn. Once the
+terminal outcome is shown, Next is disabled and Play starts from the beginning.
+The timeline has no ten-turn display cap. Missing or failed local sprites use
+a question mark on the board and roster, with the observed species name
+retained. No substitute form or external asset is requested.

@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 import unittest
 
-from src.replay_parser import ParseError
+from src.replay_parser import ParseError, parse_replay
 from src.replay_review import Timeline, public_log, read_log, review
 from src.review_model import FEATURES, annotate, fit, metrics, probability, turn_features
 from test_replay_parser import fixture
@@ -21,7 +21,40 @@ def example():
       .replace("|switch|p1b: Nick|Alpha-Mega, L50|100/100", "|switch|p1b: Nick|Alpha, L50|30/100 par")
 
 
+def long_example(turns=15):
+    """Synthetic M-D BO3 replay extension to exercise events beyond Turn 10."""
+    assert turns >= 4
+    log = example().replace("Reg M-B", "Reg M-D (Bo3)")
+    extension = []
+    for n in range(4, turns + 1):
+        extension.extend([
+            f"|turn|{n}",
+            "|move|p1a: Delta|MoveOne|p2a: Iota",
+            f"|-damage|p2a: Iota|{99 - n % 50}/100",
+        ])
+    return log.replace("|win|Player One", "\n".join(extension + ["|win|Player One"]))
+
+
 class ReviewTests(unittest.TestCase):
+    def test_extended_replay_retains_every_turn_and_late_state(self):
+        log = long_example()
+        parsed = parse_replay("synthetic-long", [0, log], "test")
+        self.assertEqual(parsed.result, "win")
+        result = review(log, "p1")
+        self.assertEqual(result["turn_count"], 15)
+        self.assertEqual([t["turn"] for t in result["turns"]], list(range(1, 16)))
+        turn11, turn15 = result["turns"][10], result["turns"][-1]
+        self.assertAlmostEqual(turn11["start"]["p2a"]["hp_fraction"], .89)
+        self.assertAlmostEqual(turn11["end"]["p2a"]["hp_fraction"], .88)
+        self.assertEqual([event["kind"] for event in turn15["events"]], ["move", "damage"])
+        self.assertAlmostEqual(turn15["end"]["p2a"]["hp_fraction"], .84)
+        self.assertEqual(turn15["events"][0]["target_slot"], "p2a")
+        self.assertEqual([t for t, _ in turn_features(result)], list(range(1, 16)))
+        weights = [0.] * len(FEATURES)
+        baseline = annotate(result, {"version": 1, "feature_names": list(FEATURES), "weights": weights})
+        self.assertEqual(len(baseline["turns"]), 15)
+        self.assertTrue(all(t["estimated_win_probability_at_start"] == .5 for t in baseline["turns"]))
+
     def test_timeline_and_privacy(self):
         result = review(example(), "p1")
         self.assertEqual(result["result"], "win")

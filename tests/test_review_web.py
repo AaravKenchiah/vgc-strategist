@@ -20,6 +20,7 @@ from src.review_web import analyze, handler
 from src.turn_lake import python_derived, review_rows
 from test_compare_models import synthetic_tables
 from test_turn_lake import example
+from test_replay_review import long_example
 
 
 def model_fixture():
@@ -192,6 +193,23 @@ class HTTPTests(unittest.TestCase):
         status,body,_=self.request(body=json.dumps({"format":"log","content":example().replace("|win|Player One",""),"side":"p1"}),headers={"Content-Type":"application/json"})
         self.assertEqual(status,400)
         self.assertNotIn(b"Player One",body)
+
+    def test_long_html_replay_keeps_all_turns_and_portable_estimates(self):
+        status, body, _ = self.request(
+            body=json.dumps({"format": "html", "content": html_replay(long_example()), "side": "p1"}),
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(status, 200)
+        result = json.loads(body)
+        self.assertTrue(result["probability_model"]["available"])
+        self.assertEqual(result["turn_count"], 15)
+        turns = result["turns"]
+        self.assertEqual([t["turn"] for t in turns], list(range(1, 16)))
+        self.assertTrue(all(0 <= t["estimated_win_probability_at_start"] <= 1 for t in turns))
+        self.assertTrue(all("change_to_next_turn" in t for t in turns[:-1]))
+        self.assertNotIn("change_to_next_turn", turns[-1])
+        self.assertIn("before", turns[-1]["probability_explanation"])
+        self.assertAlmostEqual(turns[-1]["end"]["p2a"]["hp_fraction"], .84)
 
     def test_local_sprite_csp_only_relaxes_images(self):
         status,_,headers=self.request("/",method="GET")

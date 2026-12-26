@@ -66,9 +66,19 @@ $("new-replay").addEventListener("click",()=>{
 function copyPlaybackBoard(snapshot){
   return Object.fromEntries(Object.entries(snapshot||{}).filter(([slot,m])=>PLAYBACK_SLOTS.has(slot)&&m&&typeof m.species==="string").map(([slot,m])=>[slot,{...m,boosts:{}}]));
 }
+function syncPlaybackControls(){
+  const last=selected===((report?.turns?.length||0)-1);
+  $("next").disabled=!report?.turns?.length||playbackFinished||(last&&!!playbackSession);
+  const label=playbackFinished?"End of replay":last?"Play final turn":playbackSession?"Skip to next turn":"Play selected turn and advance";
+  $("next").setAttribute("aria-label",label);
+  $("next").setAttribute("title",label);
+}
 function playbackButton(playing){
   $("play-turns").setAttribute("aria-pressed",String(playing));
-  $("play-turns").setAttribute("aria-label",playing?"Pause turns":"Play turns");
+  const label=playing?"Pause turns":playbackFinished?"Replay from beginning":"Play turns";
+  $("play-turns").setAttribute("aria-label",label);
+  $("play-turns").setAttribute("title",label);
+  syncPlaybackControls();
   $("play-turns").textContent=playing?"Ⅱ":"▶";
 }
 function clearPlaybackEffects(){
@@ -144,7 +154,7 @@ function finishPlaybackTurn(session,t){
     if(session.continuous){playbackCaption("Before turn "+report.turns[selected].turn);schedulePlayback(session,()=>startPlaybackTurn(session),500);}
     else stopPlayback(false);
   }else{
-    playbackSession=null;playbackButton(false);playbackFinished=true;
+    playbackSession=null;playbackFinished=true;playbackButton(false);
     if(t.end){playbackFrame={state:t.end,complete:true};renderPlaybackFrame();playbackCaption("Final result: "+resultLabel(report.result));}
     else {playbackFrame=null;selectTurn(selected,true);playbackCaption("Final result: "+resultLabel(report.result));}
   }
@@ -193,8 +203,8 @@ $("probability-details").addEventListener("toggle",draw);
 document.querySelectorAll('input[name="side"]').forEach(n=>n.addEventListener("change",()=>{if(current)submitReplay(current);}));
 $("prev").addEventListener("click",()=>selectTurn(selected-1));
 $("next").addEventListener("click",()=>{
-  if(!report||busy||selected>=report.turns.length-1)return;
-  if(playbackSession){selectTurn(selected+1);return;}
+  if(!report||busy||playbackFinished)return;
+  if(playbackSession){if(selected<report.turns.length-1)selectTurn(selected+1);return;}
   beginPlayback(false);
 });
 $("jump-drop").addEventListener("click",()=>{if(largestDrop!==null)jumpToTurn(largestDrop);});
@@ -268,7 +278,7 @@ function selectTurn(i,fromPlayback=false){
   [...$("chart-data-rows").children].forEach((row,j)=>{
     row.classList.toggle("is-selected",i===j);row.setAttribute("aria-current",String(i===j));
   });
-  $("prev").disabled=i===0;$("next").disabled=i===report.turns.length-1;$("play-turns").disabled=report.turns.length===0;
+  $("prev").disabled=i===0;syncPlaybackControls();$("play-turns").disabled=report.turns.length===0;
   $("board-title").textContent="Before turn "+t.turn;
   $("events-title").textContent="Turn "+t.turn+" events";
   $("event-count").textContent=t.events.length+" events";
@@ -400,7 +410,7 @@ function renderRoster(){
     $(id).replaceChildren(...entries.filter(m=>typeof m.species==="string"&&m.species.trim()).map(m=>{
       total++;
       const item=el("span",undefined,"roster-mon");item.setAttribute("title",m.species);item.setAttribute("aria-label",m.species);item.setAttribute("role","img");
-      const fallback=el("span",Array.from(m.species).filter(c=>/[A-Za-z0-9]/.test(c)).slice(0,2).join("").toUpperCase(),"roster-initials");fallback.setAttribute("aria-hidden","true");
+      const fallback=el("span","?","roster-initials");fallback.setAttribute("aria-hidden","true");
       mountSpeciesSprite(item,m.species,"icon","roster-sprite",fallback);
       return item;
     }));
@@ -482,8 +492,7 @@ function renderBoard(t,perspective,partial=false){
       const box=el("article",undefined,"mon"+(!seen?" is-unknown":m.fainted?" is-fainted":""));
       box.setAttribute("data-slot",slot);boardSlots.set(slot,box);
       const identity=el("div",undefined,"mon-identity"), label=el("div",undefined,"mon-text");
-      const initials=seen?Array.from(m.species).filter(c=>/[A-Za-z0-9]/.test(c)).slice(0,2).join("").toUpperCase():"";
-      const emblem=el("span",initials||"—","mon-emblem");emblem.setAttribute("aria-hidden","true");
+      const emblem=el("span","?","mon-emblem");emblem.setAttribute("aria-hidden","true");
       label.append(el("strong",seen?m.species:"Not observed","mon-name"),el("small","Slot "+slot.slice(-1).toUpperCase(),"mon-slot"));
       if(seen)mountSpeciesSprite(identity,m.species,side===perspective?"back":"front","mon-sprite",emblem,label);
       else identity.append(emblem,label);

@@ -339,3 +339,10 @@ status/boost assumptions, and reconcile at the next observed snapshot. A
 logged target does not establish a hit or explain later damage. Native dialog
 for one species' base stats avoids arena reflow, retains keyboard dismissal and
 focus management, and pauses playback. No new external assets or dependencies.
+
+### Terminal playback and missing artwork
+
+Do not treat the last turn's start as the end of playback. Allow a final
+one-turn action sequence, render the observed end snapshot and label the
+actual result separately from estimates. Use a question mark for absent or
+failed exact-form artwork, not an unrelated species or a remote lookup.

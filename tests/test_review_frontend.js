@@ -518,7 +518,7 @@ test("board only renders aligned type evidence, preserves unknown HP, and omits 
   for(const known of [salamence,arcanine,sneasler]){
     const emblem=classes(known,"mon-emblem")[0];
     assert.ok(emblem);assert.equal(emblem.attributes["aria-hidden"],"true");
-    assert.match(emblem.textContent,/^[A-Z0-9]{1,3}$/);
+    assert.equal(emblem.textContent,"?");
   }
   assert.equal(requests.length,0);
   assert.equal(descendants(el("boards")).filter(n=>n.tagName==="IMG"||n.src||n.attributes.src).length,0);
@@ -953,7 +953,7 @@ test("sprite decode failures restore the original monogram and preserve the spec
   assert.equal(classes(card,"mon-sprite").filter(n=>!n.hidden).length,0);
   const fallback=classes(card,"mon-emblem").find(n=>!n.hidden);
   assert.ok(fallback);
-  assert.equal(fallback.textContent,"HE");
+  assert.equal(fallback.textContent,"?");
   assert.equal(fallback.attributes["aria-hidden"],"true");
   assert.match(boardText(card),/Heatran/);
   assert.match(boardText(card),/90\.0%/);
@@ -1061,6 +1061,28 @@ test("manual next plays a single turn; direct selection and pause cancel pending
   run("report.turns=report.turns.slice(0,1);render(false)");
   assert.equal(play.disabled,false,"single-turn replay can animate its last turn");
   click();a.drain();assert.match(el("battle-action").textContent,/Final result/);
+});
+
+test("next reaches turns beyond ten and plays the last turn before ending",()=>{
+  const fixture=forestFixture(12);
+  for(const t of fixture.turns){t.start.p1a.hp_fraction=1;t.end=t.start;}
+  const a=timerFrontend(fixture),{getElementById:el,evaluate:run}=a;
+  el("turn-buttons").children[9].listeners.click();
+  const next=el("next"),play=el("play-turns");
+  assert.equal(next.disabled,false);
+  next.listeners.click();a.drain();assert.equal(run("selected"),10);
+  next.listeners.click();a.drain();assert.equal(run("selected"),11);
+  assert.equal(next.disabled,false);
+  assert.equal(next.attributes["aria-label"],"Play final turn");
+  next.listeners.click();assert.equal(next.disabled,true);
+  play.listeners.click();assert.equal(next.disabled,false);
+  next.listeners.click();a.drain();
+  assert.equal(next.disabled,true);
+  assert.match(el("board-title").textContent,/After turn 12/);
+  assert.match(el("battle-action").textContent,/Final result: Victory/);
+  assert.equal(play.attributes["aria-label"],"Replay from beginning");
+  play.listeners.click();assert.equal(run("selected"),0);play.listeners.click();
+  assert.equal(next.disabled,false);
 });
 
 test("ordered impacts, HP, entry, forms and fainting are observation-only",()=>{
@@ -1237,7 +1259,7 @@ test("roster artwork uses the same local exact form mapping and falls back on de
   assert.equal(sprite.alt??sprite.attributes.alt,"");
   sprite.listeners.error();
   assert.equal(classes(el("player-roster"),"roster-sprite").length,0);
-  assert.equal(classes(el("player-roster"),"roster-initials")[0].textContent,"HE");
+  assert.equal(classes(el("player-roster"),"roster-initials")[0].textContent,"?");
   run("renderRoster();clearLocalSprites()");
   assert.equal(classes(el("player-roster"),"roster-sprite").length,0);
   assert.equal(classes(el("boards"),"mon-sprite").length,0);

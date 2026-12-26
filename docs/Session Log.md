@@ -380,3 +380,17 @@ updated: 2026-12-25
   stale callback, known-slot HP, event order and dialog regressions.
 - Browser visual verification pending (Chromium executable absent). No new
   dependencies, remote assets, cloud requests, data or model changes.
+
+## 2026-12-25 | Final-turn controls and unknown artwork
+
+- Confirmed parser, model, HTTP upload and optional mechanics support turns
+  beyond 10; added a synthetic 15-turn backend regression and a 12-turn
+  frontend playback regression.
+- Next now plays the final logged turn; after completion, Play restarts the
+  replay. No model probability is fabricated after the final observation.
+- Replaced unavailable sprite monograms with a question mark on board and
+  roster. Names remain visible. Optional mechanics retains its independent
+  100-turn guard. Browser verification pending.
+
+- Full regression: 129 JavaScript tests passed; 149 Python tests discovered
+  (142 passed, seven optional skips).

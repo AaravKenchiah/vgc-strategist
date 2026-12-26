@@ -355,7 +355,7 @@ legend { margin-bottom: 5px; }
 .roster-mon { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; max-width: 82px; }
 .roster-mon::after { content: attr(title); font-size: .75rem; font-weight: 600; text-align: center; line-height: 1.2; overflow-wrap: anywhere; }
 .roster-sprite { display: block; width: 38px; height: 38px; object-fit: contain; image-rendering: pixelated; }
-.roster-initials { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--input-edge); border-radius: 50%; background: var(--surface); color: var(--text); font-size: .78rem; font-weight: 800; }
+.roster-initials { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--input-edge); border-radius: 50%; background: var(--surface); color: var(--text); font-size: 1.1rem; font-weight: 800; }
 .deep-review { padding: 0 clamp(16px,3vw,44px); }
 .deep-review > .disclosure-summary { font-size: 1.12rem; font-weight: 800; padding-block: 16px; }
 .deep-review > .stats { padding: 10px 0; border-bottom: 1px solid var(--edge); margin-bottom: 6px; }
