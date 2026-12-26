@@ -341,3 +341,67 @@ test("conditional priority evidence distinguishes effective brackets, prevention
   evaluate(`const p=el("div");renderPriorityPrevention(p,{status:"not_identified"},"Target");$("mechanics-order").replaceChildren(p);`);
   assert.match(flatten(el("mechanics-order")),/No prevention identified by supported checks/);
 });
+
+test("replay joint scenarios distinguish paired choices, responses and neutral HP/KO envelopes",()=>{
+  const {evaluate,getElementById:el}=frontend();
+  evaluate(`report={perspective:"p1"};
+    const env=(min,max=min)=>({min,max});
+    const own=[{kind:"attack",slot:"p1a",actor_id:"p1a",move:"Close Combat",effective_priority:0,target_slot:"p2a"},
+      {kind:"protect",slot:"p1b",actor_id:"p1b",move:"Protect",effective_priority:4,success_outcomes:[true,false]}];
+    const opponent=[{kind:"attack",slot:"p2a",actor_id:"p2a",move:"Earth Power",effective_priority:0,target_slot:"p1a"}];
+    const response={opponent_choice_id:"r1",opponent_actions:opponent,hp_exchange:env(-20,50),ko_exchange:env(-1,1),
+      by_side:{p1:{hp_lost:env(30,70),kos:env(0,1),active_alive:env(1,2)},p2:{hp_lost:env(10,120),kos:env(0,1),active_alive:env(1,2)}},
+      remaining_hp:[{id:"p1a",side:"p1",max_hp:140,hp:env(70,110)}],distinct_hp_outcomes:5};
+    const second={...response,opponent_choice_id:"r2",opponent_actions:[{kind:"protect",slot:"p2a",actor_id:"p2a",move:"Protect",effective_priority:4,success_outcomes:[true]}],hp_exchange:env(-10,0)};
+    renderJointScenarios({turn:4,mechanics:{joint_scenarios:{
+      available:true,mode:"replay-neutral-joint-v1",assumptions:["No inferred legal actions."],
+      roster:[{id:"p1a",slot:"p1a",species:"Sneasler",side:"p1",max_hp:140,hp:110,hp_fraction:.786,speed:env(140,170)},
+        {id:"p1b",slot:"p1b",species:"Primarina",side:"p1",max_hp:130,hp:130,hp_fraction:1,speed:env(70,90)},
+        {id:"p2a",slot:"p2a",species:"Heatran",side:"p2",max_hp:150,hp:150,hp_fraction:1,speed:env(80,120)}],
+      enumeration:{own_total:5,own_included:2,omitted_own:3,opponent_total:4,opponent_included:2,omitted_opponent:2},
+      choices:[
+        {choice_id:"first",your_actions:own,across_supplied_responses:{hp_exchange:env(-20,50),ko_exchange:env(-1,1)},responses:[response,second]},
+        {choice_id:"second",your_actions:[{kind:"protect",slot:"p1a",actor_id:"p1a",move:"Protect",effective_priority:4,success_outcomes:[true]}],across_supplied_responses:{hp_exchange:env(0,90),ko_exchange:env(0,1)},responses:[second]}
+      ]
+    }}});`);
+  const flatten=n=>[n.textContent,...n.children.flatMap(flatten)].join(" ");
+  assert.equal(el("joint-panel").hidden,false);
+  assert.equal(el("joint-badge").textContent,"Conditional scenarios");
+  assert.match(el("joint-status").textContent,/not probabilities, move grades, or recommendations/);
+  assert.match(flatten(el("joint-enumeration")),/2 of 5 included/);
+  assert.match(flatten(el("joint-enumeration")),/Omitted profiles have no inferred outcomes/);
+  const [,first,second]=el("joint-choices").children;
+  assert.equal(first.open,true);assert.equal(second.open,false); // Original order, no score sorting.
+  assert.match(flatten(first.children[0]),/Sneasler \(A\) · Close Combat → Heatran/);
+  assert.match(flatten(first.children[0]),/−20 to \+50 HP/);
+  assert.match(flatten(first),/included Protect branches: success \/ failure/);
+  const [, , , r1,r2]=first.children[1].children;
+  assert.equal(r1.open,true);assert.equal(r2.open,false);
+  assert.match(flatten(r1),/HP lost: 30 to 70 HP/);
+  assert.match(flatten(r1),/Pokémon fainted: 0 to 1/);
+  assert.match(flatten(r1),/Ending HP envelopes for this response/);
+  assert.match(flatten(r1),/70 to 110 HP/);
+  assert.match(flatten(r1),/5 distinct ending HP vectors.*not weighted outcomes/);
+  assert.match(flatten(r2.children[0]),/Protect/);
+  assert.match(flatten(el("joint-roster-list")),/Starting scenario HP: 110 \/ 140 · replay 78.6%/);
+  assert.match(flatten(el("joint-assumption-list")),/No inferred legal actions/);
+});
+
+test("joint scenarios clear stale comparisons on unsupported, unavailable and old payloads",()=>{
+  const {evaluate,getElementById:el}=frontend();
+  evaluate(`renderJointScenarios({turn:2,mechanics:{joint_scenarios:{available:true,mode:"replay-neutral-joint-v1",choices:[],assumptions:["Prior assumption"]}}});`);
+  assert.equal(el("joint-choices").children.length,1);
+  evaluate(`renderJointScenarios({turn:3,mechanics:{joint_scenarios:{available:false,mode:"replay-neutral-joint-v1",reason:"Opposing moves unknown",enumeration:{own_total:4,own_included:2,omitted_own:2},assumptions:["Unsupported mechanics withheld"]}}});`);
+  assert.equal(el("joint-badge").textContent,"Unavailable");
+  assert.equal(el("joint-status").textContent,"Opposing moves unknown");
+  assert.equal(el("joint-choices").children.length,0);
+  assert.match(el("joint-enumeration").children[1].textContent,/No outcomes were calculated/);
+  assert.equal(el("joint-assumption-list").children[0].textContent,"Unsupported mechanics withheld");
+  evaluate(`renderJointScenarios({turn:4,mechanics:{joint_scenarios:{available:true,mode:"future-schema"}}});`);
+  assert.equal(el("joint-badge").textContent,"Unsupported format");
+  assert.equal(el("joint-enumeration").hidden,true);
+  evaluate("renderJointScenarios({turn:5})");
+  assert.equal(el("joint-panel").hidden,true);
+  assert.equal(el("joint-choices").children.length,0);
+  assert.equal(el("joint-assumption-list").children.length,0);
+});

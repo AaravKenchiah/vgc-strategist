@@ -124,6 +124,7 @@ function selectTurn(i){
   renderExplanation(t);
   renderMechanics(t);
   renderAlternatives(t);
+  renderJointScenarios(t);
   const boards=$("boards");boards.replaceChildren();
   for(const side of [report.perspective,report.perspective==="p1"?"p2":"p1"]){
     boards.append(el("div",side===report.perspective?"Your active Pokémon":"Opponent active Pokémon","side-label"));
@@ -239,6 +240,11 @@ function renderReviewPoints(t,hasModel){
   if(t.mechanics?.alternatives?.available){
     const link=el("a","Inspect conditional move comparisons →","review-link");
     link.href="#alternative-panel";
+    container.append(link);
+  }
+  if(t.mechanics?.joint_scenarios?.available){
+    const link=el("a","Inspect paired-action scenarios →","review-link");
+    link.href="#joint-panel";
     container.append(link);
   }
 }
@@ -365,6 +371,147 @@ function renderAlternatives(t){
     }
     if(c.scenarios?.length)card.append(d);
     groups.append(card);
+  }
+}
+// Replay-driven joint scenarios are an opt-in restricted calculation. Keep
+// all unavailable states explicit and never sort choices by outcome metrics.
+function jointRange(r,unit="",signed=false){
+  if(!Number.isFinite(r?.min)||!Number.isFinite(r?.max))return "Unavailable";
+  const number=n=>signed&&n>0?"+"+n:n<0?"−"+Math.abs(n):String(n);
+  return (r.min===r.max?number(r.min):number(r.min)+" to "+number(r.max))+(unit?" "+unit:"");
+}
+function renderJointScenarios(t){
+  const scenario=t.mechanics?.joint_scenarios, choices=$("joint-choices"), rosterList=$("joint-roster-list");
+  $("joint-panel").hidden=!scenario;
+  $("joint-title").textContent="Turn "+t.turn+" · conditional joint-action scenarios";
+  $("joint-badge").textContent="";
+  $("joint-status").textContent="";
+  $("joint-enumeration").hidden=true;$("joint-enumeration").replaceChildren();
+  choices.replaceChildren();rosterList.replaceChildren();$("joint-roster").hidden=true;$("joint-roster").open=false;
+  $("joint-assumptions").hidden=true;$("joint-assumptions").open=false;$("joint-assumption-list").replaceChildren();
+  if(!scenario)return; // Older payloads don't show a nonfunctional panel.
+  if(scenario.mode!=="replay-neutral-joint-v1"){
+    $("joint-badge").textContent="Unsupported format";
+    $("joint-status").textContent="This report uses an unsupported joint-scenario format.";
+    return;
+  }
+  $("joint-badge").textContent=scenario.available?"Conditional scenarios":"Unavailable";
+  $("joint-status").textContent=scenario.available
+    ?"Neutral level-50 zero-SP assumptions. Replay HP is rounded to hypothetical integer HP; only the included actions and response profiles are compared. Ranges are possible outcomes, not probabilities, move grades, or recommendations."
+    :scenario.reason||"No supported conditional paired-action scenarios for this turn.";
+  $("joint-assumptions").hidden=!scenario.assumptions?.length;
+  $("joint-assumption-list").replaceChildren(...(scenario.assumptions||[]).map(a=>el("li",a)));
+  const enumeration=scenario.enumeration;
+  if(enumeration){
+    const counts=el("div",undefined,"joint-counts");
+    for(const [label,included,total,omitted] of [
+      ["Your paired choices",enumeration.own_included,enumeration.own_total,enumeration.omitted_own],
+      ["Opposing response profiles",enumeration.opponent_included,enumeration.opponent_total,enumeration.omitted_opponent]
+    ]){
+      if(!Number.isFinite(total)||!Number.isFinite(included))continue;
+      const item=el("div",undefined,"joint-count");
+      item.append(el("span",label,"hint"),el("strong",included+" of "+total+(scenario.available?" included":" selected for attempted evaluation")));
+      if(Number.isFinite(omitted)&&omitted>0)item.append(el("p",omitted+" omitted","hint"));
+      counts.append(item);
+    }
+    if(counts.children.length){
+      $("joint-enumeration").append(counts);
+      if(!scenario.available)$("joint-enumeration").append(el("p","No outcomes were calculated for this turn.","hint"));
+      if(enumeration.omitted_own>0||enumeration.omitted_opponent>0)
+        $("joint-enumeration").append(el("p","The evaluated subset is not exhaustive. Omitted profiles have no inferred outcomes.","hint"));
+      $("joint-enumeration").hidden=false;
+    }
+  }
+  const roster=Array.isArray(scenario.roster)?scenario.roster:[];
+  const byId=new Map(roster.map(x=>[x.id,x]));
+  const bySlot=new Map(roster.map(x=>[x.slot,x]));
+  const perspective=report?.perspective||scenario.perspective;
+  const opposite=perspective==="p1"?"p2":"p1";
+  const sideLabel=side=>side===perspective?"Your side":"Opposing side";
+  const monLabel=(id,slot)=>{
+    const r=byId.get(id)||bySlot.get(slot);
+    return r?.species?(r.species+(r.slot?" ("+r.slot.slice(-1).toUpperCase()+")":"")):(slot||id||"Unknown");
+  };
+  for(const mon of roster){
+    const box=el("div",undefined,"mechanics-card");
+    box.append(el("strong",sideLabel(mon.side)+" · "+monLabel(mon.id,mon.slot)));
+    box.append(el("p","Starting scenario HP: "+mon.hp+" / "+mon.max_hp+(Number.isFinite(mon.hp_fraction)?" · replay "+percent(mon.hp_fraction):"")));
+    if(mon.speed)box.append(el("p","Conditional speed: "+jointRange(mon.speed),"hint"));
+    rosterList.append(box);
+  }
+  $("joint-roster").hidden=!roster.length;
+  if(!scenario.available)return;
+  function describeAction(a){
+    const actor=monLabel(a.actor_id,a.slot);
+    if(a.kind==="switch")return actor+" switches to "+monLabel(a.entrant_id);
+    const target=a.target_slot?" → "+monLabel(undefined,a.target_slot):"";
+    return actor+" · "+(a.move||(a.kind==="protect"?"Protect":human(a.kind)))+target;
+  }
+  function actionList(actions){
+    const list=el("ul",undefined,"joint-actions");
+    for(const a of actions||[]){
+      const item=el("li");
+      item.append(el("strong",describeAction(a)));
+      const notes=[];
+      if(Number.isFinite(a.effective_priority))notes.push("conditional priority "+formatPriority(a.effective_priority));
+      if(a.kind==="protect"&&Array.isArray(a.success_outcomes))notes.push("included Protect branches: "+a.success_outcomes.map(x=>x?"success":"failure").join(" / "));
+      if(notes.length)item.append(el("p",notes.join(" · "),"hint"));
+      list.append(item);
+    }
+    return list;
+  }
+  function exchanges(hp,ko){
+    const row=el("div",undefined,"joint-exchanges");
+    for(const [label,range,unit] of [["Net HP exchange",hp,"HP"],["Net KO exchange",ko,"Pokémon"]]){
+      const metric=el("div",undefined,"joint-exchange");
+      metric.append(el("span",label,"hint"),el("strong",jointRange(range,unit,true)));row.append(metric);
+    }
+    return row;
+  }
+  // A positive exchange is neither an expected value nor a move-quality score.
+  choices.append(el("p","Net exchange = opposing loss minus your loss, in absolute simulated HP or Pokémon. Different max HP values limit interpretation; extrema do not imply frequency.","hint joint-exchange-note"));
+  for(const [i,choice] of (scenario.choices||[]).entries()){
+    const group=el("details",undefined,"joint-choice");
+    group.open=i===0;
+    const summary=el("summary");
+    summary.append(el("strong",(choice.your_actions||[]).map(describeAction).join(" + ")||"Paired choice"),
+      el("span",jointRange(choice.across_supplied_responses?.hp_exchange,"HP",true)+" · "+jointRange(choice.across_supplied_responses?.ko_exchange,"KOs",true)+" net exchange across included responses","hint joint-summary-metrics"));
+    group.append(summary);
+    const body=el("div",undefined,"joint-choice-body");
+    body.append(actionList(choice.your_actions),exchanges(choice.across_supplied_responses?.hp_exchange,choice.across_supplied_responses?.ko_exchange));
+    body.append(el("p","Response-specific outcomes","joint-response-heading"));
+    for(const [j,response] of (choice.responses||[]).entries()){
+      const r=el("details",undefined,"joint-response"), rs=el("summary");
+      r.open=j===0;
+      rs.append(el("strong",(response.opponent_actions||[]).map(describeAction).join(" + ")||"Opposing profile"),
+        el("span",jointRange(response.hp_exchange,"HP",true)+" · "+jointRange(response.ko_exchange,"KOs",true)+" net exchange","hint joint-summary-metrics"));
+      r.append(rs);
+      const rb=el("div",undefined,"joint-response-body");
+      rb.append(actionList(response.opponent_actions),exchanges(response.hp_exchange,response.ko_exchange));
+      const sides=el("div",undefined,"joint-side-metrics");
+      for(const side of [perspective,opposite]){
+        const v=response.by_side?.[side];if(!v)continue;
+        const card=el("div",undefined,"joint-side-card");
+        card.append(el("strong",sideLabel(side)),el("p","HP lost: "+jointRange(v.hp_lost,"HP")),el("p","Pokémon fainted: "+jointRange(v.kos)),el("p","Active survivors: "+jointRange(v.active_alive)));sides.append(card);
+      }
+      rb.append(sides);
+      if(response.remaining_hp?.length){
+        const table=el("table",undefined,"data-table joint-hp-table");
+        table.append(el("caption","Ending HP envelopes for this response","joint-table-caption"));
+        const head=el("thead"),header=el("tr");
+        for(const text of ["Pokémon","Scenario HP remaining","Scenario max HP"]){const th=el("th",text);th.scope="col";header.append(th);}
+        head.append(header);table.append(head);
+        const tbody=el("tbody");
+        for(const h of response.remaining_hp){
+          const row=el("tr"),name=el("th",sideLabel(h.side)+" · "+monLabel(h.id));name.scope="row";
+          row.append(name,el("td",jointRange(h.hp,"HP")),el("td",Number.isFinite(h.max_hp)?String(h.max_hp):"Unavailable"));tbody.append(row);
+        }
+        table.append(tbody);rb.append(table);
+      }
+      if(Number.isFinite(response.distinct_hp_outcomes))rb.append(el("p",response.distinct_hp_outcomes+" distinct ending HP vectors in this calculation, not weighted outcomes.","hint"));
+      r.append(rb);body.append(r);
+    }
+    group.append(body);choices.append(group);
   }
 }
 function formatPriority(value){
