@@ -1,0 +1,22 @@
+{
+  "mode": "explicit-fixed-damage",
+  "perspective": "p1",
+  "trick_room": false,
+  "combatants": [
+    {"slot": "p1a", "hp": 55, "max_hp": 100, "speed": {"min": 160, "max": 160}},
+    {"slot": "p1b", "hp": 100, "max_hp": 100, "speed": {"min": 120, "max": 120}},
+    {"slot": "p2a", "hp": 90, "max_hp": 100, "speed": {"min": 95, "max": 95}}
+  ],
+  "actions": {
+    "p1a": [
+      {"move": "Dragon Claw", "eligible": true, "target_slot": "p2a", "damage": {"min_hp": 80, "max_hp": 90}},
+      {"move": "Protect", "eligible": true}
+    ],
+    "p1b": [
+      {"move": "Power Gem", "eligible": true, "target_slot": "p2a", "damage": {"min_hp": 40, "max_hp": 50}}
+    ],
+    "p2a": [
+      {"move": "Extreme Speed", "eligible": true, "target_slot": "p1a", "damage": {"min_hp": 55, "max_hp": 60}}
+    ]
+  }
+}
