@@ -68,10 +68,15 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [x] Add bounded incoming normal/critical damage and Assault Vest defense scenarios with parity tests.
 - [ ] Validate against live Champions results; expand remaining dynamic item/ability effects, effective priority, and type changes.
 - [x] Run initial matchup-aware ablation on previously explored temporal holdouts; see [[Matchup Model]].
-- [ ] Evaluate candidate with improved dex coverage on a fresh untouched holdout.
+- [x] Freeze baseline and matchup candidate before an untouched prospective window (Dec 27–Jan 10 UTC); see [[Fresh Holdout]].
+- [ ] Evaluate the frozen models after the window closes, with sufficient independently grouped samples in both formats.
 - [ ] Validate richer battle-state semantics, legal actions, damage calculations, hidden information and random effects.
 - [x] Implement bounded standalone fixed-damage action comparison; see [[Alternative Simulation]].
-- [ ] Validate legal replay actions and damage inputs before integrating alternative decision comparisons or coaching ratings.
+- [x] Integrate bounded same-target conditional damage comparisons and retrospective Protect scenarios into replay review.
+- [x] Add conditional Choice Band/Specs damage adapters with pinned-reference parity.
+- [x] Improve replay UI with selected-turn navigation, progressive disclosure, and accessible chart data ([[UI Design]]).
+- [ ] Verify redesigned UI in a real desktop and mobile browser.
+- [ ] Validate legal replay actions and damage inputs before ranking paired alternatives or coaching ratings.
 - [ ] Generate legal paired moves, switches, targets and plausible opponent responses; separate bad luck from strategic mistakes in coaching.
 
 The January 18 target is a usable retrospective review MVP with transparent evidence and exploratory probability estimates. Full counterfactual move grading is a stretch goal, not a prerequisite for delivery.

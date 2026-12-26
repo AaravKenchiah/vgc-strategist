@@ -254,3 +254,12 @@ Keep the ML feature contract independent of new mechanics. An opt-in Timeline pa
 ### Parallel mechanics, matchup research and alternative-action pilot
 
 Keep the three contracts independent: optional action-time replay snapshots for incoming damage; an offline matchup feature ablation with unchanged serving artifacts; and explicit fixed-damage alternative inputs separate from replay inference. The narrowly scoped Assault Vest adapter has rounding/stage parity tests against the pinned reference engine, not live game validation. The current model is retained because neither paired grouped confidence interval excludes zero and the holdouts have previously been examined. The standalone simulator does not infer legal moves or rank real play from rounded HP and hidden sets. This avoids silently treating uncertain inputs as known.
+
+
+### Parallel development: bounded alternatives, Choice items, prospective models and UI
+
+Replay-backed alternatives compare supported same-target moves under a shared conditional build and form, using only options known before the turn. A narrow recorded-attack Protect scenario is retrospective and assumes a successful legal Protect without bypass; it is not a full joint-action simulator. No candidate is assigned a counterfactual win probability. The Choice Band/Specs adapter covers the supported category, item-state and modifier conditions; unsupported interactions fail closed. Reference-calculator parity is not validation against live Champions battle results.
+
+Keep the current serving models unchanged. Freeze the research-only baseline and matchup candidate before December 27 UTC and evaluate once after January 10 UTC on new games, with historical ID, normalized log and series exclusions and a minimum of 25 groups per format. Report overall and phase-specific calibration plus paired grouped uncertainty. Keep fitted parameters, prior record identifiers and the seal private. The frozen code must match; the seal's local digest is not a trusted timestamp. See [[Fresh Holdout]].
+
+Use UI UX Pro Max for the local interface; preserve the offline dark theme, prioritize selected-turn outlook and evidence, disclose details on request, and include accessible chart values and keyboard navigation. No external fonts, scripts or paid services. See [[UI Design]].

@@ -272,3 +272,13 @@ updated: 2026-12-25
 - Incoming normal/critical damage comparisons, narrow Assault Vest defense adapter and action-time observations; private uploaded replay verified with conditional attacker builds. No private replay or team committed.
 - Offline matchup ablation: BO1 Brier 0.17807 to 0.16897, BO3 0.18137 to 0.18335. Neither grouped interval excludes zero. Keep current serving models.
 - Standalone bounded alternative-action simulator and synthetic example; real replay integration deferred until legal-action and damage contracts can be validated. No AWS changes or spending.
+
+
+## 2026-12-25 | Four-workstream analyzer milestone
+
+- Mechanics: bounded Choice Band/Specs damage with 84 reference-parity combinations, item suppression and loss checks; unsupported interactions remain unavailable. No serving-feature changes.
+- Alternatives: same-target known-move scenario comparisons and a narrow retrospective Protect check now appear in replay output. Private uploaded ten-turn replay smoke produced comparisons on all ten turns, 30 same-target groups and one turn-seven Protect check. Probability report exactly unchanged. No private replay or team committed.
+- UI: selected-turn navigation, direct largest-drop jump, chart data table, progressive disclosure, conditional comparison panel and responsive styling. Frontend tests pass; real-browser layout remains unverified in this workspace.
+- ML: sealed research-only baseline and candidate before prospective December 27–January 10 UTC window. Historical refits used 88 BO1 games and 411 BO3 games. No unseen eligible sample yet; evaluation correctly refuses historical inputs. Keep the seal and matching code for future evaluation; do not report fresh accuracy or change serving model now. See [[Fresh Holdout]].
+- Public-repo safeguards and team-role workflow added; staged-content scan checks private paths and high-confidence credential patterns, not an exhaustive secret audit. No AWS changes or paid services.
+- Final integrated regression: 53 JavaScript tests passed; 123 Python tests discovered, 116 passed, seven optional skips. The private prospective seal was saved and verified separately.
