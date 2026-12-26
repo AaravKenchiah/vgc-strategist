@@ -318,3 +318,13 @@ asset requests, and no third-party sprite artwork added to the public index.
 Match observed species/forms exactly, serve only indexed local raster assets,
 and preserve manual imports as overrides. The startup index avoids one HTTP
 404 per missing species and keeps the browser's restrictive CSP unchanged.
+
+### Arena-relative sprite sizing and grounding
+
+Use responsive CSS rather than pixel coordinates, image editing or scripted
+battle positioning. Scale sprite slots to the arena width, bottom-align the
+original sprites and keep the foreground modestly larger than the opponent.
+Inset each formation from the forest trunks and compact HUD rows where space
+permits. Preserve natural content flow for base-stat disclosures and narrow
+viewports rather than hiding overflow. Grounding depends on the source art
+and transparent margins; visual QA remains required.

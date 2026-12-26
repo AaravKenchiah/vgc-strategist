@@ -139,3 +139,16 @@ vendor-suffixed icon, Charizard icon, and Mega Charizard X front. Automated
 validation: 49 frontend tests, 125 JavaScript tests overall; 146 Python tests
 (139 passed, seven optional skips). The user's Mac must still install the pack;
 actual browser visual QA and complete-checkout coverage remain pending.
+
+## Responsive grass placement
+
+The developer confirmed the sprite pack was visible in the woodland arena.
+Increase foreground and background sprite slots with a modest depth difference,
+size sprites relative to arena width, preserve their aspect ratios and
+bottom-align the artwork. Inset the formations from the tree trunks, align to
+the clearing and anchor the background to its bottom edge as it crops. Use
+compact HUD spacing in wide scenes and flowing layouts on narrow screens and
+when base stats are expanded. This is decorative positioning of observed
+slots, not recovered game coordinates. Original sprite transparency may leave
+small bottom margins. The CSS and 125 JavaScript tests passed; a missing browser
+binary prevented live desktop/mobile rendering checks.

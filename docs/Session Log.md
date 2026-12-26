@@ -353,3 +353,14 @@ updated: 2026-12-25
   discovered (139 passed, seven optional skips). Verified actual source headers
   and exact lookup for Sneasler front/back/icon and Charizard Mega X/front icon
   samples. Desktop/mobile browser visual QA and full Mac checkout remain pending.
+
+## 2026-12-25 | Responsive woodland sprite placement
+
+- Developer screenshot confirmed the local sprite pack was working.
+- Enlarged sprite slots relative to the arena, with larger foreground sprites,
+  bottom alignment, inward formation margins and compact wide-screen HUDs.
+- Preserved pixel-art ratios, stat disclosures, turn controls and model behavior.
+- 125 JavaScript tests passed. Reviewed CSS and the original forest composition;
+  live rendering could not run because the installed Chromium wrapper had
+  no browser binary. Verify on developer desktop and narrow viewport next.
+- No new assets, cloud requests, dependencies or data/model changes.
