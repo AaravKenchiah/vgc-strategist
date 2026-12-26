@@ -15,7 +15,7 @@ function frontend(storage=new Map(), fetchMock=()=>new Promise(()=>{}), extraGlo
     calls.push([key,...args]);
     if (key==="createLinearGradient") return {addColorStop(){}};
   }});
-  function node(tag){return {tagName:typeof tag==="string"?tag.toUpperCase():undefined,textContent:"",className:"",value:"",hidden:false,style:{setProperty(name,value){this[name]=value;},removeProperty(name){delete this[name];}},classList:{toggle(){}},children:[],attributes:{},setAttribute(name,value){this.attributes[name]=value;},getAttribute(name){return this.attributes[name]??null;},focus(){this.focused=true;},scrollIntoView(options){this.scrolledIntoView=options||true;},getBoundingClientRect(){return {left:10,right:60,top:100,bottom:144,width:50,height:44};},contains(target){return target===this||this.children.some(n=>n?.contains?.(target));},listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},append(...items){for(const item of items){if(item&&typeof item==="object")item.parentNode=this;}this.children.push(...items)},replaceChildren(...items){for(const item of this.children){if(item&&typeof item==="object")item.parentNode=null;}this.children=[];this.append(...items);},replaceWith(...items){if(!this.parentNode)return;const p=this.parentNode,i=p.children.indexOf(this);if(i<0)return;p.children.splice(i,1,...items);for(const item of items){if(item&&typeof item==="object")item.parentNode=p;}this.parentNode=null;},remove(){this.replaceWith();}};}
+  function node(tag){return {tagName:typeof tag==="string"?tag.toUpperCase():undefined,textContent:"",className:"",value:"",hidden:false,style:{setProperty(name,value){this[name]=value;},removeProperty(name){delete this[name];}},classList:{toggle(){}},children:[],attributes:{},setAttribute(name,value){this.attributes[name]=value;},getAttribute(name){return this.attributes[name]??null;},focus(){this.focused=true;},scrollIntoView(options){this.scrolledIntoView=options||true;},getBoundingClientRect(){return {left:10,right:60,top:100,bottom:144,width:50,height:44};},contains(target){return target===this||this.children.some(n=>n?.contains?.(target));},listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},append(...items){for(const item of items){if(item&&typeof item==="object")item.parentNode=this;}this.children.push(...items)},insertBefore(item,before){if(before==null){this.append(item);return item;}const i=this.children.indexOf(before);if(i<0)throw Error("Invalid insert anchor");item.parentNode=this;this.children.splice(i,0,item);return item;},replaceChildren(...items){for(const item of this.children){if(item&&typeof item==="object")item.parentNode=null;}this.children=[];this.append(...items);},replaceWith(...items){if(!this.parentNode)return;const p=this.parentNode,i=p.children.indexOf(this);if(i<0)return;p.children.splice(i,1,...items);for(const item of items){if(item&&typeof item==="object")item.parentNode=p;}this.parentNode=null;},remove(){this.replaceWith();}};}
   function getElementById(id) {
     if(missingIds.has(id))return null;
     assert.ok(html.includes('id="'+id+'"'), "missing HTML target: "+id);
@@ -1176,6 +1176,31 @@ test("ordered impacts, HP, entry, forms and fainting are observation-only",()=>{
   assert.match(boardText(spriteCard(board,"Primarina")),/100.0%/);
 });
 
+test("playback retains unchanged sprite and HP nodes through damage, healing, entry and turn boundaries",()=>{
+  const fixture=forestFixture(2),t=fixture.turns[0],next=fixture.turns[1];
+  t.start={p1a:{species:"Heatran",hp_fraction:1},p1b:{species:"Sneasler",hp_fraction:1},p2a:{species:"Primarina",hp_fraction:1}};
+  t.events=[
+    {kind:"damage",slot:"p2a",species:"Primarina",hp_fraction:.4},
+    {kind:"heal",slot:"p2a",species:"Primarina",hp_fraction:.7},
+    {kind:"entry",slot:"p2a",species:"Salamence",hp_fraction:null},
+    {kind:"damage",slot:"p2a",species:"Salamence",hp_fraction:.8}];
+  next.start={...t.start,p2a:{species:"Salamence",hp_fraction:.8}};next.events=[];
+  const a=timerFrontend(fixture),{evaluate:run,getElementById:el}=a;
+  run('spritePack=validatedSpritePack({front:["heatran","sneasler","primarina","salamence"],back:["heatran","sneasler"],icon:[]});refreshSpriteBoard()');
+  const board=el("boards"),card=s=>spriteCard(board,s),image=s=>classes(card(s),"mon-sprite")[0],hp=s=>classes(card(s),"hp")[0];
+  const heatran=image("Heatran"),sneasler=image("Sneasler"),primarina=image("Primarina"),primarinaHP=hp("Primarina");
+  assert.ok(heatran&&sneasler&&primarina&&primarinaHP);
+  el("play-turns").listeners.click();
+  assert.equal(image("Heatran"),heatran);assert.equal(image("Primarina"),primarina);
+  a.tick();assert.equal(image("Primarina"),primarina);assert.equal(hp("Primarina"),primarinaHP);assert.equal(primarinaHP.value,.4);
+  a.tick();assert.equal(image("Primarina"),primarina);assert.equal(hp("Primarina"),primarinaHP);assert.equal(primarinaHP.value,.7);
+  a.tick();const salamence=image("Salamence");assert.ok(salamence);assert.notEqual(salamence,primarina);
+  assert.equal(image("Heatran"),heatran);assert.equal(image("Sneasler"),sneasler);assert.equal(hp("Salamence"),undefined);
+  a.tick();assert.equal(image("Salamence"),salamence);assert.equal(hp("Salamence").value,.8);
+  a.tick();assert.equal(run("selected"),1);
+  assert.equal(image("Heatran"),heatran);assert.equal(image("Sneasler"),sneasler);assert.equal(image("Salamence"),salamence);
+  a.drain();assert.equal(image("Salamence"),salamence);
+});
 test("catalog move animations distinguish casts, lunges, status, spread and unknown moves",()=>{
   const fixture=forestFixture(2),t=fixture.turns[0];
   t.start={p1a:{species:"Heatran",hp_fraction:1},p2a:{species:"Primarina",hp_fraction:1}};

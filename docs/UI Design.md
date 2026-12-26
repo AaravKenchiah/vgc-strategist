@@ -216,3 +216,14 @@ projectile targets are invented for spread/field moves. Logged HP changes,
 faints and entries remain the source of outcome visuals, not the projectiles.
 These are stylized CSS effects over static local artwork, not frame-by-frame
 game animations or simulations.
+
+## Playback rendering performance
+
+Reconcile board slots by perspective, species/form and catalog signature.
+Reuse unchanged sprite DOM nodes and progress bars; patch HP/status/boosts
+in place and rebuild only slots whose identity or catalog changes. Full
+rebuilds remain appropriate after switching perspective or replacing artwork.
+Repeated identical cues on the same node may need a layout read to restart;
+different effects do not. Remove transient projectiles on every cancellation
+or transition. Use transform/opacity animations without animated filters and
+shorter default gaps; keep the previous longer pacing for reduced motion.

@@ -86,6 +86,7 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [x] Make sprite scaling arena-relative and adjust woodland placement.
 - [x] Animate logged action sequences and keep base-stat inspection in a nonmodal popover outside arena layout.
 - [x] Add idle motion toggle and catalog-aware original move effects.
+- [x] Reconcile replay board slots and use lightweight animation effects.
 - [ ] Verify animation pacing, inspector behavior and layout in desktop/mobile browsers.
 - [ ] Verify updated grass placement and page fit on desktop and narrow browser viewports.
 - [ ] Verify redesigned UI in a real desktop and mobile browser.

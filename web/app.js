@@ -6,7 +6,8 @@ const pp = x => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x * 100).toFixed(1
 const human = x => String(x).replaceAll("_", " ").replace(/^./, c => c.toUpperCase());
 let report = null, selected = 0, current = null, busy = false, pointsOnCanvas = [], largestDrop = null, roadmapButtons = new Map();
 let playbackTimer = null, playbackSession = null, playbackFrame = null, playbackFinished = false;
-let boardSlots = new Map(), playbackProjectile = null;
+let boardSlots = new Map(), playbackProjectile = null, activePlaybackEffect = null;
+let boardViews = new Map(), boardPerspective = null;
 let idleMotion = true;
 const PLAYBACK_SLOTS=new Set(["p1a","p1b","p2a","p2b"]);
 const PLAYBACK_EFFECTS=["battle-attack","battle-special","battle-hit","battle-faint","battle-entry","battle-heal","battle-move"];
@@ -86,9 +87,13 @@ function playbackButton(playing){
 }
 function clearPlaybackEffects(){
   if(playbackProjectile){playbackProjectile.remove();playbackProjectile=null;}
-  for(const box of boardSlots.values()){
-    box.className=box.className.split(/\s+/).filter(c=>!PLAYBACK_EFFECTS.includes(c)).join(" ");
-    box.style.removeProperty("--attack-x");box.style.removeProperty("--attack-y");
+  if(activePlaybackEffect){
+    const {card,effect}=activePlaybackEffect;
+    card.className=card.className.split(/\s+/).filter(c=>!PLAYBACK_EFFECTS.includes(c)).join(" ");
+    if(effect==="battle-attack"){
+      card.style.removeProperty("--attack-x");card.style.removeProperty("--attack-y");
+    }
+    activePlaybackEffect=null;
   }
 }
 function syncIdleMotion(){
@@ -193,10 +198,10 @@ function playbackFrameEvent(e,frame,metadata=null){
   }
   return {changed,effect,slot,targetSlot};
 }
-function renderPlaybackFrame(){
+function renderPlaybackFrame(force=false){
   const t=report?.turns?.[selected];
   if(!t||!playbackFrame)return;
-  renderBoard({...t,start:playbackFrame.state,start_context:t.start_context},report.perspective,!playbackFrame.complete);
+  renderBoard({...t,start:playbackFrame.state,start_context:t.start_context},report.perspective,!playbackFrame.complete,force);
   $("board-title").textContent=playbackFrame.complete?"After turn "+t.turn:"Recorded actions during turn "+t.turn;
   $("turn-position").textContent=(playbackFrame.complete?"After turn ":"Playing turn ")+t.turn+" · "+(selected+1)+" of "+report.turns.length;
 }
@@ -212,7 +217,7 @@ function finishPlaybackTurn(session,t){
   if(selected<report.turns.length-1){
     playbackFrame=null;
     selectTurn(selected+1,true);
-    if(session.continuous){playbackCaption("Before turn "+report.turns[selected].turn);schedulePlayback(session,()=>startPlaybackTurn(session),500);}
+    if(session.continuous){playbackCaption("Before turn "+report.turns[selected].turn);schedulePlayback(session,()=>startPlaybackTurn(session),playbackDelay(280,500));}
     else stopPlayback(false);
   }else{
     playbackSession=null;playbackFinished=true;playbackButton(false);
@@ -220,6 +225,7 @@ function finishPlaybackTurn(session,t){
     else {playbackFrame=null;selectTurn(selected,true);playbackCaption("Final result: "+resultLabel(report.result));}
   }
 }
+function playbackDelay(normal,reduced){return window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches?reduced:normal;}
 function startPlaybackTurn(session){
   if(playbackSession!==session||!report)return;
   const t=report.turns[selected];
@@ -229,6 +235,7 @@ function startPlaybackTurn(session){
   let index=0,moveIndex=0;
   const step=()=>{
     if(playbackSession!==session)return;
+    const previousEffect=activePlaybackEffect;
     clearPlaybackEffects();
     if(index>=events.length){finishPlaybackTurn(session,t);return;}
     const event=events[index++];
@@ -237,17 +244,20 @@ function startPlaybackTurn(session){
     if(result.changed)renderPlaybackFrame();
     const card=boardSlots.get(result.slot);
     if(card&&result.effect){
-      void card.offsetWidth;
-      if(result.targetSlot)aimPlaybackEffect(card,result.targetSlot,result.effect,metadata?.move_type);
+      // A repeated identical cue on the same retained node needs an
+      // animation restart. Distinct cues already restart without a layout read.
+      if(previousEffect?.card===card&&previousEffect.effect===result.effect)void card.offsetWidth;
+      if(result.targetSlot&&["battle-attack","battle-special"].includes(result.effect))aimPlaybackEffect(card,result.targetSlot,result.effect,metadata?.move_type);
       card.className+=" "+result.effect;
+      activePlaybackEffect={card,effect:result.effect};
     }
     const target=event.kind==="move"&&PLAYBACK_SLOTS.has(event.target_slot)?playbackFrame.state[event.target_slot]?.species:null;
     const description=event.kind==="move"&&target?event.species+" used "+event.move+" → "+target:describe(event);
     playbackCaption(description);
-    schedulePlayback(session,step,event.kind==="move"?850:result.effect?650:450);
+    schedulePlayback(session,step,event.kind==="move"?playbackDelay(630,850):result.effect?playbackDelay(490,650):playbackDelay(340,450));
   };
   playbackCaption("Turn "+t.turn+" · recorded action playback");
-  schedulePlayback(session,step,500);
+  schedulePlayback(session,step,playbackDelay(300,500));
 }
 function beginPlayback(continuous){
   if(!report||busy||!report.turns.length)return;
@@ -268,6 +278,7 @@ document.querySelectorAll("#workspace-nav [data-target]").forEach(link=>{
   link.addEventListener("click",()=>{if(link.dataset.target!=="battle-workspace")$("deep-review").open=true;});
 });
 $("probability-details").addEventListener("toggle",draw);
+$("deep-review").addEventListener("toggle",()=>{if($("deep-review").open&&$("probability-details").open)draw();});
 document.querySelectorAll('input[name="side"]').forEach(n=>n.addEventListener("change",()=>{if(current)submitReplay(current);}));
 $("prev").addEventListener("click",()=>selectTurn(selected-1));
 $("next").addEventListener("click",()=>{
@@ -364,7 +375,7 @@ function selectTurn(i,fromPlayback=false){
   }):[el("p","No tracked events on this turn.","empty")]));
   renderReviewPoints(t,report.probability_model.available);
   syncWorkspaceNav();
-  draw();
+  if($("deep-review").open&&$("probability-details").open)draw();else pointsOnCanvas=[];
 }
 // Sidebar anchors correspond only to populated sections of the current review.
 function syncWorkspaceNav(){
@@ -442,7 +453,7 @@ function mountSpeciesSprite(container,species,preference,cls,fallback,...tail){
     let failed=false;
     img.setAttribute("alt","");
     img.setAttribute("aria-hidden","true");
-    img.addEventListener("error",()=>{if(!failed){failed=true;renderNext();}});
+    img.addEventListener("error",()=>{if(!failed&&container.isConnected!==false&&img.parentNode===container){failed=true;renderNext();}});
     container.replaceChildren(img,...tail);
     img.src=src;
   };
@@ -468,7 +479,7 @@ async function validSpriteHeader(file,extension){
   }catch{return false;}
 }
 function refreshSpriteBoard(){
-  if(report?.turns?.[selected]){if(playbackFrame)renderPlaybackFrame();else renderBoard(report.turns[selected],report.perspective);renderRoster();}
+  if(report?.turns?.[selected]){if(playbackFrame)renderPlaybackFrame(true);else renderBoard(report.turns[selected],report.perspective,false,true);renderRoster();}
 }
 function renderRoster(){
   const other=report?.perspective==="p1"?"p2":"p1";
@@ -543,75 +554,114 @@ $("sprite-files").addEventListener("change",()=>loadLocalSprites($("sprite-files
 $("sprite-clear").addEventListener("click",clearLocalSprites);
 // The profile is a display of the public turn-start state, not a reconstructed
 // game scene. The optional mechanics catalog supplies species types/stat data.
-function renderBoard(t,perspective,partial=false){
+// Retain sprite and HUD nodes across snapshots whenever species and catalog
+// identity are unchanged. Only changed slots replace their artwork.
+const BASE_STAT_LABELS=[["hp","HP"],["atk","Attack"],["def","Defense"],["spa","Sp. Atk"],["spd","Sp. Def"],["spe","Speed"]];
+function boardDescriptor(t,slot){
+  const m=t.start?.[slot],seen=!!(m&&typeof m.species==="string"&&m.species.trim());
+  const catalog=seen?t.mechanics?.boards?.find(b=>b.slot===slot&&b.species===m.species):null;
+  const types=Array.isArray(catalog?.types)?[...new Set(catalog.types.filter(x=>Object.hasOwn(TYPE_MARKS,x)))]:[];
+  const stats=catalog?.base_stats;
+  const completeStats=stats&&BASE_STAT_LABELS.every(([key])=>Number.isInteger(stats[key])&&stats[key]>0&&stats[key]<=255)?stats:null;
+  const key=JSON.stringify([seen?m.species:null,types,completeStats?BASE_STAT_LABELS.map(([k])=>completeStats[k]):null]);
+  return {m,seen,types,stats:completeStats,key};
+}
+function buildBoardSlot(slot,desc,perspective){
+  const {m,seen,types,stats,key}=desc;
+  const box=el("article",undefined,"mon");
+  box.setAttribute("data-slot",slot);
+  const identity=el("div",undefined,"mon-identity"),label=el("div",undefined,"mon-text");
+  const emblem=el("span","?","mon-emblem");emblem.setAttribute("aria-hidden","true");
+  label.append(el("strong",seen?m.species:"Not observed","mon-name"),el("small","Slot "+slot.slice(-1).toUpperCase(),"mon-slot"));
+  if(seen)mountSpeciesSprite(identity,m.species,slot.startsWith(perspective)?"back":"front","mon-sprite",emblem,label);
+  else identity.append(emblem,label);
+  box.append(identity);
+  const view={box,key,meta:null,status:null,hpText:null,bar:null,boostNode:null,statButton:null};
+  if(!seen)return view;
+  if(types.length){
+    const typeRow=el("div",undefined,"mon-types");
+    for(const type of types){
+      const badge=el("span",undefined,"mon-type type-"+type.toLowerCase()),mark=el("span",undefined,"type-mark");
+      mark.setAttribute("aria-hidden","true");mark.setAttribute("data-symbol",TYPE_MARKS[type]);
+      badge.append(mark,el("span",type));typeRow.append(badge);
+    }
+    box.append(typeRow);
+  }
+  view.meta=el("div",undefined,"mon-meta");view.status=el("span");view.hpText=el("span");
+  view.meta.append(view.status,view.hpText);box.append(view.meta);
+  if(stats){
+    const button=el("button","Base stats","mon-dex");
+    button.type="button";button.setAttribute("aria-haspopup","dialog");
+    button.setAttribute("aria-controls","base-stats-dialog");button.setAttribute("aria-expanded","false");
+    button.setAttribute("data-species",m.species);button.setAttribute("aria-label","View "+m.species+" base stats");
+    button.addEventListener("click",()=>openSpeciesStats(m.species,BASE_STAT_LABELS,stats,button,slot));
+    view.statButton=button;box.append(button);
+  }
+  return view;
+}
+function setBoardText(node,value){if(node.textContent!==value)node.textContent=value;}
+function updateBoardSlot(view,desc,partial){
+  const {m,seen,types}=desc,{box}=view;
+  const cls="mon"+(!seen?" is-unknown":m.fainted?" is-fainted":"")+(types.length?" type-theme-"+types[0].toLowerCase():"");
+  if(box.className!==cls)box.className=cls;
+  if(!seen)return;
+  const hp=validPlaybackHP(m.hp_fraction);
+  setBoardText(view.status,m.fainted?"Fainted":partial?"Status —":m.status?m.status.toUpperCase():"No status");
+  setBoardText(view.hpText,hp===null?"HP unknown":percent(hp));
+  if(hp===null){
+    if(view.bar){view.bar.remove();view.bar=null;}
+  }else{
+    if(!view.bar){
+      const bar=el("progress",undefined,"hp");bar.max=1;
+      bar.setAttribute("aria-label",m.species+" reported HP");
+      box.insertBefore(bar,view.boostNode||view.statButton||null);view.bar=bar;
+    }
+    if(view.bar.value!==hp)view.bar.value=hp;
+    const barClass="hp"+(hp<.35?" low":"");
+    if(view.bar.className!==barClass)view.bar.className=barClass;
+  }
+  const boosts=Object.entries(partial?{}:m.boosts||{}).filter(([,n])=>n!==0).map(([stat,n])=>stat.toUpperCase()+" "+(n===null?"?":n>0?"+"+n:n)).join(" · ");
+  if(boosts){
+    if(!view.boostNode){view.boostNode=el("div",boosts,"boosts");box.insertBefore(view.boostNode,view.statButton||null);}
+    else setBoardText(view.boostNode,boosts);
+  }else if(view.boostNode){view.boostNode.remove();view.boostNode=null;}
+}
+function renderBoard(t,perspective,partial=false,force=false){
   closeSpeciesStats();
   clearPlaybackEffects();
-  const boards=$("boards");boards.replaceChildren();boardSlots=new Map();
-  boards.setAttribute("aria-label",partial?"Recorded intermediate species and HP; other mechanics may be unavailable":"Active battle roster; observed state");
-  const other=perspective==="p1"?"p2":"p1";
-  const typeNames=new Set(Object.keys(TYPE_MARKS));
-  for(const side of [other,perspective]){
-    if(side===perspective){
-      const divider=el("div","VS","board-divider");divider.setAttribute("aria-hidden","true");boards.append(divider);
+  const boards=$("boards"),reset=force||boardPerspective!==perspective||boardViews.size!==4;
+  const ariaLabel=partial?"Recorded intermediate species and HP; other mechanics may be unavailable":"Active battle roster; observed state";
+  if(boards.getAttribute("aria-label")!==ariaLabel)boards.setAttribute("aria-label",ariaLabel);
+  if(reset){
+    boards.replaceChildren();boardSlots=new Map();boardViews=new Map();boardPerspective=perspective;
+    const other=perspective==="p1"?"p2":"p1";
+    for(const side of [other,perspective]){
+      if(side===perspective){const divider=el("div","VS","board-divider");divider.setAttribute("aria-hidden","true");boards.append(divider);}
+      const group=el("section",undefined,"board-side "+(side===perspective?"own-side":"opponent-side"));
+      group.append(el("h3",side===perspective?"Your active Pokémon":"Opponent active Pokémon","side-label"));
+      const grid=el("div",undefined,"mon-grid");
+      for(const slot of [side+"a",side+"b"]){
+        const desc=boardDescriptor(t,slot),view=buildBoardSlot(slot,desc,perspective);
+        boardViews.set(slot,view);boardSlots.set(slot,view.box);
+        updateBoardSlot(view,desc,partial);grid.append(view.box);
+      }
+      group.append(grid);boards.append(group);
     }
-    const group=el("section",undefined,"board-side "+(side===perspective?"own-side":"opponent-side"));
-    group.append(el("h3",side===perspective?"Your active Pokémon":"Opponent active Pokémon","side-label"));
-    const grid=el("div",undefined,"mon-grid");
-    for(const slot of [side+"a",side+"b"]){
-      const m=t.start?.[slot], seen=m&&typeof m.species==="string"&&m.species.trim();
-      const box=el("article",undefined,"mon"+(!seen?" is-unknown":m.fainted?" is-fainted":""));
-      box.setAttribute("data-slot",slot);boardSlots.set(slot,box);
-      const identity=el("div",undefined,"mon-identity"), label=el("div",undefined,"mon-text");
-      const emblem=el("span","?","mon-emblem");emblem.setAttribute("aria-hidden","true");
-      label.append(el("strong",seen?m.species:"Not observed","mon-name"),el("small","Slot "+slot.slice(-1).toUpperCase(),"mon-slot"));
-      if(seen)mountSpeciesSprite(identity,m.species,side===perspective?"back":"front","mon-sprite",emblem,label);
-      else identity.append(emblem,label);
-      box.append(identity);
-      if(!seen){grid.append(box);continue;}
-      const catalog=t.mechanics?.boards?.find(b=>b.slot===slot&&b.species===m.species);
-      const types=Array.isArray(catalog?.types)?[...new Set(catalog.types.filter(x=>typeNames.has(x)))]:[];
-      if(types.length){
-        box.className+=" type-theme-"+types[0].toLowerCase();
-        const typeRow=el("div",undefined,"mon-types");
-        for(const type of types){
-          const badge=el("span",undefined,"mon-type type-"+type.toLowerCase());
-          const mark=el("span",undefined,"type-mark");
-          mark.setAttribute("aria-hidden","true");
-          mark.setAttribute("data-symbol",TYPE_MARKS[type]);
-          badge.append(mark,el("span",type));typeRow.append(badge);
-        }
-        box.append(typeRow);
+  }else{
+    for(const slot of PLAYBACK_SLOTS){
+      const desc=boardDescriptor(t,slot);
+      let view=boardViews.get(slot);
+      if(view.key!==desc.key){
+        const replacement=buildBoardSlot(slot,desc,perspective);
+        view.box.replaceWith(replacement.box);view=replacement;
+        boardViews.set(slot,view);boardSlots.set(slot,view.box);
       }
-      const hp=typeof m.hp_fraction==="number"&&Number.isFinite(m.hp_fraction)&&m.hp_fraction>=0&&m.hp_fraction<=1?m.hp_fraction:null;
-      const meta=el("div",undefined,"mon-meta");
-      meta.append(el("span",m.fainted?"Fainted":partial?"Status —":m.status?m.status.toUpperCase():"No status"),
-        el("span",hp===null?"HP unknown":percent(hp)));
-      box.append(meta);
-      if(hp!==null){
-        const bar=el("progress",undefined,"hp"+(hp<.35?" low":""));
-        bar.max=1;bar.value=hp;bar.setAttribute("aria-label",m.species+" reported HP");box.append(bar);
-      }
-      const boosts=Object.entries(partial?{}:m.boosts||{}).filter(([,n])=>n!==0).map(([stat,n])=>stat.toUpperCase()+" "+(n===null?"?":n>0?"+"+n:n));
-      if(boosts.length)box.append(el("div",boosts.join(" · "),"boosts"));
-      const statLabels=[["hp","HP"],["atk","Attack"],["def","Defense"],["spa","Sp. Atk"],["spd","Sp. Def"],["spe","Speed"]];
-      const stats=catalog?.base_stats;
-      if(stats&&statLabels.every(([key])=>Number.isInteger(stats[key])&&stats[key]>0&&stats[key]<=255)){
-        const button=el("button","Base stats","mon-dex");
-        button.type="button";
-        button.setAttribute("aria-haspopup","dialog");
-        button.setAttribute("aria-controls","base-stats-dialog");
-        button.setAttribute("aria-expanded","false");
-        button.setAttribute("data-species",m.species);
-        button.setAttribute("aria-label","View "+m.species+" base stats");
-        button.addEventListener("click",()=>openSpeciesStats(m.species,statLabels,stats,button,slot));
-        box.append(button);
-      }
-      grid.append(box);
+      updateBoardSlot(view,desc,partial);
     }
-    group.append(grid);boards.append(group);
   }
   if(partial)return;
-  const ctx=t.start_context||{}, effects=ctx.side_effects||{};
+  const ctx=t.start_context||{},effects=ctx.side_effects||{};
+  const other=perspective==="p1"?"p2":"p1";
   const list=x=>Array.isArray(x)&&x.length?x.join(" · "):"None recorded";
   $("conditions").replaceChildren(el("div","Weather: "+(ctx.weather||"Not recorded")),
     el("div","Field: "+list(ctx.field_effects)),el("div","Your side: "+list(effects[perspective])),

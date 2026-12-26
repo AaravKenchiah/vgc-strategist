@@ -362,3 +362,12 @@ to the original ordered move event with exact slot/species/move identity.
 Treat missing metadata conservatively. Use visually distinct original
 CSS effects without attributing HP changes to a target or guessing spread
 coverage. Add an accessible idle toggle and respect reduced motion.
+
+### Stable replay DOM and compositor-friendly effects
+
+Reconcile four observed slots instead of replacing the arena on every
+damage event. This removes unnecessary sprite source assignments and
+animation resets while preserving exact forms and snapshot-based state.
+Prefer transform/opacity keyframes and avoid forced layout except for
+restarting an identical consecutive effect. Keep hidden chart draws out
+of the normal selection path.

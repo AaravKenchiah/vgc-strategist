@@ -416,3 +416,16 @@ updated: 2026-12-25
   model features or cloud changes. Live browser verification pending.
 
 - Regression results: 135 JavaScript passed; 149 Python discovered (142 passed, seven optional skips).
+
+## 2026-12-25 | Replay playback performance
+
+- Source review identified full arena rebuilds and sprite reloads on every
+  HP event, forced layout reads and animated filters as likely stutter sources.
+- Reuse unaffected sprite/HUD nodes, patch HP and faint state in place, replace
+  only changed species/catalog slots, reduce unnecessary layout reads and
+  shorten normal inter-event gaps. Reduced-motion pacing stays unchanged.
+- Added regression for stable sprite/HP identities across damage, healing,
+  entry and turn boundaries. No data/model, asset, service or dependency changes.
+- Browser frame-time measurement and visual verification still pending.
+
+- Regression results: 136 JavaScript passed; 149 Python discovered (142 passed, seven optional skips).
