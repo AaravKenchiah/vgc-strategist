@@ -3,7 +3,8 @@
 const {Pokemon, Move, Field, toID, Stats} = require("@smogon/calc");
 const {gen}=require("./champions.cjs");
 const {parseTeam,matchTeam,TeamError}=require("./team.cjs");
-const {calculateWithDefenseItem}=require("./defense.cjs");
+const {calculateWithOffenseItem,CHOICE_ITEMS}=require("./offense.cjs");
+const {buildReplayAlternatives}=require("./replay_alternatives.cjs");
 const WEATHER = {SunnyDay:"Sun",RainDance:"Rain",Sandstorm:"Sand",Snowscape:"Snow",Hail:"Hail",
   DesolateLand:"Harsh Sunshine",PrimordialSea:"Heavy Rain",DeltaStream:"Strong Winds"};
 const TERRAIN = {"Electric Terrain":"Electric","Grassy Terrain":"Grassy","Psychic Terrain":"Psychic","Misty Terrain":"Misty"};
@@ -91,8 +92,15 @@ function damageScenario(attacker,defender,move,ctx,attackerSide,defenderSide,act
   if(defenderState?.ability_source==="uncertain"||(defenderState?.ability&&!gen.abilities.get(toID(defenderState.ability)))||(defenderState?.item&&!gen.items.get(toID(defenderState.item))))return null;
   if(state?.ability_source==="uncertain"||(set&&state?.ability&&!gen.abilities.get(toID(state.ability)))||(set&&state?.item&&!gen.items.get(toID(state.item))))return null;
   if(!FIXED.has(move.id)||!move.basePower||!["Physical","Special"].includes(move.category))return null;
-  // The pinned Champions damage engine does not implement the M-D Choice modifiers.
-  if(set&&["Choice Band","Choice Specs"].includes(state?state.item:set.item))return null;
+  const item=state?state.item:set?.item;
+  const ability=state?state.ability:set?.ability;
+  const choice=CHOICE_ITEMS.has(item);
+  // Unknown ability can hide Klutz or other unsupported offensive interactions.
+  // Unknown/uncertain item state must never be promoted to a known held item.
+  if(choice&&(!ability||!gen.abilities.get(toID(ability))||state?.ability_source==="uncertain"))return null;
+  if(choice&&active.some(([,m])=>m.observed?.ability==="Neutralizing Gas"))return null;
+  const sheetChoice=choice&&!set;
+  if(sheetChoice)set={item,ability,nature:null,sp:null};
   // Explicitly avoid calculating spread when target count or its reduction is uncertain.
   let singleTarget=false;
   if(SPREAD.has(move.id)){
@@ -112,11 +120,11 @@ function damageScenario(attacker,defender,move,ctx,attackerSide,defenderSide,act
     isWonderRoom:ctx.field_effects.includes("Wonder Room"),isMagicRoom:ctx.field_effects.includes("Magic Room"),
     attackerSide:sideField(ctx.side_effects[attackerSide]),defenderSide:sideField(ctx.side_effects[defenderSide])});
   try {
-    const result=calculateWithDefenseItem(gen,a,d,new Move(gen,move.name,{isCrit:critical,...(singleTarget?{overrides:{target:"any"}}:{})}),field);
+    const result=calculateWithOffenseItem(gen,a,d,new Move(gen,move.name,{isCrit:critical,...(singleTarget?{overrides:{target:"any"}}:{})}),field);
     if(!result || (options.incoming && !!result.rawDesc.isCritical!==critical))return null;
     const [lo,hi]=result.range();
     if(!Number.isFinite(lo)||!Number.isFinite(hi)||lo<0||hi<lo||!d.maxHP())return null;
-    return {min:lo/d.maxHP()*100,max:hi/d.maxHP()*100, min_hp:lo,max_hp:hi,target_max_hp:d.maxHP(),effective_type:result.move.type, ...(!options.incoming&&set?{scenario:set.sp&&set.nature?"Imported stats, conditional item/ability vs neutral opponent":"Incomplete set: zero SP if missing, neutral nature if missing; conditional item/ability vs neutral opponent"}:{})};
+    return {min:lo/d.maxHP()*100,max:hi/d.maxHP()*100, min_hp:lo,max_hp:hi,target_max_hp:d.maxHP(),effective_type:result.move.type, ...(!options.incoming&&set?{scenario:sheetChoice?"Neutral zero-SP/nature attacker, conditional observed/sheet item and ability vs neutral opponent":set.sp&&set.nature?"Imported stats, conditional item/ability vs neutral opponent":"Incomplete set: zero SP if missing, neutral nature if missing; conditional item/ability vs neutral opponent"}:{})};
   }catch{return null;}
 }
 // Conditional item/ability selection from an open sheet (if recognized), the
@@ -217,10 +225,12 @@ function analyze(input) {
       const dex=species(m.species);
       const state=dex?battleSet(m,dex,slot.startsWith(side)?imported:new Map()):null;
       const set=state?.set;
+      const sheetState=dex?incomingState(m,dex,input.sheets[slot.slice(0,2)],slot.startsWith(side)?imported:null):null;
+      const boardState=CHOICE_ITEMS.has(sheetState?.item)?sheetState:state;
       const mega=set?megaPreview(m,dex,t.start_context,side,imported,state):null;
       return {slot,species:m.species,types:dex?.types??null,base_stats:dex?.baseStats??null,
         speed:dex?speedRange(m,dex,t.start_context,slot.slice(0,2),set,state):null,
-        ...(state?{battle_state:{ability:state.ability,item:state.item,unburden:state.unburden,item_source:state.item_source,ability_source:state.ability_source}}:{}),
+        ...(boardState?{battle_state:{ability:boardState.ability,item:boardState.item,unburden:boardState.unburden,item_source:boardState.item_source,ability_source:boardState.ability_source}}:{}),
         ...(mega?{mega_preview:{species:mega.dex.name,types:mega.dex.types,base_stats:mega.dex.baseStats,
           stats:mega.state.set.stats??null,ability:mega.state.ability,speed:speedRange(mega.mon,mega.dex,t.start_context,side,mega.state.set,mega.state)}}:{}),
         ...(set?{imported_set:{nature:set.nature,sp:set.sp,stats:set.stats??null,ability:set.ability,item:set.item}}:{})};
@@ -240,6 +250,10 @@ function analyze(input) {
       const dex=species(m.species);
       if(!dex)continue;
       const state=battleSet(m,dex,imported),set=state.set,mega=megaPreview(m,dex,t.start_context,side,imported,state);
+      // Honor known Choice items even when no user set is supplied: prefer
+      // observed state, then recognized team-sheet item/ability assumptions.
+      const sheetState=incomingState(m,dex,input.sheets[side],imported);
+      const damageState=CHOICE_ITEMS.has(sheetState.item)?sheetState:state;
       const moveset=set||((dex.name.includes("-Mega")&&dex.baseSpecies)?imported.get(toID(dex.baseSpecies)):null);
       const known=new Map();
       for(const name of moveset?.moves||[]) known.set(toID(name),{name,source:"imported team"});
@@ -261,13 +275,14 @@ function analyze(input) {
           for(const [ds,dm] of active.filter(([s])=>s.startsWith(opp))){
             const dd=species(dm.species);
             if(!dd)continue;
-            targets.push({species:dm.species,type_multiplier:effectiveness(md.type,dd.types),
-              damage:damageScenario(m,dm,md,t.start_context,side,opp,active,set,state),
+            targets.push({slot:ds,species:dm.species,type_multiplier:effectiveness(md.type,dd.types),
+              damage:damageScenario(m,dm,md,t.start_context,side,opp,active,set,damageState),
               ...(mega?{mega_damage:damageScenario(mega.mon,dm,md,t.start_context,side,opp,active,mega.state.set,mega.state),mega_species:mega.dex.name}:{})});
           }
         }
         options.push({name:md.name,source:k.source,used:!!k.used,type:md.type,category:md.category||"Status",
           power:md.basePower,priority:md.priority||0,
+          ...(CHOICE_ITEMS.has(damageState.item)&&damageState.ability!=="Klutz"&&!t.start_context.field_effects.includes("Magic Room")?{restriction:"Choice item conditionally locks the holder into one move while active; the currently locked move is not reconstructed."}:{}),
           ...(status&&state.item==="Assault Vest"?{restriction:"Assault Vest prevents selecting status moves while held (conditional on the reported item state)."}:{}),
           ...(md.id==="fakeout"&&m.observed?.entry_turn===1&&t.turn>1?{restriction:"Fake Out normally fails outside the first turn of the current entry (opening entrant still active); legality not simulated."}:{}),
           priority_comparisons:t.events.filter(e=>e.kind==="move"&&e.slot.startsWith(opp)).flatMap(e=>{
@@ -281,10 +296,12 @@ function analyze(input) {
       const offSet=moveset?options.filter(o=>o.source!=="imported team").map(o=>o.name):[];
       choices.push({species:m.species,slot,options,...(offSet.length?{off_set_moves:offSet}:{})});
     }
-    result.push({turn:t.turn,boards,pairs,choices,incoming:incomingThreats(t,side,opp,input.sheets,imported),
+    const row={turn:t.turn,boards,pairs,choices,incoming:incomingThreats(t,side,opp,input.sheets,imported),
       observed_move_order:t.events.filter(e=>e.kind==="move").map(e=>({slot:e.slot,species:e.species,move:e.move,
         base_priority:moveData(e.move)?moveData(e.move).priority||0:null})),
-      trick_room:t.start_context.field_effects.includes("Trick Room")});
+      trick_room:t.start_context.field_effects.includes("Trick Room")};
+    row.alternatives=buildReplayAlternatives(t,row,side);
+    result.push(row);
     for(const e of t.events.filter(e=>e.kind==="move")){
       const map=seen[e.slot.slice(0,2)],id=toID(e.species);
       if(!map.has(id))map.set(id,new Set());

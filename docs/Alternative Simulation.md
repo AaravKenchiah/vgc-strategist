@@ -20,3 +20,10 @@ All numbers in the example are invented inputs, not reconstructed from a player 
 - Fail closed on invalid or oversized scenarios: 128 joint profiles, 250,000 transitions, 20,000 states. No partial results.
 
 Regression tests in `mechanics/alternatives.test.cjs` cover synthetic doubles, competing responses, interval-based KO, correlated execution order, priority/Trick Room, invalid inputs and work limits. Next connect supported scenarios to validated state/effect/legality data, preserve uncertainty and compare across plausible responses rather than assuming the one actually observed.
+
+
+## Replay-linked conditional comparisons
+
+The local replay mechanics report now includes a per-turn `alternatives` result, built by `mechanics/replay_alternatives.cjs`. It groups two or more pre-turn known moves by actor, target slot, form and identical assumed damage scenario. Imported moves, public team-sheet moves and previously observed moves are eligible for comparison, not certified legal. Ignore a current-turn-only revelation, restricted/unsupported choices, ambiguous identities, unmatched Mega previews or incompatible target assumptions. Report conditional full-HP damage ranges and compare with rounded observed target HP; do not give KO probabilities or rank choices. Normal and Mega scenarios remain separate. A retrospective Protect check is available only for a supported observed directed hit and a pre-turn known Protect option, conditional on successful, legal, non-bypassed protection before that attack. Actual opponent behavior may change under another line.
+
+This is not a replay-driven joint turn simulator. The standalone fixed-damage engine remains independent until exact HP, candidate legality, hidden sets, response and dynamic-effect assumptions can be supplied. No deployed model features changed.

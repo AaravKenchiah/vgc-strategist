@@ -60,7 +60,7 @@ test("verified M-D supplement retains Champions formulas and original narrow cat
   assert.equal(effectiveness("Ground",species("Heatran").types),4);
   assert.equal(species("Arceus"),undefined);
   const set={sp:{hp:0,atk:32,def:0,spa:0,spd:0,spe:0},nature:"Adamant",ability:"Grassy Surge",item:"Choice Band"};
-  assert.equal(damageScenario(mon("Rillaboom"),mon("Salamence"),moveData("Wood Hammer"),ctx(),"p1","p2",[],set),null);
+  assert.ok(damageScenario(mon("Rillaboom"),mon("Salamence"),moveData("Wood Hammer"),ctx(),"p1","p2",[],set));
 });
 test("conditional Unburden doubles speed only for lost item this entry and honors supplied nature",()=>{
   const {battleSet}=require("./review.cjs");
@@ -185,4 +185,73 @@ test("opening entrant Fake Out is flagged after opening turn without claiming la
   assert.equal(result[0].choices[0].options[0].restriction,undefined);
   assert.match(result[1].choices[0].options[0].restriction,/first turn/);
   assert.equal(result[2].choices[0].options[0].restriction,undefined);
+});
+test("Choice Band/Specs adapter matches pinned reference attack rounding across stages and crits",()=>{
+  const {Pokemon,Move,Field,calculate}=require("@smogon/calc");
+  const {calculateAttackSMSSSV}=require("@smogon/calc/dist/mechanics/gen789");
+  const {calculateWithOffenseItem}=require("./offense.cjs");
+  const {gen}=require("./champions.cjs");
+  for(const [name,item,stat,attack,wrong] of [
+    ["Rillaboom","Choice Band","atk","Wood Hammer","Moonblast"],
+    ["Heatran","Choice Specs","spa","Flamethrower","Close Combat"]
+  ])for(const stage of [-6,-2,-1,0,1,2,6])for(const ability of ["No Ability","Unaware","Shell Armor"]){
+    const a=new Pokemon(gen,name,{nature:stat==="atk"?"Adamant":"Modest",evs:{[stat]:32},
+      ability:"No Ability",item,boosts:{[stat]:stage}});
+    const d=new Pokemon(gen,"Primarina",{ability});
+    const original=a.rawStats[stat],f=new Field({gameType:"Doubles"});
+    for(const isCrit of [false,true]){
+      const m=new Move(gen,attack,{isCrit});
+      const result=calculateWithOffenseItem(gen,a,d,m,f);
+      assert.ok(result);
+      assert.equal(result.attacker.rawStats[stat],calculateAttackSMSSSV(gen,a,d,m,f,{},isCrit&&ability!=="Shell Armor"));
+      assert.ok(result.range()[1]>=calculate(gen,a,d,m,f).range()[1]);
+      assert.equal(a.rawStats[stat],original,"caller stat must not mutate");
+      assert.equal(a.boosts[stat],stage,"caller stages must not mutate");
+      const room=new Field({isMagicRoom:true});
+      assert.deepEqual(calculateWithOffenseItem(gen,a,d,m,room).range(),calculate(gen,a,d,m,room).range());
+      assert.equal(calculateWithOffenseItem(gen,a,d,m,new Field({isWonderRoom:true})),null);
+    }
+    const opposite=new Move(gen,wrong);
+    assert.deepEqual(calculateWithOffenseItem(gen,a,d,opposite,f).range(),calculate(gen,a,d,opposite,f).range());
+  }
+  const a=new Pokemon(gen,"Heatran",{ability:"No Ability",item:"Choice Specs"});
+  const d=new Pokemon(gen,"Rillaboom",{ability:"No Ability",item:"Assault Vest"});
+  assert.equal(calculateWithOffenseItem(gen,a,d,new Move(gen,"Flamethrower"),new Field()),null);
+  const guts=new Pokemon(gen,"Rillaboom",{ability:"Guts",item:"Choice Band",status:"brn"});
+  assert.equal(calculateWithOffenseItem(gen,guts,d,new Move(gen,"Wood Hammer"),new Field()),null);
+  const klutz=new Pokemon(gen,"Rillaboom",{ability:"Klutz",item:"Choice Band"});
+  const move=new Move(gen,"Wood Hammer"),field=new Field();
+  assert.deepEqual(calculateWithOffenseItem(gen,klutz,d,move,field).range(),calculate(gen,klutz,d,move,field).range());
+});
+test("Choice item outgoing scenarios respect observed loss and known ability, expose target slot and lock warning",()=>{
+  const self=mon("Rillaboom"),enemy=mon("Primarina");
+  const make=(own=self,context=ctx())=>({turn:1,start:{p1a:own,p2a:enemy},start_context:context,events:[]});
+  const sheets={p1:[{species:"Rillaboom",item:"Choice Band",ability:"Grassy Surge",moves:["Wood Hammer"]}],p2:[]};
+  const review=(turn,s=sheets)=>analyze({perspective:"p1",sheets:s,turns:[turn]})[0].choices[0].options[0];
+  const base=review(make()),lost=review(make(mon("Rillaboom",{observed:{item:""}})));
+  assert.equal(base.targets[0].slot,"p2a");
+  assert.ok(base.targets[0].damage.max_hp>lost.targets[0].damage.max_hp);
+  assert.match(base.restriction,/currently locked move is not reconstructed/);
+  assert.equal(lost.restriction,undefined);
+  assert.equal(review(make(self,ctx({field_effects:["Magic Room"]}))).targets[0].damage.max_hp,lost.targets[0].damage.max_hp);
+  assert.equal(review(make(),{...sheets,p1:[{...sheets.p1[0],ability:""}]}).targets[0].damage,null);
+  assert.equal(review(make(mon("Rillaboom",{observed:{ability_uncertain:true}}))).targets[0].damage,null);
+});
+test("Choice Specs incoming scenarios use known sheet evidence; loss, unknown, and active Vest fail closed as applicable",()=>{
+  const {incomingThreats}=require("./review.cjs");
+  const own=mon("Rillaboom",{hp_fraction:1}),foe=mon("Heatran");
+  const start={p1a:own,p2a:foe};
+  const t={turn:1,start,start_context:ctx(),events:[{kind:"move",slot:"p2a",species:"Heatran",move:"Flamethrower",target_slot:"p1a"}]};
+  const sheets={p1:[],p2:[{species:"Heatran",ability:"Water Compaction",item:"Choice Specs"}]};
+  const simulate=(turn,s=sheets,imported=new Map())=>incomingThreats(turn,"p1","p2",s,imported)[0];
+  const withSpecs=simulate(t),lost=simulate({...t,start:{...start,p2a:{...foe,observed:{item:""}}}});
+  assert.equal(withSpecs.attacker_item_source,"sheet/form assumption");
+  for(let i=0;i<2;i++){
+    assert.ok(withSpecs.scenarios[i].normal.max_hp>lost.scenarios[i].normal.max_hp);
+    assert.ok(withSpecs.scenarios[i].critical.max_hp>lost.scenarios[i].critical.max_hp);
+  }
+  const unknown=simulate(t,{...sheets,p2:[{...sheets.p2[0],ability:""}]});
+  assert.ok(unknown.scenarios.every(s=>s.normal===null&&s.critical===null));
+  const vest=simulate(t,sheets,new Map([["rillaboom",{species:"Rillaboom",ability:"Grassy Surge",item:"Assault Vest",nature:"Careful",sp:{spd:32}}]]));
+  assert.ok(vest.scenarios.every(s=>s.normal===null&&s.critical===null));
 });
