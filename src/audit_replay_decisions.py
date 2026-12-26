@@ -1,0 +1,274 @@
+"""Historical aggregate coverage and pre-turn invariance audit; no model scores."""
+import argparse
+from collections import Counter
+from datetime import date, datetime, timezone
+import hashlib
+import json
+import subprocess
+import time
+
+from src.collect_replays import TITLES, load_checkpoint
+from src.replay_parser import ROOT, ParseError, parse_dataset, parse_replay
+from src.replay_review import Timeline, public_log, review
+from src.review_mechanics import attach_mechanics, run_calculator
+
+HISTORICAL_END = date(2026, 12, 26)  # exclusive; pre-prospective only
+HISTORICAL_SOURCES = (
+    ROOT/"data/raw/reg_md.json",
+    ROOT/"data/raw/reg_md_bo1_older.json",
+    ROOT/"data/raw/reg_md_bo1.json",
+)
+GAMES_PER_FORMAT = 12
+SALT = "vgc-decision-coverage-audit-v1"
+KEYS = ("action_evidence", "joint_scenarios")
+
+# Closed reason vocabulary: never echo unknown output/exception text, private
+# species/move names, replay identifiers, or logs into aggregate audit artifacts.
+JOINT_REASONS = {
+    "No aligned conditional pre-turn action evidence.": "no_conditional_evidence",
+    "Unknown or unsupported recorded weather, field or side effect in this turn.": "unsupported_field_context",
+    "Incomplete active board.": "incomplete_board",
+    "Missing active Pokémon HP fraction.": "missing_hp",
+    "Missing or unsupported stat, accuracy or evasion stages.": "unsupported_stat_stages",
+    "A recorded status condition can interrupt actions or alter speed; unsupported.": "unsupported_status",
+    "An active species or form is absent from the Champions catalog.": "missing_catalog_species",
+    "Neutral HP or speed could not be constructed.": "neutral_hp_or_speed_unavailable",
+    "Both sides require a living active Pokémon.": "missing_living_side",
+    "Missing or oversized action evidence for an active Pokémon.": "missing_actor_evidence",
+    "At least one living active Pokémon has no supported conditional direct attack or Protect.": "actor_has_no_supported_action",
+    "Fewer than two supported paired choices are known for the selected side.": "fewer_than_two_own_choices",
+    "No supported paired opponent response is known before the turn.": "missing_opponent_choices",
+    "Conditional damage branches exceed the bounded per-turn scenario budget; no partial result.": "scenario_budget",
+    "Conditional scenario construction or calculation failed; no result inferred.": "construction_failed",
+}
+EVIDENCE_REASONS = {
+    "No aligned turn-start evidence.": "no_aligned_start",
+    "Roster evidence outside the bounded team shape.": "invalid_roster_shape",
+    "Prior-turn evidence is not an array.": "invalid_prior_turn_shape",
+    "Prior-turn evidence exceeds the bounded history limit.": "history_limit",
+    "Prior-turn identity is ambiguous (duplicate turn numbers).": "ambiguous_history",
+    "Prior-turn evidence exceeds the bounded event limit.": "event_limit",
+    "No bounded conditional candidates are supported by the available pre-turn evidence.": "no_conditional_candidate",
+}
+ACTOR_REASON_PREFIXES = {
+    "Actor identity or pinned species data": "uncertain_actor_or_catalog",
+    "More than four distinct": "possible_changed_moves",
+    "Current held-item or ability evidence": "uncertain_item_or_ability",
+    "Reported current item": "unknown_item",
+    "Reported current ability": "unknown_ability",
+    "A reported Choice item": "choice_lock",
+    "Recorded sleep/freeze": "sleep_or_freeze",
+    "Earlier directed Encore/Disable/Torment": "possible_move_lock",
+    "Earlier Imprison": "possible_imprison",
+    "Move is absent": "missing_move_catalog",
+    "Reported active Assault Vest": "assault_vest_blocks_protect",
+    "Assault Vest may": "possible_assault_vest_restriction",
+    "Earlier directed Taunt": "possible_taunt",
+    "Earlier executed moves exceed": "possible_changed_moves",
+    "Prankster-boosted directed status": "prankster_dark_immunity",
+    "Psychic Terrain protects": "psychic_terrain_priority_block",
+    "Earlier trapping attempt": "possible_trap",
+    "Reported opposing trapping ability": "possible_trap",
+    "Active opposing ": "opposing_priority_prevention",
+    "PP and current selectable": "general_pp_assumption",
+    "Unknown held item": "general_item_assumption",
+    "Unknown ability": "general_ability_assumption",
+    "Previously observed living reserve": "general_switch_assumption",
+}
+
+
+def category(value, allowed):
+    return value if isinstance(value,str) and value in allowed else "other"
+
+
+def action_reason(value):
+    if isinstance(value,str):
+        for prefix,key in ACTOR_REASON_PREFIXES.items():
+            if value.startswith(prefix):
+                return key
+    return "other_or_unclassified"
+
+
+def load_historical():
+    raw = {}
+    for path in HISTORICAL_SOURCES:
+        manifest=path.with_name(path.stem+"_manifest.json")
+        paths=(path,manifest)
+        before=[hashlib.sha256(p.read_bytes()).digest() for p in paths]
+        records,_=load_checkpoint(path,manifest)
+        if before!=[hashlib.sha256(p.read_bytes()).digest() for p in paths]:
+            raise ValueError("historical checkpoint changed while reading")
+        for key,value in records.items():
+            if datetime.fromtimestamp(value[0],timezone.utc).date()>=HISTORICAL_END:
+                raise ValueError("nonhistorical record supplied to coverage audit")
+            if key in raw and raw[key]!=value:
+                raise ValueError("conflicting historical replay record")
+            raw[key]=value
+    return raw
+
+
+def deterministic_sample(games):
+    """Hash-order accepted games; at most one per known BO3 series."""
+    result={domain:[] for domain in TITLES}
+    seen_series=set()
+    candidates=sorted(games,key=lambda g: hashlib.sha256((SALT+g.replay_sha256).encode()).digest())
+    for g in candidates:
+        if g.uploaded_at.date()>=HISTORICAL_END:
+            raise ValueError("nonhistorical replay in sample")
+        if g.result not in ("win","tie"):
+            continue
+        if g.format==TITLES["bo1"] and g.series_id is None:
+            domain="bo1"
+        elif g.format==TITLES["bo3"] and g.series_id and g.series_id not in seen_series:
+            domain="bo3"
+        else:
+            continue
+        if len(result[domain])>=GAMES_PER_FORMAT:
+            continue
+        result[domain].append(g)
+        if domain=="bo3":
+            seen_series.add(g.series_id)
+    if any(len(v)!=GAMES_PER_FORMAT for v in result.values()):
+        raise ValueError("insufficient historical accepted groups for fixed sample")
+    return result
+
+
+def count_turn(row, counts):
+    """Count a physical turn once; action instances include distinct targets."""
+    evidence,joint = (row[k] for k in KEYS)
+    if any(type(v.get("available")) is not bool for v in (evidence,joint)):
+        raise ValueError("invalid decision result availability")
+    if evidence.get("mode")!="preturn-conditional-evidence" or joint.get("mode")!="replay-neutral-joint-v1":
+        raise ValueError("unexpected decision contract")
+    counts["integrated_turns"]+=1
+    counts["evidence_available_turns"]+=int(evidence["available"])
+    counts["joint_available_turns"]+=int(joint["available"])
+    if joint["available"] and not evidence["available"]:
+        raise ValueError("joint available without evidence")
+    if not evidence["available"]:
+        counts["evidence_unavailable:"+EVIDENCE_REASONS.get(evidence.get("reason"),"other")]+=1
+    if not joint["available"]:
+        counts["joint_unavailable:"+JOINT_REASONS.get(joint.get("reason"),"other_engine_decline")]+=1
+    else:
+        e=joint["enumeration"]
+        counts["joint_included_own_profiles"]+=e["own_included"]
+        counts["joint_included_opponent_profiles"]+=e["opponent_included"]
+        counts["joint_omitted_own_profiles"]+=e["omitted_own"]
+        counts["joint_omitted_opponent_profiles"]+=e["omitted_opponent"]
+    any_reserves=False
+    for a in evidence["actors"]:
+        counts["actor_instances"]+=1
+        counts["actor_instances_with_conditional_actions"]+=int(any(m.get("status")=="conditional" for m in a["actions"]))
+        counts["actor_instances_with_reserve_evidence"]+=int(bool(a["reserve_evidence"]))
+        any_reserves |= bool(a["reserve_evidence"])
+        counts["unsupported_move_instances"]+=len(a["unsupported_moves"])
+        for action in a["actions"]:
+            status=category(action.get("status"),("conditional","unsupported","blocked"))
+            kind=category(action.get("kind"),("attack","protect","switch"))
+            source=category(action.get("source"),("imported team","team sheet","earlier observed","earlier observed reserve"))
+            counts["action_instances"]+=1
+            counts["action_status:"+status]+=1
+            counts["action_kind:"+kind]+=1
+            counts["action_source:"+source]+=1
+            if status=="conditional":
+                counts["conditional_action_kind:"+kind]+=1
+            if status in ("unsupported","blocked"):
+                reasons={action_reason(r) for r in action.get("reasons",[])}
+                for reason in reasons:
+                    if not reason.startswith("general_"):
+                        counts["withheld_action_reason:"+reason]+=1
+    counts["turns_with_reserve_evidence"]+=int(any_reserves)
+
+
+def prefix_payload(log,perspective,target_turn):
+    """Rebuild the same production input with current events and future turns absent."""
+    safe=public_log(log)
+    parsed=parse_replay("audit",[0,safe],"historical audit")
+    sheets={side:[{"species":m.species,"moves":list(m.set_data.moves) if m.set_data else [],
+                   "item":m.set_data.held_item if m.set_data else None,
+                   "ability":m.set_data.ability if m.set_data else None}
+                   for m in members] for side,members in parsed.sides.items()}
+    timeline=Timeline(perspective,mechanics=True)
+    for line in safe.splitlines():
+        timeline.feed(line)
+        if timeline.turn and timeline.turn["turn"]==target_turn:
+            break
+    turns=[{k:t[k] for k in ("turn","start","start_context","events")} for t in [*timeline.turns, *([timeline.turn] if timeline.turn else [])]]
+    if not turns or turns[-1]["turn"]!=target_turn or turns[-1]["events"]:
+        raise ValueError("cannot isolate requested pre-turn prefix")
+    return {"perspective":perspective,"sheets":sheets,"turns":turns}
+
+
+def audit_one(log,counts):
+    counts["selected_games"]+=1
+    try:
+        report=review(log,"p1")
+    except ParseError:
+        counts["review_rejected_games"]+=1
+        return
+    counts["reviewed_games"]+=1
+    counts["reviewed_turns"]+=len(report["turns"])
+    attach_mechanics(report,log)
+    if not report.get("mechanics",{}).get("available"):
+        counts["mechanics_unavailable_games"]+=1
+        counts["mechanics_unavailable_turns"]+=len(report["turns"])
+        return
+    counts["integrated_games"]+=1
+    counts["games_with_any_evidence"]+=int(any(t["mechanics"]["action_evidence"]["available"] for t in report["turns"]))
+    counts["games_with_any_joint"]+=int(any(t["mechanics"]["joint_scenarios"]["available"] for t in report["turns"]))
+    for t in report["turns"]:
+        count_turn(t["mechanics"],counts)
+        band="opening" if t["turn"]<=3 else "middle" if t["turn"]<=6 else "late"
+        counts["phase_turns:"+band]+=1
+        counts["phase_evidence:"+band]+=int(t["mechanics"]["action_evidence"]["available"])
+        counts["phase_joint:"+band]+=int(t["mechanics"]["joint_scenarios"]["available"])
+    # Check a predetermined middle-index turn for every integrated replay,
+    # against the raw log's strictly earlier protocol prefix. No outcome use.
+    selected=report["turns"][len(report["turns"])//2]
+    counts["prefix_checks_attempted"]+=1
+    try:
+        payload=prefix_payload(log,"p1",selected["turn"])
+        prefix=run_calculator(payload)
+        if (not isinstance(prefix,list) or len(prefix)!=len(payload["turns"])
+                or prefix[-1]["turn"]!=selected["turn"]):
+            raise ValueError("misaligned decision result")
+        if all(prefix[-1][k]==selected["mechanics"][k] for k in KEYS):
+            counts["prefix_checks_matched"]+=1
+            counts["prefix_checks_joint_available"]+=int(prefix[-1]["joint_scenarios"]["available"])
+        else:
+            counts["prefix_checks_mismatch"]+=1
+    except (ParseError, OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        counts["prefix_checks_unavailable"]+=1
+
+
+def run():
+    start=time.monotonic()
+    raw=load_historical()
+    games,quality=parse_dataset(raw,"private historical checkpoint")
+    selected=deterministic_sample(games)
+    report={"audit":"historical-decision-coverage-v1","selection":"12 SHA-256 ordered completed games per format, one game per BO3 series; p1 only, no imported team",
+            "raw_records":len(raw),"parser_accepted":quality["accepted"],"domains":{}}
+    for domain,group in selected.items():
+        counts=Counter()
+        for g in group:
+            audit_one(raw[g.battle_id][1],counts)
+        report["domains"][domain]=dict(sorted(counts.items()))
+    report["elapsed_seconds"]=round(time.monotonic()-start,2)
+    return report
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.parse_args()
+    try:
+        result=run()
+    except (ValueError,OSError,KeyError,TypeError,subprocess.SubprocessError):
+        parser.exit(2,"Historical decision audit could not complete safely; no aggregate report.\n")
+    print(json.dumps(result,indent=2))
+    if any(counts.get("prefix_checks_mismatch",0) or counts.get("prefix_checks_unavailable",0)
+           or not counts.get("prefix_checks_attempted",0) for counts in result["domains"].values()):
+        parser.exit(2,"Pre-turn invariance check failed or incomplete.\n")
+
+
+if __name__=="__main__":
+    main()

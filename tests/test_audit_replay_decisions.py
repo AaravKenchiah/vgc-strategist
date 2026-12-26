@@ -1,0 +1,83 @@
+"""Synthetic coverage and raw-log prefix tests; no private data required."""
+from collections import Counter
+from datetime import datetime,timezone
+import hashlib
+from types import SimpleNamespace
+import unittest
+
+from src.audit_replay_decisions import GAMES_PER_FORMAT, deterministic_sample, count_turn, prefix_payload
+from src.collect_replays import TITLES
+from test_replay_parser import fixture
+
+
+def game(n,domain,series=None,day=25):
+    return SimpleNamespace(battle_id=f"synthetic-{n}",replay_sha256=hashlib.sha256(str(n).encode()).hexdigest(),
+                           uploaded_at=datetime(2026,12,day,tzinfo=timezone.utc),result="win",
+                           format=TITLES[domain],series_id=series)
+
+
+class DecisionAuditTests(unittest.TestCase):
+    def test_deterministic_sample_uses_distinct_known_series(self):
+        games=[game(i,"bo1") for i in range(20)]
+        games += [game(100+i,"bo3",f"series-{i//2}") for i in range(30)]
+        games += [game(999,"bo3"),game(998,"bo1","invalid-series")]
+        a=deterministic_sample(games)
+        b=deterministic_sample(list(reversed(games)))
+        self.assertEqual(a,b)
+        self.assertEqual(len(a["bo1"]),GAMES_PER_FORMAT)
+        self.assertEqual(len({g.series_id for g in a["bo3"]}),GAMES_PER_FORMAT)
+        self.assertNotIn(None,{g.series_id for g in a["bo3"]})
+
+    def test_nonhistorical_record_refuses_sampling(self):
+        with self.assertRaisesRegex(ValueError,"nonhistorical"):
+            deterministic_sample([game(1,"bo1",day=26)])
+
+    def test_raw_prefix_omits_current_future_actions_and_outcome(self):
+        log=fixture().replace("Reg M-B","Reg M-D (Bo3)")
+        altered=log.replace("|turn|2","|turn|2\n|move|p1a: Gamma|New Test Move|p2a: Iota")
+        altered=altered.replace("|win|Player One","|win|Player Two")
+        a=prefix_payload(log,"p1",2)
+        b=prefix_payload(altered,"p1",2)
+        self.assertEqual(a,b)
+        self.assertEqual([t["turn"] for t in a["turns"]],[1,2])
+        self.assertEqual(a["turns"][-1]["events"],[])
+        self.assertTrue(a["turns"][0]["events"])
+        self.assertNotIn("result",a)
+
+    def test_aggregate_counts_and_unknown_reasons_do_not_echo(self):
+        row={"action_evidence":{"available":True,"mode":"preturn-conditional-evidence","actors":[
+              {"actions":[{"status":"conditional","kind":"attack","source":"team sheet"},
+                          {"status":"blocked","kind":"protect","source":"earlier observed",
+                           "reasons":["Reported active Assault Vest prevents selecting Protect.",
+                                      "PP and current selectable move list are not reconstructed.",
+                                      "unrecognized private payload marker"]}],
+               "unsupported_moves":[{}],"reserve_evidence":[{}]}]},
+             "joint_scenarios":{"available":False,"mode":"replay-neutral-joint-v1",
+                                "reason":"unrecognized private payload marker"}}
+        counts=Counter()
+        count_turn(row,counts)
+        self.assertEqual(counts["integrated_turns"],1)
+        self.assertEqual(counts["evidence_available_turns"],1)
+        self.assertEqual(counts["joint_available_turns"],0)
+        self.assertEqual(counts["action_status:conditional"],1)
+        self.assertEqual(counts["conditional_action_kind:attack"],1)
+        self.assertEqual(counts["withheld_action_reason:assault_vest_blocks_protect"],1)
+        self.assertEqual(counts["withheld_action_reason:other_or_unclassified"],1)
+        self.assertEqual(counts["joint_unavailable:other_engine_decline"],1)
+        self.assertNotIn("private payload",str(counts))
+
+    def test_joint_result_requires_evidence_and_counts_profiles(self):
+        result={"action_evidence":{"available":True,"mode":"preturn-conditional-evidence","actors":[]},
+                "joint_scenarios":{"available":True,"mode":"replay-neutral-joint-v1",
+                    "enumeration":{"own_included":2,"opponent_included":1,"omitted_own":3,"omitted_opponent":4}}}
+        counts=Counter()
+        count_turn(result,counts)
+        self.assertEqual(counts["joint_included_own_profiles"],2)
+        self.assertEqual(counts["joint_omitted_opponent_profiles"],4)
+        result["action_evidence"]["available"]=False
+        with self.assertRaisesRegex(ValueError,"without evidence"):
+            count_turn(result,Counter())
+
+
+if __name__=="__main__":
+    unittest.main()

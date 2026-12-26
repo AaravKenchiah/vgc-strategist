@@ -1,0 +1,45 @@
+# Historical decision evidence coverage audit
+
+Research-only smoke audit of the new `action_evidence` and replay-linked `joint_scenarios` integrations. This is not a probability benchmark, legality validation, coaching score, or independent test of predictive accuracy.
+
+## Reproduce locally
+
+```sh
+python -m src.audit_replay_decisions
+python -m unittest discover -s tests -p test_audit_replay_decisions -v
+```
+
+The read-only audit uses the three existing, manifest-checked M-D raw checkpoints, explicitly rejecting uploads on or after December 26 UTC. It does not use the prospective collector/window, frozen models, post-cutoff records, AWS, or external requests. Input: 413 unique raw records, 406 accepted by the existing parser. Select 12 completed games per format by a fixed salted replay-content SHA-256 order; use at most one game in each known BO3 series. Assess p1 only, no imported team; actual starting sheet evidence is preserved. Run the existing local Python review and Node calculator integration. Report only aggregate counts, categorical reasons and elapsed time. No IDs, logs, teams or outcomes are exported.
+
+## Verified historical run
+
+All 24 sampled games reconstructed with mechanics enabled. Wall time: 16.15 seconds in the development environment. Five synthetic audit tests passed.
+
+| Measure | BO1 | BO3 |
+|---|---:|---:|
+| Games | 12 | 12 |
+| Logged physical turns | 109 | 90 |
+| Games with any conditional action evidence | 11 | 12 |
+| Turns with any conditional action evidence | 49 (45.0%) | 87 (96.7%) |
+| Turns with reserve evidence | 25 | 35 |
+| Turns with joint scenarios | 0 (0.0%) | 2 (2.2%) |
+| Earlier-prefix invariance checks matched | 12/12 | 12/12 |
+
+Availability counts indicate the presence of at least one conditional candidate, **not** a complete or legal action list. Joint results have much stricter requirements: support for every living actor, supported field context and sufficient paired actions. Only 2 of 199 turns reached this stage. This low coverage is a useful development finding and must not be hidden by presenting the sandbox as a generally applicable replay analyzer.
+
+| Joint scenario unavailable reason | BO1 turns | BO3 turns |
+|---|---:|---:|
+| Unsupported recorded field/weather/side context | 16 | 48 |
+| No conditional pre-turn evidence | 60 | 3 |
+| At least one active actor lacks supported direct attack/Protect | 25 | 19 |
+| Active species or form missing from catalog | 5 | 14 |
+| Missing active HP | 3 | 1 |
+| Fewer than two supported own paired choices | 0 | 3 |
+
+Candidate records include targets and repeated sightings across turns, so counts are not distinct moves or distinct decisions. BO1: 185 candidate records (124 conditional, 61 unsupported), plus 447 outside-allowlist move records. BO3: 328 candidate records (269 conditional, 59 unsupported), plus 978 outside-allowlist move records. Most withheld candidate records were associated with uncertain actor identity or catalog coverage (57 BO1, 54 BO3, with overlapping reasons possible).
+
+## Prefix check and interpretation
+
+For each integrated game, select the predetermined middle-index turn independently of mechanics results. Re-feed the raw protocol only up to its turn-start marker, building the same mechanics payload as production and retaining only pre-start team sheets, earlier logged events and the selected start snapshot. The selected turn has no events, and all subsequent turns are removed. Compare both evidence and joint output exactly against the full replay. All 24 matched, including one available joint scenario. The five synthetic tests additionally verify deterministic series selection, date rejection, selected/future/outcome mutation invariance of the raw prefix, aggregate reason censorship and joint/evidence consistency.
+
+This is a targeted read-only invariance check, not a proof of leakage absence in every turn, all parser features, or the probability model. It does not validate the correctness of hypothetical damage, legality, action likelihoods or the chosen alternatives. The small convenience sample is not population-representative; BO1 and BO3 differ in public sheet availability, and imported roster context could change coverage. Prioritize expanding safely supported direct moves and field-effect handling, catalog/form fidelity and explicit uncertainty before considering broader paired-action claims. The frozen independent future model evaluation is unaffected.

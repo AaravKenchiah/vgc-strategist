@@ -50,6 +50,7 @@ Completed: repository setup, tested replay ETL, PostgreSQL relational model, ana
 - [[Prospective Collection|Date-gated private prospective collection]]
 - [[Joint Action Scenarios|Explicit paired-action scenario sandbox]]
 - [[Replay Decision Scenarios|Conditional pre-turn replay comparison]]
+- [[Decision Coverage Audit|Historical coverage and pre-turn invariance audit]]
 - [[UI Design|Replay workspace design and accessibility]]
 - [[Session Log|Session checkpoints and progress]]
 
