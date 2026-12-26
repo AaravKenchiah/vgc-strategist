@@ -88,3 +88,35 @@ used for sprite import. CSP permits blob images only in the image directive.
 
 Validation: 39 frontend tests; desktop/mobile browser visual verification
 remains pending. Model and cloud infrastructure unchanged.
+
+## Approved illustrated forest replay
+
+The user approved a cream and vermilion game companion mockup with a woodland
+clearing taking most of the viewport, a compact turn coach to the right,
+playback beneath the scene, and small team-preview strips. The new local
+forest-arena.webp is an original generated environment asset, compressed to WebP
+and served from an explicit local static allowlist. The illustration is not
+reconstructed terrain or battle positioning. No existing game art or sprite
+assets were bundled or remotely requested.
+
+The turn coach summarizes observed faint exchanges and review flags or an
+exploratory model shift; it does not grade actions or claim a causal alternative.
+Probability estimates use the existing model, and the after-turn gauge is
+shown only when a following observed turn-start estimate exists. The final
+outcome is observed rather than a fabricated forecast. Full probability chart,
+field conditions, event evidence, conditional alternatives and mechanics are
+available under native disclosures. Preview rosters use only the recorded
+preview; they do not imply who was selected or in reserve. Eligible local
+sprite images apply to both active slots and preview strips, with exact-form
+matching and monogram fallback. Playback advances through observed turn starts
+on a timer, never inventing move animations or intermediate battle states.
+
+A free/noncommercial purpose alone does not establish permission to redistribute
+artwork. The Smogon sprite repository differentiates its MIT code license and
+sprite artwork rights. Retain the authorized local import rather than hotlinking
+or distributing those files. No external dependencies or AWS requests.
+
+Validation: 46 frontend tests and 122 JavaScript tests overall passed;
+141 Python tests discovered (134 passed, seven optional skips). The new
+forest HTTP route is same-origin only with the existing restrictive CSP.
+Actual desktop and mobile rendering remains unverified in this workspace.

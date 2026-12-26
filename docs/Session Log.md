@@ -330,3 +330,15 @@ updated: 2026-12-25
 - Added seven frontend sprite import regressions and a CSP regression check.
 - Desktop and mobile visual browser verification remains pending.
 - No AWS requests or dataset/model changes.
+
+## 2026-12-25 | Approved forest replay mockup
+
+- Implemented the approved original forest illustration and minimal cream/red
+  replay interface, turn playback, short evidence-based coaching, observable
+  preview roster strips and on-demand detailed analytics.
+- Local authorized sprite selection now also populates matching preview slots.
+  No third-party sprite art is distributed or requested.
+- Preserved the model, no fabricated final probabilities or inferred reserves.
+- Browser visual QA remains pending; no model, dataset or cloud changes.
+- Validation: 46 frontend tests, 122 JavaScript tests overall, 141 Python tests
+  discovered (134 passed, seven optional skips).

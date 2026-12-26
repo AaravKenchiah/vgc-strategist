@@ -81,6 +81,7 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [x] Restructure the review into an editorial workspace with sidebar, central arena and turn-analysis rail.
 - [x] Adapt the supplied Figma Community Pokédex and type-icon visual references into original type-themed battle profiles.
 - [x] Replace the editorial dashboard with a game-style arena and optional local sprite import.
+- [x] Implement the approved original forest arena, minimal coaching, playback and preview roster with details on demand.
 - [ ] Verify redesigned UI in a real desktop and mobile browser.
 - [ ] Validate legal replay actions and damage inputs before ranking paired alternatives or coaching ratings.
 - [x] Build bounded standalone paired-action scenarios with explicit switches, conditional Protect, discrete damage and response-specific HP/KO envelopes ([[Joint Action Scenarios]]).

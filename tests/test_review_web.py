@@ -204,6 +204,14 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(directives["default-src"],["'none'"])
         self.assertEqual(self.request("/sprites/pikachu.png",method="GET")[0],404)
 
+    def test_original_forest_asset_local_only(self):
+        status, body, headers = self.request("/forest-arena.webp", method="GET")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Type"], "image/webp")
+        self.assertEqual(body[:4], b"RIFF")
+        self.assertEqual(body[8:12], b"WEBP")
+        self.assertEqual(self.request("/forest-arena.webp", method="GET", headers={"Host": "malicious.invalid"})[0], 403)
+
     def test_local_origin_and_static_allowlist(self):
         self.assertEqual(self.request("/",method="GET")[0],200)
         self.assertEqual(self.request("/demo.log",method="GET")[0],200)

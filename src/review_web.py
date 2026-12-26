@@ -14,7 +14,8 @@ MAX_REQUEST = MAX_BYTES
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
           "/style.css": ("style.css", "text/css; charset=utf-8"),
-          "/demo.log": ("demo.log", "text/plain; charset=utf-8")}
+          "/demo.log": ("demo.log", "text/plain; charset=utf-8"),
+          "/forest-arena.webp": ("forest-arena.webp", "image/webp")}
 
 
 def analyze(payload, model, bo1_model=None, mechanics=False):

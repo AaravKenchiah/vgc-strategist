@@ -5,6 +5,7 @@ const percent = x => typeof x === "number" ? (x * 100).toFixed(1) + "%" : "—";
 const pp = x => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x * 100).toFixed(1) + " pp";
 const human = x => String(x).replaceAll("_", " ").replace(/^./, c => c.toUpperCase());
 let report = null, selected = 0, current = null, busy = false, pointsOnCanvas = [], largestDrop = null, roadmapButtons = new Map();
+let playbackTimer = null;
 const resultLabel = result => result === "win" ? "Victory" : result === "loss" ? "Defeat" : "Tie";
 function setStatus(text, error = false) { $("status").textContent = text; $("status").classList.toggle("error", error); }
 function loading(flag, reviewing = false) {
@@ -15,6 +16,7 @@ function loading(flag, reviewing = false) {
 const getSide = () => document.querySelector('input[name="side"]:checked').value;
 async function submitReplay(input) {
   if (busy) return;
+  stopPlayback();
   loading(true,true); setStatus("Analyzing completed replay…");
   try {
     const team = input.demo ? "" : $("team-text").value.trim();
@@ -52,6 +54,36 @@ async function loadDemo(){
   catch{setStatus("Example unavailable.",true);}
 }
 $("demo").addEventListener("click",loadDemo);
+$("new-replay").addEventListener("click",()=>{
+  stopPlayback();$("setup-disclosure").open=true;$("file").focus();
+});
+function stopPlayback(){
+  if(playbackTimer!==null){clearInterval(playbackTimer);playbackTimer=null;}
+  $("play-turns").setAttribute("aria-pressed","false");
+  $("play-turns").setAttribute("aria-label","Play turns");
+  $("play-turns").textContent="▶";
+}
+$("play-turns").addEventListener("click",()=>{
+  if(!report||busy)return;
+  if(playbackTimer!==null){stopPlayback();return;}
+  if(selected===report.turns.length-1)selectTurn(0);
+  if(report.turns.length<2)return;
+  $("play-turns").setAttribute("aria-pressed","true");
+  $("play-turns").setAttribute("aria-label","Pause turns");
+  $("play-turns").textContent="Ⅱ";
+  playbackTimer=setInterval(()=>{
+    if(!report||selected>=report.turns.length-1){stopPlayback();return;}
+    selectTurn(selected+1,true);
+    if(selected===report.turns.length-1)stopPlayback();
+  },1500);
+});
+for(const id of ["coach-details","coach-alternatives"]){
+  $(id).addEventListener("click",()=>{$("deep-review").open=true;});
+}
+document.querySelectorAll("#workspace-nav [data-target]").forEach(link=>{
+  link.addEventListener("click",()=>{if(link.dataset.target!=="battle-workspace")$("deep-review").open=true;});
+});
+$("probability-details").addEventListener("toggle",draw);
 document.querySelectorAll('input[name="side"]').forEach(n=>n.addEventListener("change",()=>{if(current)submitReplay(current);}));
 $("prev").addEventListener("click",()=>selectTurn(selected-1));
 $("next").addEventListener("click",()=>selectTurn(selected+1));
@@ -66,6 +98,8 @@ $("turn-buttons").addEventListener("keydown",e=>{
 });
 function render(demo) {
   $("results").hidden = false;
+  $("deep-review").open=false;$("probability-details").open=false;
+  renderRoster();
   $("drop-metric").hidden = !report.probability_model.available;
   $("source").textContent = demo ? "Synthetic example · not a real battle" : "Uploaded replay";
   $("format").textContent = report.format;
@@ -83,6 +117,7 @@ function render(demo) {
   $("chart-title").textContent = report.probability_model.available ? "Win probability" : "Turn analysis";
   $("chart-subtitle").hidden = !report.probability_model.available;
   $("chart-wrap").hidden = !report.probability_model.available;
+  $("probability-details").hidden = !report.probability_model.available;
   renderChartData(report.turns,report.probability_model.available);
   if(!report.probability_model.available)pointsOnCanvas=[];
   $("chart-footer").hidden = !report.probability_model.available;
@@ -101,7 +136,8 @@ function render(demo) {
   renderRoadmap(report.turns,largestDrop,report.probability_model.available);
   selectTurn(changes.length ? changes[0].i : 0);
 }
-function selectTurn(i){
+function selectTurn(i,fromPlayback=false){
+  if(!fromPlayback)stopPlayback();
   if(!report || i<0 || i>=report.turns.length)return;
   selected=i;
   updateRoadmapSelection(i);
@@ -121,12 +157,13 @@ function selectTurn(i){
   [...$("chart-data-rows").children].forEach((row,j)=>{
     row.classList.toggle("is-selected",i===j);row.setAttribute("aria-current",String(i===j));
   });
-  $("prev").disabled=i===0;$("next").disabled=i===report.turns.length-1;
+  $("prev").disabled=i===0;$("next").disabled=i===report.turns.length-1;$("play-turns").disabled=report.turns.length<2;
   $("board-title").textContent="Before turn "+t.turn;
   $("events-title").textContent="Turn "+t.turn+" events";
   $("event-count").textContent=t.events.length+" events";
   renderOutlook(t, report.turns[i+1]);
   renderTurnDigest(t);
+  renderCoach(t,report.turns[i+1]);
   renderExplanation(t);
   renderMechanics(t);
   renderAlternatives(t);
@@ -191,7 +228,55 @@ async function validSpriteHeader(file,extension){
   }catch{return false;}
 }
 function refreshSpriteBoard(){
-  if(report?.turns?.[selected])renderBoard(report.turns[selected],report.perspective);
+  if(report?.turns?.[selected]){renderBoard(report.turns[selected],report.perspective);renderRoster();}
+}
+function renderRoster(){
+  const other=report?.perspective==="p1"?"p2":"p1";
+  let total=0;
+  for(const [id,side] of [["player-roster",report?.perspective],["opponent-roster",other]]){
+    const entries=report?.preview?.[side]||[];
+    $(id).replaceChildren(...entries.filter(m=>typeof m.species==="string"&&m.species.trim()).map(m=>{
+      total++;
+      const item=el("span",undefined,"roster-mon");item.setAttribute("title",m.species);item.setAttribute("aria-label",m.species);item.setAttribute("role","img");
+      const fallback=el("span",Array.from(m.species).filter(c=>/[A-Za-z0-9]/.test(c)).slice(0,2).join("").toUpperCase(),"roster-initials");fallback.setAttribute("aria-hidden","true");
+      const url=localSprites.get(spriteKey(m.species));
+      if(url){
+        const img=el("img",undefined,"roster-sprite");img.setAttribute("alt","");img.setAttribute("aria-hidden","true");
+        img.addEventListener("error",()=>item.replaceChildren(fallback));img.src=url;item.append(img);
+      }else item.append(fallback);
+      return item;
+    }));
+  }
+  $("roster-strips").hidden=total===0;
+}
+function renderCoach(t,next){
+  $("coach-turn").textContent="Turn "+t.turn;
+  const ownFaints=(t.events||[]).filter(e=>e.kind==="faint"&&e.slot?.slice(0,2)===report.perspective);
+  const enemyFaints=(t.events||[]).filter(e=>e.kind==="faint"&&e.slot&&e.slot.slice(0,2)!==report.perspective);
+  const points=t.review_points||[];
+  const drop=report.probability_model.available&&Number.isFinite(t.change_to_next_turn)&&t.change_to_next_turn<0;
+  let title="Review the turn", body="Explore the recorded actions and board state.";
+  if(ownFaints.length>enemyFaints.length){
+    title="A difficult exchange";
+    body=(ownFaints.length===1&&ownFaints[0].species?ownFaints[0].species+" fainted.":"Your side lost more Pokémon this turn.")+" Inspect possible defensive options and the recorded actions.";
+  }else if(points.some(p=>p.category==="critical_hit_received")){
+    title="Critical hit";body="A critical hit was recorded against your side. Consider randomness before judging the decision.";
+  }else if(points.length){
+    title="Worth reviewing";body=points[0].explanation||"Inspect the recorded events before judging the decision.";
+  }else if(drop){
+    title="Momentum shifted";body="The model estimate fell across this turn. Review the intervening events; this is not proof of a misplay.";
+  }else if(enemyFaints.length>ownFaints.length){
+    title="A favorable exchange";body="The opponent lost more Pokémon this turn. Review the recorded actions.";
+  }else if(t.events?.length){
+    title="Battle in progress";body="No flagged observations on this turn. Inspect the recorded actions if needed.";
+  }
+  $("coach-heading").textContent=title;$("coach-text").textContent=body;
+  const alternative=!!t.mechanics?.alternatives?.available, paired=!!t.mechanics?.joint_scenarios?.available;
+  $("coach-alternatives").hidden=!alternative&&!paired;
+  $("coach-alternatives").href=alternative?"#alternative-panel":"#joint-panel";
+  const value=report.probability_model.available?next?.estimated_win_probability_at_start:null;
+  const meter=$("advantage-meter");meter.hidden=!(Number.isFinite(value)&&value>=0&&value<=1);
+  if(!meter.hidden){meter.max=1;meter.value=value;}
 }
 function spriteStatus(text){$("sprite-status").textContent=text;}
 function revokeSprites(map){for(const url of map.values())URL.revokeObjectURL(url);}
@@ -415,8 +500,8 @@ function renderOutlook(t, next){
   $("turn-delta").textContent=typeof delta==="number"?pp(delta):"—";
   $("turn-delta").className=delta===null?"":delta>0?"positive":delta<0?"negative":"neutral";
   $("outlook-note").textContent=!next
-    ?"Battle ended. The final result is observed, not a model estimate."
-    :available?"After = start of turn "+next.turn+", including intervening events and replacements."
+    ?"Battle ended. The final result is observed, not a model estimate. Earlier estimates are exploratory."
+    :available?"Exploratory estimate, not a move grade. After = start of turn "+next.turn+", including intervening events and replacements."
     :"Probability estimates are unavailable for this replay.";
 }
 function renderFactors(container, factors, change){
@@ -867,31 +952,31 @@ function draw(){
   const y=p=>top+(1-p)*h,x=i=>l+(report.turns.length===1?w/2:i*w/(report.turns.length-1));
   c.font="12px system-ui";c.textBaseline="middle";
   if(selected<report.turns.length-1){
-    c.fillStyle="#233e47";
+    c.fillStyle="#efddcc";
     c.fillRect(x(selected),top,x(selected+1)-x(selected),h);
   }
   for(const p of [0,.25,.5,.75,1]){
-    c.strokeStyle=p===.5?"#8193a9":"#34435b";c.setLineDash(p===.5?[4,5]:[]);c.beginPath();c.moveTo(l,y(p));c.lineTo(W-r,y(p));c.stroke();c.fillStyle="#aebcd0";c.textAlign="right";c.fillText(Math.round(p*100)+"%",l-8,y(p));
+    c.strokeStyle=p===.5?"#776c61":"#c7bcae";c.setLineDash(p===.5?[4,5]:[]);c.beginPath();c.moveTo(l,y(p));c.lineTo(W-r,y(p));c.stroke();c.fillStyle="#554b41";c.textAlign="right";c.fillText(Math.round(p*100)+"%",l-8,y(p));
   }
   c.setLineDash([]);pointsOnCanvas=report.turns.map((t,i)=>[x(i),y(t.estimated_win_probability_at_start)]);
   if(pointsOnCanvas.length>1){
-    const gradient=c.createLinearGradient(0,top,0,H);gradient.addColorStop(0,"#7cebdc28");gradient.addColorStop(1,"#7cebdc00");
+    const gradient=c.createLinearGradient(0,top,0,H);gradient.addColorStop(0,"#b83b2028");gradient.addColorStop(1,"#b83b2000");
     c.beginPath();c.moveTo(pointsOnCanvas[0][0],H-bottom);for(const [a,b] of pointsOnCanvas)c.lineTo(a,b);c.lineTo(pointsOnCanvas.at(-1)[0],H-bottom);c.closePath();c.fillStyle=gradient;c.fill();
   }
-  c.beginPath();pointsOnCanvas.forEach(([a,b],i)=>i?c.lineTo(a,b):c.moveTo(a,b));c.strokeStyle="#7cebdc";c.lineWidth=2.5;c.stroke();
-  c.lineWidth=1;c.strokeStyle="#aebcd0";c.setLineDash([3,4]);
+  c.beginPath();pointsOnCanvas.forEach(([a,b],i)=>i?c.lineTo(a,b):c.moveTo(a,b));c.strokeStyle="#a8321a";c.lineWidth=2.5;c.stroke();
+  c.lineWidth=1;c.strokeStyle="#554b41";c.setLineDash([3,4]);
   for(const boundary of [pointsOnCanvas[selected],pointsOnCanvas[selected+1]].filter(Boolean)){
     c.beginPath();c.moveTo(boundary[0],top);c.lineTo(boundary[0],H-bottom);c.stroke();
   }
   c.setLineDash([]);
   if(pointsOnCanvas[selected+1]){
-    c.strokeStyle="#e4fff9";c.lineWidth=3.5;c.beginPath();
+    c.strokeStyle="#70301f";c.lineWidth=3.5;c.beginPath();
     c.moveTo(...pointsOnCanvas[selected]);c.lineTo(...pointsOnCanvas[selected+1]);c.stroke();
   }
   for(const [i,[a,b]] of pointsOnCanvas.entries()){
     const boundary=i===selected||i===selected+1;
-    c.fillStyle=boundary?"#e4fff9":"#7cebdc";c.beginPath();c.arc(a,b,boundary?5:3,0,Math.PI*2);c.fill();
-    if(i===0||i===pointsOnCanvas.length-1||i%Math.ceil(pointsOnCanvas.length/Math.max(2,Math.floor(w/48)))===0){c.fillStyle="#aebcd0";c.textAlign="center";c.fillText("T"+report.turns[i].turn,a,H-10);}
+    c.fillStyle=boundary?"#70301f":"#a8321a";c.beginPath();c.arc(a,b,boundary?5:3,0,Math.PI*2);c.fill();
+    if(i===0||i===pointsOnCanvas.length-1||i%Math.ceil(pointsOnCanvas.length/Math.max(2,Math.floor(w/48)))===0){c.fillStyle="#554b41";c.textAlign="center";c.fillText("T"+report.turns[i].turn,a,H-10);}
   }
 }
 $("chart").addEventListener("click",e=>{
@@ -930,7 +1015,7 @@ function markTeamEdited(){
   $("team-summary").replaceChildren();
   teamStatus("");
   // A previous report must not be presented as if it used the newly edited team.
-  if(report&&!current?.demo){report=null;current=null;$("results").hidden=true;syncWorkspaceNav();setStatus("Team changed. Analyze the replay again.");}
+  if(report&&!current?.demo){stopPlayback();report=null;current=null;$("results").hidden=true;syncWorkspaceNav();setStatus("Team changed. Analyze the replay again.");}
 }
 function selectProfile(name){
   const p=readProfiles().find(x=>x.name===name);

@@ -299,3 +299,13 @@ URLs, exact species/form matching, bounded input sizes and fallback monograms.
 Allow blob URLs in the image CSP directive only; do not upload or persist
 sprite files. The game-style layout replaces permanent sidebar navigation
 without changing the model or reconstruction contract.
+
+### Illustrated replay first, analytics on demand
+
+Adopt the developer-approved woodland mockup as a distinct game companion
+interface. The forest illustration is an original local asset; the viewport
+shows observed active state rather than simulating a game or asserting exact
+positions. Keep evidence prompts brief and preserve all detailed analysis
+behind native disclosures. Playback advances only recorded turn-start states;
+roster strips show observed preview only. Keep original artwork separate from
+user-authorized, session-scoped sprite imports and avoid third-party requests.

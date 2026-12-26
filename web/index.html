@@ -13,18 +13,12 @@
   <header class="game-shell-header" aria-label="Replay workspace">
     <div class="game-topbar">
     <div class="sidebar-brand">
-      <div class="brand"><span class="brand-mark" aria-hidden="true">V</span><span>VGC<br><strong>Strategist</strong></span></div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true">VGC</span><strong>Strategist</strong></div>
     </div>
-    <nav id="workspace-nav" class="workspace-nav" aria-label="Review sections" hidden>
-      <a href="#battle-workspace" data-target="battle-workspace">Battle <span aria-hidden="true">↗</span></a>
-      <a href="#review-roadmap" data-target="review-roadmap">Turning points <span aria-hidden="true">↗</span></a>
-      <a href="#turn-evidence" data-target="turn-evidence">Turn evidence <span aria-hidden="true">↗</span></a>
-      <a href="#explanation" data-target="explanation">Estimate factors <span aria-hidden="true">↗</span></a>
-      <a href="#alternative-panel" data-target="alternative-panel">Move comparisons <span aria-hidden="true">↗</span></a>
-      <a href="#joint-panel" data-target="joint-panel">Paired scenarios <span aria-hidden="true">↗</span></a>
-      <a href="#mechanics-panel" data-target="mechanics-panel">Mechanics <span aria-hidden="true">↗</span></a>
-    </nav>
+
+    <span class="topbar-title" aria-hidden="true">Replay review</span>
     <div class="sidebar-footer"><span class="dot" aria-hidden="true"></span>Local analysis</div>
+    <button id="new-replay" type="button" class="primary">New replay</button>
     </div>
     <div class="game-setup">
   <details id="setup-disclosure" class="setup-panel" open>
@@ -78,29 +72,27 @@
   <section id="results" hidden aria-labelledby="format">
     <div class="review-masthead">
     <div class="review-head"><div><span id="source" class="source"></span><h2 id="format"></h2></div><span id="outcome" class="tag outcome"></span></div>
-    <div class="stats" aria-label="Replay summary">
-      <article class="metric"><span>Logged turns</span><strong id="turn-count"></strong></article>
-      <article id="drop-metric" class="metric drop-metric">
-        <div><span>Largest estimated drop</span><strong id="drop"></strong><small id="drop-label"></small></div>
-        <button id="jump-drop" class="text-button" type="button" hidden>Review turn <span aria-hidden="true">→</span></button>
-      </article>
-      <article class="metric"><span>Observed review points</span><strong id="point-count"></strong></article>
-    </div>
     </div>
     <section id="battle-workspace" class="battle-workspace" aria-label="Battle and analysis">
-        <div class="turn-nav">
-          <div class="turn-nav-label"><span id="turn-position">Turn selection</span></div>
-          <div class="turn-controls"><button class="secondary" id="prev" aria-label="Previous turn" type="button">‹</button><div id="turn-buttons" role="group" aria-label="Select turn" aria-describedby="turn-position"></div><button class="secondary" id="next" aria-label="Next turn" type="button">›</button></div>
-        </div>
       <div class="stage-layout">
-      <section class="board-panel" aria-labelledby="board-title">
-        <div class="panel-header"><div><h2 id="board-title">Turn state</h2><p>Publicly observed at turn start</p></div></div>
-        <div id="boards" class="battle-board" aria-label="Active battle roster"></div>
-        <div id="conditions" class="conditions"></div>
-      </section>
-      <section class="chart-panel" aria-labelledby="chart-title">
-        <div class="analysis-estimate">
-        <div class="panel-header"><div><h2 id="chart-title">Estimated win probability</h2><p id="chart-subtitle">Turn-start estimates</p></div><span class="tag subtle" id="model-tag"></span></div>
+        <div class="scene-column">
+          <section class="board-panel" aria-labelledby="board-title">
+            <div class="arena-label"><h2 id="board-title" class="sr-only">Turn state</h2><span id="turn-position">Turn selection</span></div>
+            <div id="boards" class="battle-board" aria-label="Active battle roster; publicly observed turn-start state"></div>
+          </section>
+          <div class="turn-nav" aria-label="Replay playback">
+            <div class="turn-controls">
+              <button class="secondary playback-control" id="prev" aria-label="Previous turn" type="button"><span aria-hidden="true">|◀</span></button>
+              <button class="secondary playback-control" id="play-turns" aria-label="Play turns" type="button"><span aria-hidden="true">▶</span></button>
+              <button class="secondary playback-control" id="next" aria-label="Next turn" type="button"><span aria-hidden="true">▶|</span></button>
+              <div id="turn-buttons" role="group" aria-label="Select turn" aria-describedby="turn-position"></div>
+            </div>
+          </div>
+        </div>
+        <section class="coach-panel" aria-labelledby="coach-heading">
+          <p id="coach-turn" class="coach-turn"></p>
+          <h2 id="coach-heading"></h2>
+          <p id="coach-text" class="coach-text"></p>
         <div class="turn-outlook" id="turn-outlook" aria-live="polite" aria-atomic="true">
           <h3 id="outlook-title">Turn outlook</h3>
           <div class="outlook-grid">
@@ -109,10 +101,46 @@
             <div><span id="after-label">After turn</span><strong id="after-prob">—</strong></div>
             <div class="outlook-delta"><span>Net change</span><strong id="turn-delta">—</strong></div>
           </div>
+          <progress id="advantage-meter" class="advantage-meter" max="1" value="0" aria-label="Estimated win probability after selected turn" hidden></progress>
           <p id="outlook-note" class="hint"></p>
         </div>
+          <p id="no-model" class="notice" hidden></p>
+          <a id="coach-alternatives" class="primary coach-action" href="#alternative-panel" hidden>Explore alternatives</a>
+          <a id="coach-details" class="review-link coach-link" href="#turn-evidence">Inspect battle details</a>
+          <p class="hint scene-scope">Battlefield is an illustration; positions and state reflect the recorded turn start.</p>
+        </section>
+      </div>
+      <div id="roster-strips" class="roster-strips" hidden>
+        <section class="roster-side"><h3>Player</h3><div id="player-roster" class="roster-items"></div></section>
+        <section class="roster-side"><h3>Opponent</h3><div id="opponent-roster" class="roster-items"></div></section>
+      </div>
+    </section>
+    <details id="deep-review" class="deep-review">
+      <summary class="disclosure-summary">Detailed analysis</summary>
+    <div class="stats" aria-label="Replay summary">
+      <article class="metric"><span>Logged turns</span><strong id="turn-count"></strong></article>
+      <article id="drop-metric" class="metric drop-metric">
+        <div><span>Largest estimated drop</span><strong id="drop"></strong><small id="drop-label"></small></div>
+        <button id="jump-drop" class="text-button" type="button" hidden>Review turn <span aria-hidden="true">→</span></button>
+      </article>
+      <article class="metric"><span>Observed review points</span><strong id="point-count"></strong></article>
+    </div>
+
+    <nav id="workspace-nav" class="workspace-nav" aria-label="Review sections" hidden>
+      <a href="#battle-workspace" data-target="battle-workspace">Battle <span aria-hidden="true">↗</span></a>
+      <a href="#review-roadmap" data-target="review-roadmap">Turning points <span aria-hidden="true">↗</span></a>
+      <a href="#turn-evidence" data-target="turn-evidence">Turn evidence <span aria-hidden="true">↗</span></a>
+      <a href="#explanation" data-target="explanation">Estimate factors <span aria-hidden="true">↗</span></a>
+      <a href="#alternative-panel" data-target="alternative-panel">Move comparisons <span aria-hidden="true">↗</span></a>
+      <a href="#joint-panel" data-target="joint-panel">Paired scenarios <span aria-hidden="true">↗</span></a>
+      <a href="#mechanics-panel" data-target="mechanics-panel">Mechanics <span aria-hidden="true">↗</span></a>
+    </nav>
+      <details id="probability-details" class="probability-details">
+        <summary class="disclosure-summary">Win probability timeline</summary>
+        <section class="chart-panel" aria-labelledby="chart-title">
+        <div class="analysis-estimate">
+        <div class="panel-header"><div><h2 id="chart-title">Estimated win probability</h2><p id="chart-subtitle">Turn-start estimates</p></div><span class="tag subtle" id="model-tag"></span></div>
         <div id="chart-wrap"><canvas id="chart" role="img" aria-label="Estimated win probability at turn starts; exact values available in the data table below"></canvas></div>
-        <p id="no-model" class="notice" hidden></p>
         <div id="chart-footer" class="legend"><span class="legend-item"><span class="legend-line"></span> Your estimate</span><span class="legend-item"><span class="threshold"></span> 50%</span><span class="legend-item"><span class="interval-key"></span> Selected turn</span></div>
         <p id="model-note" class="hint model-note">Exploratory model, not independently validated. A probability change is not proof of a misplay.</p>
         <details class="chart-data" id="chart-data">
@@ -120,14 +148,14 @@
           <table class="data-table"><caption class="sr-only">Estimated win probability at the start of each logged turn, with the change to the next logged turn</caption><thead><tr><th scope="col">Turn</th><th scope="col">Estimate</th><th scope="col">Change</th></tr></thead><tbody id="chart-data-rows"></tbody></table>
         </details>
         </div>
+        </section>
+      </details>
+      <details class="field-conditions"><summary class="disclosure-summary">Weather and field conditions</summary><div id="conditions" class="conditions"></div></details>
         <section id="turn-digest" class="turn-digest" aria-labelledby="turn-digest-title">
           <h3 id="turn-digest-title">Recorded actions</h3>
           <ol id="turn-digest-list"></ol>
           <a class="review-link" href="#turn-evidence">View full turn evidence <span aria-hidden="true">↓</span></a>
         </section>
-      </section>
-      </div>
-    </section>
     <div class="evidence-workspace">
       <section id="review-roadmap" class="roadmap evidence-section" aria-labelledby="roadmap-title">
         <div class="panel-header">
@@ -216,6 +244,7 @@
       </section>
     </div>
     <section class="caveats evidence-section"><details><summary>Model scope and reconstruction limitations</summary><ul id="limitations"></ul><p id="untracked"></p></details></section>
+    </details>
   </section>
     <footer>Independent educational project · Completed battles only · Replays stay on this computer</footer>
   </main>

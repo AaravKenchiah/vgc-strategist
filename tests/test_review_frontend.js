@@ -15,7 +15,7 @@ function frontend(storage=new Map(), fetchMock=()=>new Promise(()=>{}), extraGlo
     calls.push([key,...args]);
     if (key==="createLinearGradient") return {addColorStop(){}};
   }});
-  function node(tag){return {tagName:typeof tag==="string"?tag.toUpperCase():undefined,textContent:"",className:"",value:"",hidden:false,classList:{toggle(){}},children:[],attributes:{},setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;},getBoundingClientRect(){return {left:10,right:60,width:50,height:44};},listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},append(...items){for(const item of items){if(item&&typeof item==="object")item.parentNode=this;}this.children.push(...items)},replaceChildren(...items){for(const item of this.children){if(item&&typeof item==="object")item.parentNode=null;}this.children=[];this.append(...items);},replaceWith(...items){if(!this.parentNode)return;const p=this.parentNode,i=p.children.indexOf(this);if(i<0)return;p.children.splice(i,1,...items);for(const item of items){if(item&&typeof item==="object")item.parentNode=p;}this.parentNode=null;},remove(){this.replaceWith();}};}
+  function node(tag){return {tagName:typeof tag==="string"?tag.toUpperCase():undefined,textContent:"",className:"",value:"",hidden:false,classList:{toggle(){}},children:[],attributes:{},setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;},scrollIntoView(options){this.scrolledIntoView=options||true;},getBoundingClientRect(){return {left:10,right:60,width:50,height:44};},listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},append(...items){for(const item of items){if(item&&typeof item==="object")item.parentNode=this;}this.children.push(...items)},replaceChildren(...items){for(const item of this.children){if(item&&typeof item==="object")item.parentNode=null;}this.children=[];this.append(...items);},replaceWith(...items){if(!this.parentNode)return;const p=this.parentNode,i=p.children.indexOf(this);if(i<0)return;p.children.splice(i,1,...items);for(const item of items){if(item&&typeof item==="object")item.parentNode=p;}this.parentNode=null;},remove(){this.replaceWith();}};}
   function getElementById(id) {
     if(missingIds.has(id))return null;
     assert.ok(html.includes('id="'+id+'"'), "missing HTML target: "+id);
@@ -975,5 +975,195 @@ test("superseded sprite import revokes its partially created URLs without distur
   assert.equal(classes(spriteCard(board,"Primarina"),"mon-sprite")[0].src,currentURL);
   a.evaluate("clearLocalSprites()");
   assert.deepEqual(a.revoked,[staleURL,currentURL]);
+  assertNoExternalSpriteActivity(a);
+});
+
+function forestFixture(n=3,available=false){
+  return {
+    perspective:"p1",format:"Regulation M-D",result:"win",turn_count:n,
+    limitations:[],untracked_mechanic_counts:{},review_point_counts:{},
+    probability_model:available?{available:true,domain:"bo1"}:{available:false,reason:"No model"},
+    preview:{p1:[{species:"Heatran",disclosed:true},{species:"Sneasler",disclosed:false}],
+      p2:[{species:"Primarina",disclosed:false},{species:"Salamence-Mega",disclosed:true}]},
+    turns:Array.from({length:n},(_,i)=>({
+      turn:i+1,start:{p1a:{species:"Heatran",hp_fraction:1-i*.1}},start_context:{},
+      events:[{kind:"move",slot:"p1a",species:"Heatran",move:"Protect"}],review_points:[],
+      estimated_win_probability_at_start:.8-i*.2,
+      ...(i<n-1?{change_to_next_turn:-.2}:{})
+    }))
+  };
+}
+function timerFrontend(fixture=forestFixture()){
+  const active=new Map(), scheduled=[], cleared=[];
+  let nextTimer=1;
+  const setInterval=(fn,delay)=>{const id=nextTimer++;active.set(id,fn);scheduled.push({id,delay});return id;};
+  const clearInterval=id=>{active.delete(id);cleared.push(id);};
+  const a=frontend(new Map(),()=>new Promise(()=>{}),{setInterval,clearInterval,forestReport:fixture});
+  a.evaluate("report=forestReport;render(false)");
+  return {...a,active,scheduled,cleared,tick(){for(const [id,fn] of [...active])if(active.has(id))fn();}};
+}
+
+test("playback advances selected turns, stops at the last turn, and can replay from the beginning",()=>{
+  const a=timerFrontend(),{getElementById:el,evaluate:run}=a;
+  const play=el("play-turns"),click=()=>play.listeners.click();
+  assert.equal(run("selected"),0);
+  assert.equal(a.active.size,0,"must not autoplay on load");
+  assert.equal(play.attributes["aria-label"],"Play turns");
+  assert.equal(play.attributes["aria-pressed"],"false");
+  click();
+  assert.equal(a.active.size,1);
+  assert.ok(a.scheduled[0].delay>=500);
+  assert.equal(play.attributes["aria-label"],"Pause turns");
+  assert.equal(play.attributes["aria-pressed"],"true");
+  a.tick();
+  assert.equal(run("selected"),1);
+  assert.match(el("turn-position").textContent,/Turn 2/);
+  assert.equal(el("coach-turn").textContent,"Turn 2");
+  a.tick();
+  assert.equal(run("selected"),2);
+  assert.equal(a.active.size,0,"playback must end at final logged turn");
+  assert.equal(play.attributes["aria-pressed"],"false");
+  assert.equal(play.attributes["aria-label"],"Play turns");
+  assert.equal(el("next").disabled,true);
+  a.tick();assert.equal(run("selected"),2);
+  click();assert.equal(run("selected"),0);
+  assert.equal(a.active.size,1);
+  click();assert.equal(a.active.size,0);
+  assert.equal(run("selected"),0);
+});
+
+test("manual turn controls, new replay setup and replay replacement cancel playback",()=>{
+  const a=timerFrontend(),{getElementById:el,evaluate:run}=a;
+  const play=el("play-turns"),click=()=>play.listeners.click();
+  click();a.tick();assert.equal(run("selected"),1);
+  el("prev").listeners.click();assert.equal(a.active.size,0);assert.equal(run("selected"),0);
+  click();el("turn-buttons").children[2].listeners.click();assert.equal(a.active.size,0);assert.equal(run("selected"),2);
+  click();el("new-replay").listeners.click();
+  assert.equal(a.active.size,0);
+  assert.equal(el("setup-disclosure").open,true);
+  assert.equal(el("file").focused,true);
+  click();assert.equal(a.active.size,1);
+  run("render(false)");
+  assert.equal(a.active.size,0,"new render stops stale playback");
+  run("busy=true");click();assert.equal(a.active.size,0);run("busy=false");
+  run("report.turns=report.turns.slice(0,1);render(false)");
+  assert.equal(play.disabled,true);
+  click();assert.equal(a.active.size,0);
+});
+
+test("coaching distinguishes observed faints, critical hits, recorded signals and model shifts",()=>{
+  const {evaluate:run,getElementById:el}=frontend();
+  run(`report={perspective:"p2",probability_model:{available:true}};
+    renderCoach({turn:3,events:[{kind:"faint",slot:"p2a",species:"Heatran"}],
+      review_points:[],change_to_next_turn:-.4},{estimated_win_probability_at_start:.2})`);
+  assert.equal(el("coach-turn").textContent,"Turn 3");
+  assert.match(el("coach-heading").textContent,/exchange/i);
+  assert.match(el("coach-text").textContent,/Heatran fainted/);
+  assert.doesNotMatch(el("coach-text").textContent,/you misplayed|wrong move|would have won/i);
+  assert.equal(el("advantage-meter").hidden,false);
+  assert.equal(el("advantage-meter").value/el("advantage-meter").max,.2);
+  run(`renderCoach({turn:4,events:[],change_to_next_turn:-.1,
+      review_points:[{category:"critical_hit_received",explanation:"Critical hit."}]},{estimated_win_probability_at_start:0})`);
+  assert.match(el("coach-heading").textContent,/critical hit/i);
+  assert.match(el("coach-text").textContent,/randomness/i);
+  assert.equal(el("advantage-meter").hidden,false,"0% is a valid estimate");
+  assert.equal(el("advantage-meter").value,0);
+  run(`renderCoach({turn:5,events:[],review_points:[
+    {category:"missed_move",explanation:"Heatran missed."}]},{estimated_win_probability_at_start:.4})`);
+  assert.match(el("coach-text").textContent,/Heatran missed/);
+  run(`renderCoach({turn:6,events:[],review_points:[],change_to_next_turn:-.3},undefined)`);
+  assert.match(el("coach-heading").textContent,/momentum|shift/i);
+  assert.match(el("coach-text").textContent,/not proof of a misplay/i);
+  assert.equal(el("advantage-meter").hidden,true,"terminal outcome not an estimated after-turn probability");
+  run(`report.probability_model.available=false;renderCoach({turn:7,events:[],
+    review_points:[],change_to_next_turn:-.8},{estimated_win_probability_at_start:.1})`);
+  assert.doesNotMatch(el("coach-heading").textContent,/momentum|shift|critical|exchange/i);
+  assert.doesNotMatch(el("coach-text").textContent,/Heatran|model estimate fell/);
+  assert.equal(el("advantage-meter").hidden,true);
+});
+
+test("conditional alternatives and detail links open the evidence disclosure without exposing unavailable analysis",()=>{
+  const a=timerFrontend(),{evaluate:run,getElementById:el,navLinks}=a;
+  const detail=el("deep-review"),alternative=el("coach-alternatives");
+  assert.equal(detail.open,false);
+  assert.equal(el("probability-details").open,false);
+  assert.equal(alternative.hidden,true);
+  assert.equal(el("coach-details").hidden,false);
+  el("coach-details").listeners.click();assert.equal(detail.open,true);
+  detail.open=false;
+  run(`renderCoach({turn:2,mechanics:{alternatives:{available:true}}})`);
+  assert.equal(alternative.hidden,false);assert.equal(alternative.href,"#alternative-panel");
+  alternative.listeners.click();assert.equal(detail.open,true);
+  detail.open=false;
+  run(`renderCoach({turn:3,mechanics:{alternatives:{available:false},joint_scenarios:{available:true}}})`);
+  assert.equal(alternative.hidden,false);assert.equal(alternative.href,"#joint-panel");
+  alternative.listeners.click();assert.equal(detail.open,true);
+  run(`renderCoach({turn:4,mechanics:{joint_scenarios:{available:false}}})`);
+  assert.equal(alternative.hidden,true);
+  detail.open=false;
+  navLinks.find(link=>link.dataset.target==="turn-evidence").listeners.click();
+  assert.equal(detail.open,true);
+  detail.open=false;
+  navLinks.find(link=>link.dataset.target==="battle-workspace").listeners.click();
+  assert.equal(detail.open,false);
+});
+
+test("opening the probability disclosure redraws the chart only from existing model data",()=>{
+  const a=timerFrontend(forestFixture(3,true));
+  const {getElementById:el,calls,evaluate:run}=a;
+  calls.length=0;
+  el("probability-details").open=true;el("probability-details").listeners.toggle();
+  assert.ok(calls.some(c=>c[0]==="arc"),"canvas redraw should occur when opened");
+  assert.deepEqual(el("chart-data-rows").children.map(row=>row.children[1].textContent),["80.0%","60.0%","40.0%"]);
+  calls.length=0;
+  run("report.probability_model.available=false");
+  el("probability-details").listeners.toggle();
+  assert.equal(calls.length,0);
+});
+
+test("roster strips reflect the actual preview in original order and never invent unseen entries",()=>{
+  const a=timerFrontend(),{getElementById:el,evaluate:run}=a;
+  const labels=id=>el(id).children.map(n=>n.attributes["aria-label"]);
+  assert.equal(el("roster-strips").hidden,false);
+  assert.deepEqual(labels("player-roster"),["Heatran","Sneasler"]);
+  assert.deepEqual(labels("opponent-roster"),["Primarina","Salamence-Mega"]);
+  for(const id of ["player-roster","opponent-roster"])
+    for(const mon of el(id).children){
+      assert.equal(mon.attributes.role,"img");
+      assert.equal(mon.attributes.title,mon.attributes["aria-label"]);
+      assert.equal(classes(mon,"roster-initials")[0].attributes["aria-hidden"],"true");
+    }
+  run('report.perspective="p2";renderRoster()');
+  assert.deepEqual(labels("player-roster"),["Primarina","Salamence-Mega"]);
+  assert.deepEqual(labels("opponent-roster"),["Heatran","Sneasler"]);
+  run('report.preview={p1:[{species:"Sneasler"}],p2:[]};renderRoster()');
+  assert.equal(el("roster-strips").hidden,false);
+  assert.deepEqual(labels("player-roster"),[]);
+  assert.deepEqual(labels("opponent-roster"),["Sneasler"]);
+  run("delete report.preview;renderRoster()");
+  assert.equal(el("roster-strips").hidden,true);
+  assert.deepEqual(labels("player-roster"),[]);
+  assert.deepEqual(labels("opponent-roster"),[]);
+});
+
+test("roster artwork uses the same local exact form mapping and falls back on decode error or clear",async()=>{
+  const a=spriteHarness([spriteFile("Salamence.png"),spriteFile("heatran.png")]);
+  const {evaluate:run,getElementById:el}=a;
+  run(`report={perspective:"p1",preview:{p1:[{species:"Heatran"}],p2:[{species:"Salamence-Mega"}]},
+    turns:[{start:{p1a:{species:"Heatran",hp_fraction:1}}}]};selected=0;renderRoster()`);
+  await run("loadLocalSprites(spriteFixtures)");
+  assert.equal(classes(el("player-roster"),"roster-sprite").length,1);
+  assert.equal(classes(el("opponent-roster"),"roster-sprite").length,0);
+  const sprite=classes(el("player-roster"),"roster-sprite")[0];
+  assert.equal(sprite.src,a.created[1].url);
+  assert.equal(sprite.attributes["aria-hidden"],"true");
+  assert.equal(sprite.alt??sprite.attributes.alt,"");
+  sprite.listeners.error();
+  assert.equal(classes(el("player-roster"),"roster-sprite").length,0);
+  assert.equal(classes(el("player-roster"),"roster-initials")[0].textContent,"HE");
+  run("renderRoster();clearLocalSprites()");
+  assert.equal(classes(el("player-roster"),"roster-sprite").length,0);
+  assert.equal(classes(el("boards"),"mon-sprite").length,0);
+  assert.ok(a.created.every(x=>a.revoked.includes(x.url)));
   assertNoExternalSpriteActivity(a);
 });

@@ -165,12 +165,18 @@ separate BO1 model can be loaded with `--bo1-model /path/to/model.json`;
 the existing `--model` argument still selects the BO3 model. A model
 must be evaluated on its own domain; no cross-format substitution.
 
+The forest replay interface provides previous/play/next controls, a compact
+turn coaching prompt and before/after estimates. Detailed analysis opens the
+original chart, event evidence, mechanics and conditional comparisons.
+Preview rosters show publicly recorded species, not inferred reserves.
+
 Optional local sprite images: expand Replay setup, then Optional local sprites.
 Select PNG/WebP files you have permission to use, named for their exact species
 or form (for example, `salamence.png`, `arcanine-hisui.png`, or
 `salamence-mega.png`). The files stay in the current tab and are not uploaded
 or saved. Importing another valid batch replaces the collection; Clear sprites
-restores the original monograms. No third-party sprite artwork is bundled.
+restores the original monograms. Both active slots and preview roster use exact
+form matching. No third-party sprite artwork is bundled.
 
 ### AWS data lake (deployed and verified)
 
