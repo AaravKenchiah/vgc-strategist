@@ -29,3 +29,19 @@ data/processed/*
 
 # Local mechanics dependencies
 node_modules/
+
+# Private credentials, exported checkpoints and replay uploads
+.aws/
+.ssh/
+*.pem
+*.key
+*.p12
+*.pfx
+*.tfstate
+*.tfstate.*
+credentials.json
+secrets.json
+*.zip
+*.bundle
+/review-model*.json
+/Gen*VGC*.html
