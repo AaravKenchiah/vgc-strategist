@@ -45,3 +45,6 @@ secrets.json
 *.bundle
 /review-model*.json
 /Gen*VGC*.html
+
+# Optional user-authorized sprite checkout (never commit artwork)
+/.local/

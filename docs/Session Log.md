@@ -342,3 +342,14 @@ updated: 2026-12-25
 - Browser visual QA remains pending; no model, dataset or cloud changes.
 - Validation: 46 frontend tests, 122 JavaScript tests overall, 141 Python tests
   discovered (134 passed, seven optional skips).
+
+## 2026-12-25 | Authorized local sprite pack
+
+- Developer confirmed permission to use source sprite art. Added opt-in sparse
+  checkout and automatic local sprite lookup; ignored the local checkout.
+- No artwork was committed, no review uploads sent externally, and no model,
+  dataset or cloud infrastructure changes were made.
+- Tests: 49 frontend tests, 125 JavaScript tests overall, 146 Python tests
+  discovered (139 passed, seven optional skips). Verified actual source headers
+  and exact lookup for Sneasler front/back/icon and Charizard Mega X/front icon
+  samples. Desktop/mobile browser visual QA and full Mac checkout remain pending.

@@ -2,15 +2,19 @@
 import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import re
 from pathlib import Path
 
 from src.replay_parser import ROOT, ParseError
 from src.replay_review import MAX_BYTES, decode_replay, review
 from src.review_inference import annotate, validate_model
 from src.review_mechanics import attach_mechanics, validate_team, TeamImportError
+from src.sprite_pack import SpritePack
 
 WEB = ROOT / "web"
 MAX_REQUEST = MAX_BYTES
+DEFAULT_SPRITE_PACK = ROOT / ".local" / "smogon-sprites"
+SPRITE_ROUTE = re.compile(r"/sprite-pack/(front|back|icon)/([a-z0-9]{1,100})\Z")
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
           "/app.js": ("app.js", "text/javascript; charset=utf-8"),
           "/style.css": ("style.css", "text/css; charset=utf-8"),
@@ -35,7 +39,8 @@ def analyze(payload, model, bo1_model=None, mechanics=False):
     return annotate(report, model)
 
 
-def handler(model, bo1_model=None, mechanics=False):
+def handler(model, bo1_model=None, mechanics=False, sprite_pack=None):
+    pack = sprite_pack if isinstance(sprite_pack, SpritePack) else SpritePack(sprite_pack)
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
             # Browsers may open speculative sockets before sending any HTTP bytes.
@@ -69,6 +74,15 @@ def handler(model, bo1_model=None, mechanics=False):
         def do_GET(self):
             if not self.local():
                 return self.send_json(403, {"error": "Local access only."})
+            if self.path == "/api/sprites":
+                return self.send_json(200, pack.manifest())
+            sprite = SPRITE_ROUTE.fullmatch(self.path)
+            if sprite:
+                asset = pack.read(*sprite.groups())
+                if asset is None:
+                    return self.send_json(404, {"error": "Not found."})
+                body, mime = asset
+                return self.send_bytes(200, body, mime)
             if self.path not in STATIC:
                 return self.send_json(404, {"error": "Not found."})
             name, mime = STATIC[self.path]
@@ -115,6 +129,7 @@ def main():
     parser.add_argument("--model", type=Path, help="Optional trusted portable JSON model")
     parser.add_argument("--bo1-model", type=Path, help="Optional trusted portable M-D BO1 JSON")
     parser.add_argument("--mechanics", action="store_true", help="Enable optional local Champions calculator (npm ci --prefix mechanics)")
+    parser.add_argument("--sprite-pack", type=Path, default=DEFAULT_SPRITE_PACK, help="Optional local authorized Smogon sprite checkout")
     args = parser.parse_args()
     model = validate_model(json.loads(args.model.read_text())) if args.model else None
     bo1_model = validate_model(json.loads(args.bo1_model.read_text())) if args.bo1_model else None
@@ -122,7 +137,7 @@ def main():
         parser.error("--model requires a BO3 model")
     if bo1_model is not None and bo1_model.get("domain") != "bo1":
         parser.error("--bo1-model requires a BO1 model")
-    with ThreadingHTTPServer(("127.0.0.1", args.port), handler(model, bo1_model, args.mechanics)) as http:
+    with ThreadingHTTPServer(("127.0.0.1", args.port), handler(model, bo1_model, args.mechanics, sprite_pack=args.sprite_pack)) as http:
         print(f"Replay review: http://127.0.0.1:{http.server_port} (local only)", flush=True)
         http.serve_forever()
 

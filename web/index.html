@@ -56,10 +56,11 @@
       </div>
     </details>
     <details class="sprite-panel">
-      <summary class="disclosure-summary">Optional local sprites</summary>
+      <summary class="disclosure-summary">Local sprite artwork</summary>
+      <p id="sprite-pack-status" class="hint" role="status" aria-live="polite">Checking for a local sprite pack…</p>
       <div class="sprite-controls">
-        <div class="file-field"><label for="sprite-files">Import your own authorized species images</label><input id="sprite-files" type="file" accept="image/png,image/webp" multiple><p class="hint">Use named PNG or WebP files, such as salamence.png. Images stay in your browser and are not uploaded.</p></div>
-        <button id="sprite-clear" type="button" class="secondary">Clear sprites</button>
+        <div class="file-field"><label for="sprite-files">Override with your own authorized species images</label><input id="sprite-files" type="file" accept="image/png,image/webp" multiple><p class="hint">Use named PNG or WebP files, such as salamence.png. Imported images override the local pack, stay in this browser tab, and are not uploaded.</p></div>
+        <button id="sprite-clear" type="button" class="secondary">Clear imported sprites</button>
       </div>
       <p id="sprite-status" class="hint" role="status" aria-live="polite"></p>
     </details>

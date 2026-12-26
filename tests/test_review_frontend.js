@@ -1167,3 +1167,57 @@ test("roster artwork uses the same local exact form mapping and falls back on de
   assert.ok(a.created.every(x=>a.revoked.includes(x.url)));
   assertNoExternalSpriteActivity(a);
 });
+
+test("automatic pack loads once, exact forms use correct front/back/icon views",async()=>{
+  const requests=[];
+  const {evaluate:run,getElementById:el}=frontend(new Map(),(url,options)=>{
+    requests.push([url,options]);
+    if(url==="/api/sprites")return Promise.resolve({ok:true,json:async()=>({
+      front:["salamence","arcaninehisui","sneasler"],back:["salamence"],icon:["sneasler"]})});
+    return new Promise(()=>{});
+  });
+  await run("spritePackReady");
+  run(`report={perspective:"p1",preview:{p1:[{species:"Sneasler"},{species:"Salamence"}],p2:[{species:"Arcanine-Hisui"}]},
+    turns:[{start:{p1a:{species:"Salamence",hp_fraction:1},p1b:{species:"Sneasler",hp_fraction:1},
+    p2a:{species:"Arcanine-Hisui",hp_fraction:1},p2b:{species:"Salamence-Mega",hp_fraction:1}}}]};selected=0;refreshSpriteBoard()`);
+  const board=el("boards");
+  assert.equal(classes(spriteCard(board,"Salamence"),"mon-sprite")[0].src,"/sprite-pack/back/salamence");
+  assert.equal(classes(spriteCard(board,"Sneasler"),"mon-sprite")[0].src,"/sprite-pack/front/sneasler");
+  assert.equal(classes(spriteCard(board,"Arcanine-Hisui"),"mon-sprite")[0].src,"/sprite-pack/front/arcaninehisui");
+  assert.equal(classes(spriteCard(board,"Salamence-Mega"),"mon-sprite").length,0);
+  assert.deepEqual(classes(el("player-roster"),"roster-sprite").map(x=>x.src),["/sprite-pack/icon/sneasler","/sprite-pack/front/salamence"]);
+  assert.equal(requests.filter(([url])=>url==="/api/sprites").length,1);
+  assert.ok(requests.every(([url])=>url.startsWith("/")&&!url.startsWith("//")));
+  assert.match(el("sprite-pack-status").textContent,/3 species or forms/);
+});
+
+test("pack override and decode fallback stay on exact species; clearing uses pack",async()=>{
+  const a=spriteHarness([spriteFile("salamence.png")]);
+  const {evaluate:run,getElementById:el}=a;
+  run(`spritePack=validatedSpritePack({front:["salamence"],back:["salamence"],icon:[]});
+    report={perspective:"p1",preview:{p1:[{species:"Salamence"}]},turns:[{start:{p1a:{species:"Salamence",hp_fraction:1}}}]};
+    selected=0;refreshSpriteBoard()`);
+  await run("loadLocalSprites(spriteFixtures)");
+  const card=()=>spriteCard(el("boards"),"Salamence");
+  let img=classes(card(),"mon-sprite")[0];assert.equal(img.src,a.created[0].url);
+  img.listeners.error();img=classes(card(),"mon-sprite")[0];assert.equal(img.src,"/sprite-pack/back/salamence");
+  img.listeners.error();img=classes(card(),"mon-sprite")[0];assert.equal(img.src,"/sprite-pack/front/salamence");
+  img.listeners.error();assert.equal(classes(card(),"mon-sprite").length,0);
+  assert.equal(classes(card(),"mon-emblem").length,1);
+  run("clearLocalSprites()");
+  assert.equal(classes(card(),"mon-sprite")[0].src,"/sprite-pack/back/salamence");
+  assert.equal(classes(el("player-roster"),"roster-sprite")[0].src,"/sprite-pack/front/salamence");
+  assertNoExternalSpriteActivity(a);
+});
+
+test("invalid or oversized sprite index fails closed",async()=>{
+  const {evaluate:run,getElementById:el}=frontend(new Map(),url=>url==="/api/sprites"
+    ?Promise.resolve({ok:true,json:async()=>({front:["https://example.invalid/x"],back:[],icon:[]})})
+    :new Promise(()=>{}));
+  await run("spritePackReady");
+  assert.match(el("sprite-pack-status").textContent,/unavailable/i);
+  assert.equal(run('spriteCandidates("sneasler","front").length'),0);
+  assert.throws(()=>run('validatedSpritePack({front:["../foo"],back:[],icon:[]})'),/Invalid sprite index/);
+  assert.throws(()=>run('validatedSpritePack({front:Array(20001).fill("a"),back:[],icon:[]})'),/Invalid sprite index/);
+  assert.throws(()=>run('validatedSpritePack({front:["a"],back:[],icon:null})'),/Invalid sprite index/);
+});

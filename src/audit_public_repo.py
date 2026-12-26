@@ -22,6 +22,7 @@ def reasons(path, content):
     name = p.name.lower()
     private = (
         any(part.lower() in {".aws", ".ssh"} for part in p.parts)
+        or (p.parts[:1] == (".local",))
         or (name.startswith(".env") and name != ".env.example")
         or name in {"credentials.json", "secrets.json"}
         or p.suffix.lower() in {".pem", ".key", ".p12", ".pfx", ".zip", ".bundle", ".tfstate"}

@@ -120,3 +120,22 @@ Validation: 46 frontend tests and 122 JavaScript tests overall passed;
 141 Python tests discovered (134 passed, seven optional skips). The new
 forest HTTP route is same-origin only with the existing restrictive CSP.
 Actual desktop and mobile rendering remains unverified in this workspace.
+
+## Optional automatic sprite pack
+
+The developer confirmed permission to use artwork from the Smogon sprite
+repository. A one-time opt-in sparse checkout under ignored .local/ supplies
+original assets without adding third-party art to the public project. The
+local server indexes only expected sprite directories, maps species/form
+names to exact normalized keys, and serves only indexed image routes.
+Battle slots prefer back sprites for the player's side and front sprites for
+the opponent, and the preview uses mini sprites when available. Manual imports
+still override individual entries. No external image requests are needed
+during review or replay upload. Missing forms retain the accessible monogram
+fallback; a preview does not infer which reserves were chosen.
+
+Verified representative real source files, including Sneasler front/back and
+vendor-suffixed icon, Charizard icon, and Mega Charizard X front. Automated
+validation: 49 frontend tests, 125 JavaScript tests overall; 146 Python tests
+(139 passed, seven optional skips). The user's Mac must still install the pack;
+actual browser visual QA and complete-checkout coverage remain pending.

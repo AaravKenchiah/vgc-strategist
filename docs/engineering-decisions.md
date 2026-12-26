@@ -309,3 +309,12 @@ positions. Keep evidence prompts brief and preserve all detailed analysis
 behind native disclosures. Playback advances only recorded turn-start states;
 roster strips show observed preview only. Keep original artwork separate from
 user-authorized, session-scoped sprite imports and avoid third-party requests.
+
+### Optional local sprite pack rather than a bundled artwork mirror
+
+Use explicitly authorized sprites from the developer's local sparse checkout.
+No transitive asset download during replay analysis, no hotlinking, no external
+asset requests, and no third-party sprite artwork added to the public index.
+Match observed species/forms exactly, serve only indexed local raster assets,
+and preserve manual imports as overrides. The startup index avoids one HTTP
+404 per missing species and keeps the browser's restrictive CSP unchanged.

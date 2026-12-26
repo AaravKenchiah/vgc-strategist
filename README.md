@@ -170,12 +170,33 @@ turn coaching prompt and before/after estimates. Detailed analysis opens the
 original chart, event evidence, mechanics and conditional comparisons.
 Preview rosters show publicly recorded species, not inferred reserves.
 
-Optional local sprite images: expand Replay setup, then Optional local sprites.
+### Optional automatic sprite pack
+
+If you have permission for the artwork, install the original
+[Smogon sprite repository](https://github.com/smogon/sprites) once:
+
+```bash
+bash scripts/install_sprites.sh
+python3 -m src.review_web --mechanics
+```
+
+The opt-in installer makes a shallow sparse checkout of the selected Gen 5
+battle art and Gen 6/8 roster icons into ignored
+`.local/smogon-sprites`. The repository's code license is separate
+from the artwork rights; retain its attribution and obtain authorization
+for your intended use. The loopback server indexes the local files on startup,
+with no external requests during analysis. Opponents prefer front sprites,
+your active Pokémon prefer back sprites, and preview rosters prefer mini
+sprites. Exact species/form matching avoids unrelated base-form artwork.
+Uncovered forms continue to use monograms. A custom local checkout can be
+selected with `--sprite-pack /path/to/sprites`.
+
+Optional per-file overrides: expand Replay setup, then Optional local sprites.
 Select PNG/WebP files you have permission to use, named for their exact species
 or form (for example, `salamence.png`, `arcanine-hisui.png`, or
 `salamence-mega.png`). The files stay in the current tab and are not uploaded
 or saved. Importing another valid batch replaces the collection; Clear sprites
-restores the original monograms. Both active slots and preview roster use exact
+restores available pack artwork or the original monograms. Both active slots and preview roster use exact
 form matching. No third-party sprite artwork is bundled.
 
 ### AWS data lake (deployed and verified)

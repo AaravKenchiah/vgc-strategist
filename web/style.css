@@ -132,6 +132,7 @@ legend { margin-bottom: 5px; }
 .sprite-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; padding: 0 0 10px; }
 .sprite-controls .file-field { flex: 1 1 280px; }
 #sprite-status:empty { display: none; }
+#sprite-pack-status { margin: 0 0 12px; }
 /* Report masthead and one shared turn timeline. */
 .review-masthead { display: flex; padding: 6px 24px; border-bottom: 1px solid var(--edge); flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; align-items: center; margin-bottom: 0; }
 .review-head { flex: 1 1 260px; display: flex; gap: 10px 12px; align-items: center; min-width: 0; }

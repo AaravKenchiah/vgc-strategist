@@ -204,10 +204,61 @@ const TYPE_MARKS = Object.freeze({
   Fighting:"≋", Poison:"∴", Ground:"▰", Flying:"⌁", Psychic:"⊙", Bug:"✣",
   Rock:"⬡", Ghost:"◌", Dragon:"◇", Dark:"◑", Steel:"□", Fairy:"✧"
 });
-// User-selected, authorized artwork only. Object URLs remain in this tab; no
-// file contents, names or URLs are sent to the review server or stored.
+// Authorized artwork: the loopback server advertises an optional local pack.
+// User-selected object URLs override it and remain in this tab; their contents,
+// names and URLs are not sent to the review API or persisted.
 const MAX_SPRITE_FILES=512, MAX_SPRITE_BYTES=512*1024, MAX_SPRITE_TOTAL=32*1024*1024;
 let localSprites=new Map(), spriteGeneration=0;
+const SPRITE_VIEWS=Object.freeze(["front","back","icon"]), MAX_PACK_KEYS=20000;
+let spritePack={front:new Set(),back:new Set(),icon:new Set()};
+function validatedSpritePack(data){
+  if(!data||typeof data!=="object"||Array.isArray(data))throw new Error("Invalid sprite index");
+  const result={};
+  for(const view of SPRITE_VIEWS){
+    const keys=data[view];
+    if(!Array.isArray(keys)||keys.length>MAX_PACK_KEYS||keys.some(k=>typeof k!=="string"||!/^[a-z0-9]{1,100}$/.test(k)))throw new Error("Invalid sprite index");
+    result[view]=new Set(keys);
+  }
+  return result;
+}
+async function loadSpritePack(){
+  try{
+    const response=await fetch("/api/sprites",{method:"GET",credentials:"same-origin",cache:"no-cache"});
+    if(!response.ok)throw new Error("Sprite index unavailable");
+    spritePack=validatedSpritePack(await response.json());
+    const count=new Set(SPRITE_VIEWS.flatMap(view=>[...spritePack[view]])).size;
+    $("sprite-pack-status").textContent=count?count+" species or forms available in the local sprite pack.": "No local sprite pack found. You can import authorized files below.";
+    refreshSpriteBoard();
+  }catch{
+    $("sprite-pack-status").textContent="Local sprite pack unavailable. You can still import your own authorized files.";
+  }
+}
+// A pack URL is constructed only from an exact advertised normalized key.
+// Never borrow a base-form image when the recorded form is missing.
+function spriteCandidates(species, preference){
+  const key=spriteKey(species);
+  if(!key)return [];
+  const urls=[];
+  if(localSprites.has(key))urls.push(localSprites.get(key));
+  const views=preference==="back"?["back","front"]:preference==="icon"?["icon","front"]:["front"];
+  for(const view of views)if(spritePack[view].has(key))urls.push("/sprite-pack/"+view+"/"+key);
+  return urls;
+}
+function mountSpeciesSprite(container,species,preference,cls,fallback,...tail){
+  const candidates=spriteCandidates(species,preference);
+  let next=0;
+  const renderNext=()=>{
+    if(next>=candidates.length){container.replaceChildren(fallback,...tail);return;}
+    const src=candidates[next++], img=el("img",undefined,cls);
+    let failed=false;
+    img.setAttribute("alt","");
+    img.setAttribute("aria-hidden","true");
+    img.addEventListener("error",()=>{if(!failed){failed=true;renderNext();}});
+    container.replaceChildren(img,...tail);
+    img.src=src;
+  };
+  renderNext();
+}
 function spriteKey(value){
   return typeof value==="string"?value.normalize("NFKD").toLowerCase()
     .replace(/♀/g,"f").replace(/♂/g,"m").replace(/[^a-z0-9]/g,""):"";
@@ -239,11 +290,7 @@ function renderRoster(){
       total++;
       const item=el("span",undefined,"roster-mon");item.setAttribute("title",m.species);item.setAttribute("aria-label",m.species);item.setAttribute("role","img");
       const fallback=el("span",Array.from(m.species).filter(c=>/[A-Za-z0-9]/.test(c)).slice(0,2).join("").toUpperCase(),"roster-initials");fallback.setAttribute("aria-hidden","true");
-      const url=localSprites.get(spriteKey(m.species));
-      if(url){
-        const img=el("img",undefined,"roster-sprite");img.setAttribute("alt","");img.setAttribute("aria-hidden","true");
-        img.addEventListener("error",()=>item.replaceChildren(fallback));img.src=url;item.append(img);
-      }else item.append(fallback);
+      mountSpeciesSprite(item,m.species,"icon","roster-sprite",fallback);
       return item;
     }));
   }
@@ -301,7 +348,7 @@ async function loadLocalSprites(files){
 }
 function clearLocalSprites(){
   ++spriteGeneration;revokeSprites(localSprites);localSprites=new Map();
-  $("sprite-files").value="";spriteStatus("Local sprites cleared.");refreshSpriteBoard();
+  $("sprite-files").value="";spriteStatus("Imported sprites cleared. Local pack images remain available.");refreshSpriteBoard();
 }
 $("sprite-files").addEventListener("change",()=>loadLocalSprites($("sprite-files").files));
 $("sprite-clear").addEventListener("click",clearLocalSprites);
@@ -325,14 +372,8 @@ function renderBoard(t,perspective){
       const initials=seen?Array.from(m.species).filter(c=>/[A-Za-z0-9]/.test(c)).slice(0,2).join("").toUpperCase():"";
       const emblem=el("span",initials||"—","mon-emblem");emblem.setAttribute("aria-hidden","true");
       label.append(el("strong",seen?m.species:"Not observed","mon-name"),el("small","Slot "+slot.slice(-1).toUpperCase(),"mon-slot"));
-      const url=seen?localSprites.get(spriteKey(m.species)):null;
-      if(url){
-        const img=el("img",undefined,"mon-sprite");
-        img.setAttribute("alt","");
-        img.setAttribute("aria-hidden","true");
-        img.addEventListener("error",()=>identity.replaceChildren(emblem,label));
-        img.src=url;identity.append(img,label);
-      }else identity.append(emblem,label);
+      if(seen)mountSpeciesSprite(identity,m.species,side===perspective?"back":"front","mon-sprite",emblem,label);
+      else identity.append(emblem,label);
       box.append(identity);
       if(!seen){grid.append(box);continue;}
       const catalog=t.mechanics?.boards?.find(b=>b.slot===slot&&b.species===m.species);
@@ -1083,3 +1124,4 @@ $("team-delete").addEventListener("click",()=>{
   catch{teamStatus("Could not delete profile from browser storage.",true);}
 });
 refreshProfiles();
+const spritePackReady=loadSpritePack();
