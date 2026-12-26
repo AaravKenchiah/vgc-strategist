@@ -1,14 +1,22 @@
 "use strict";
 // Parse a Champions Showdown text export, never execute or fetch imported text.
-const {Generations, Pokemon, toID} = require("@smogon/calc");
-const gen=Generations.get(0);
+const {Pokemon, toID} = require("@smogon/calc");
+const {gen}=require("./champions.cjs");
 const STATS={hp:"hp",atk:"atk",def:"def",spa:"spa",spd:"spd",spe:"spe"};
 const stat=(s)=>STATS[s.toLowerCase().replace(/[.\s]/g,"")];
 const zeros=()=>({hp:0,atk:0,def:0,spa:0,spd:0,spe:0});
 class TeamError extends Error {}
 function parseTeam(text){
   if(typeof text!=="string"||text.length>24000)throw new TeamError("Use a Showdown team text export (24,000 characters maximum).");
-  const blocks=text.trim().replace(/\r\n?/g,"\n").split(/\n[ \t]*\n+/);
+  const blocks=[];
+  // Extra blank lines inside copied sets (e.g. before Level) are harmless.
+  for(const chunk of text.trim().replace(/\r\n?/g,"\n").split(/\n[ \t]*\n+/)){
+    const part=chunk.trim();
+    if(!part)continue;
+    if(blocks.length&&/^(?:[-~]\s+|(?:Ability|Level|EVs|SPs?|Stat Points|IVs|Shiny|Happiness|Pokeball|Tera Type|Dynamax Level|Gigantamax):|[^\n]+ Nature(?:\n|$))/i.test(part)){
+      blocks[blocks.length-1]+="\n"+part;
+    }else blocks.push(part);
+  }
   if(blocks.length!==6)throw new TeamError("Import all six Pokémon, separated by blank lines.");
   const team=blocks.map((block,i)=>{
     const fail=msg=>{throw new TeamError("Pokémon "+(i+1)+": "+msg);};

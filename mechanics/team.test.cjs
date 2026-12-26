@@ -63,3 +63,15 @@ test("imported set offers four moves at turn one and uses supplied stats; oppone
   assert.equal(damage.scenario,"Imported starting set vs neutral opponent");
   assert.ok(damage.min>baseline.choices[0].options[0].targets[0].damage.min);
 });
+test("M-D supplement accepts new item and species, tolerates blank lines inside a set",()=>{
+  const patched=team.replace("Rillaboom\nAbility: Grassy Surge","Rillaboom @ Assault Vest\nAbility: Grassy Surge\n\n")
+    .replace("Garchomp\nAbility: Rough Skin","Heatran @ Shuca Berry\nAbility: Flash Fire")
+    .replace("- Earthquake\n- Protect\n- Dragon Claw\n- Rock Slide","- Magma Storm\n- Protect\n- Earth Power\n- Substitute");
+  const rows=parseTeam(patched);
+  assert.equal(rows.length,6);
+  assert.equal(rows[1].item,"Assault Vest");
+  assert.equal(rows[2].species,"Heatran");
+  assert.equal(rows[2].stats.hp,168);
+  assert.equal(rows[2].moves[0],"Magma Storm");
+  assert.throws(()=>parseTeam(patched.replace("Assault Vest","Unknown item")),/Unknown held item/);
+});

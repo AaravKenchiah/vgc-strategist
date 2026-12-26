@@ -11,7 +11,7 @@ Profiles are stored in localStorage, at most 20 named profiles in the current br
 
 ## Supported format
 
-Single-team text export, six unique species separated by blank lines with four moves and an Ability line each. Optional nickname, gender, held item, level 50, nature and allocation. Champions exports may label their allocation EVs or SPs; both are interpreted as Champions Stat Points (0–32 per stat, maximum 66 sum), not Scarlet/Violet EVs. Non-31 IVs are rejected. Omitted nature/allocation stays unknown rather than silently claiming an exact build. Cosmetic and unsupported format metadata are ignored; the pinned calculator validates recognized names, not complete learnset, item clause or tournament legality. Packed team strings, a URL and a multi-team export are not supported.
+Single-team text export, six unique species separated by blank lines (extra intra-set blank lines before metadata are tolerated) with four moves and an Ability line each. Optional nickname, gender, held item, level 50, nature and allocation. Champions exports may label their allocation EVs or SPs; both are interpreted as Champions Stat Points (0–32 per stat, maximum 66 sum), not Scarlet/Violet EVs. Non-31 IVs are rejected. Omitted nature/allocation stays unknown rather than silently claiming an exact build. Cosmetic and unsupported format metadata are ignored; the pinned calculator validates recognized names, not complete learnset, item clause or tournament legality. A narrow verified M-D supplement covers the newly added held items and Heatran entries; see [[Mechanics Review]] for its limits. Packed team strings, a URL and a multi-team export are not supported.
 
 ## Integration
 

@@ -76,7 +76,7 @@ def attach_mechanics(report, log, team=None):
         if team is not None:
             raise TeamImportError(INSTALL) from None
         return report
-    report["mechanics"] = {"available": True, "engine": "@smogon/calc 0.12.0 Champions",
+    report["mechanics"] = {"available": True, "engine": "@smogon/calc 0.12.0 Champions + M-D supplement v1",
                            "reason": None}
     if team is not None:
         report["mechanics"]["team_matched"] = True

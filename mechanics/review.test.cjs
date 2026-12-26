@@ -45,3 +45,20 @@ test("only sheet moves, earlier reveals and explicitly current moves appear",()=
   assert.equal(opts(2)[1].source,"earlier observed");
   assert.equal(opts(2)[1].used,false);
 });
+test("verified M-D supplement retains Champions formulas and original narrow catalog",()=>{
+  const {gen}=require("./champions.cjs"),{Pokemon,Move}=require("@smogon/calc");
+  assert.equal(gen.num,0);
+  for(const id of ["assaultvest","choiceband","choicespecs","weaknesspolicy","mirrorherb","adrenalineorb","toxicorb","flameorb","heatranite"])assert.ok(gen.items.get(id));
+  assert.deepEqual(species("Heatran").baseStats,{hp:91,atk:90,def:106,spa:130,spd:106,spe:77});
+  assert.equal(species("Heatran-Mega").abilities["0"],"Water Compaction");
+  const heatran=new Pokemon(gen,"Heatran",{level:50,nature:"Modest",evs:{spa:32}});
+  assert.equal(heatran.rawStats.spa,200);
+  assert.equal(new Move(gen,"Magma Storm").bp,100);
+  assert.equal(moveData("Magma Storm").type,"Fire");
+  const damage=damageScenario(mon("Heatran"),mon("Rillaboom"),moveData("Magma Storm"),ctx(),"p1","p2",[]);
+  assert.ok(damage.min_hp>0);
+  assert.equal(effectiveness("Ground",species("Heatran").types),4);
+  assert.equal(species("Arceus"),undefined);
+  const set={sp:{hp:0,atk:32,def:0,spa:0,spd:0,spe:0},nature:"Adamant",ability:"Grassy Surge",item:"Choice Band"};
+  assert.equal(damageScenario(mon("Rillaboom"),mon("Salamence"),moveData("Wood Hammer"),ctx(),"p1","p2",[],set),null);
+});

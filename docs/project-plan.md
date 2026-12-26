@@ -63,6 +63,7 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [ ] Expand the private dataset toward 1,000 accepted BO3; reserve an untouched later test window, assess calibration and sample bias.
 - [x] Add optional pinned Champions calculator, conditional speed/type checks and known-move damage scenarios.
 - [x] Import Showdown team exports, save named browser-local profiles, match replay preview and calculate supplied-set scenarios.
+- [x] Repair reported M-D imports with a verified targeted catalog supplement and whitespace-tolerant parsing.
 - [ ] Validate richer battle-state semantics, legal actions, damage calculations, hidden information and random effects.
 - [ ] Compare alternative decisions with uncertainty before introducing mistake/blunder ratings or coaching recommendations.
 

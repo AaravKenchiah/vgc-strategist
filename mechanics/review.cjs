@@ -1,14 +1,14 @@
 "use strict";
 // Local analytical adapter, not a battle simulator. Champions generation 0.
-const {Generations, Pokemon, Move, Field, calculate, toID, Stats} = require("@smogon/calc");
-const gen = Generations.get(0);
+const {Pokemon, Move, Field, calculate, toID, Stats} = require("@smogon/calc");
+const {gen}=require("./champions.cjs");
 const {parseTeam,matchTeam,TeamError}=require("./team.cjs");
 const WEATHER = {SunnyDay:"Sun",RainDance:"Rain",Sandstorm:"Sand",Snowscape:"Snow",Hail:"Hail",
   DesolateLand:"Harsh Sunshine",PrimordialSea:"Heavy Rain",DeltaStream:"Strong Winds"};
 const TERRAIN = {"Electric Terrain":"Electric","Grassy Terrain":"Grassy","Psychic Terrain":"Psychic","Misty Terrain":"Misty"};
 // Conservative subset of fixed-power, single-target, ordinary direct attacks.
 // Unsupported moves still get a type/category label, not a fabricated damage estimate.
-const FIXED = new Set("moonblast headsmash closecombat drainpunch icebeam flamethrower thunderbolt shadowball playrough gigadrain flashcannon earthpower psychic crunch dracometeor dragonclaw woodhammer bravebird airslash energyball sludgebomb ironhead poisonjab direclaw waterfall liquidation leafblade focusblast wildcharge thunderpunch icepunch firepunch darkpulse dazzlinggleam rockslide earthquake fakeout flareblitz hydropump uturn voltswitch extremespeed".split(" "));
+const FIXED = new Set("moonblast headsmash closecombat drainpunch icebeam flamethrower thunderbolt shadowball playrough gigadrain flashcannon earthpower psychic crunch dracometeor dragonclaw woodhammer bravebird airslash energyball sludgebomb ironhead poisonjab direclaw waterfall liquidation leafblade focusblast wildcharge thunderpunch icepunch firepunch darkpulse dazzlinggleam rockslide earthquake fakeout flareblitz hydropump uturn voltswitch extremespeed magmastorm".split(" "));
 const SPREAD = new Set(["rockslide","earthquake","dazzlinggleam"]);
 const species = name => gen.species.get(toID(name));
 const moveData = name => gen.moves.get(toID(name));
@@ -57,6 +57,8 @@ function scenarioMon(mon,dex,set=null){
 }
 function damageScenario(attacker,defender,move,ctx,attackerSide,defenderSide,active,set=null) {
   if(!FIXED.has(move.id)||!move.basePower||!["Physical","Special"].includes(move.category))return null;
+  // The pinned Champions damage engine does not implement the M-D Choice modifiers.
+  if(set?.sp&&set.nature&&["Choice Band","Choice Specs"].includes(set.item))return null;
   // Explicitly avoid calculating spread when target count or its reduction is uncertain.
   if(SPREAD.has(move.id)){
     const foeCount=active.filter(([s])=>s.startsWith(defenderSide)).length;

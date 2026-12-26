@@ -241,3 +241,7 @@ Use pinned open-source @smogon/calc 0.12.0 via an optional Node subprocess rathe
 ## 2026-12-25: Browser-local team profiles and supplied-set scenarios
 
 Accept Showdown text exports plus replay JSON/HTML/log. Persist named profiles in browser localStorage only on explicit save, rather than a new database, account or cloud service; simple offline workflow, with browser/port-specific persistence and a user-managed backup tradeoff. Validate against the pinned Champions calculator, reject mismatched preview or exposed sheet fields, and preserve unknown missing allocations and opponent sets. Imported set attributes are starting-set scenario inputs, not verified dynamic state. Do not modify model predictions. See [[Team Profiles]].
+
+## 2026-12-25: Regulation M-D catalog supplement
+
+The pinned generation 0 dex lacks December additions. Keep its Champions formulas and use a narrow, source-verified reference-data supplement shared by team and replay mechanics rather than a blanket Gen 9 fallback or unsupported names. Recognize the eight new items, Heatran and related entries, and Magma Storm. The calc's Champions item mechanics are not all updated; avoid numeric imported Choice Band/Specs scenarios pending verified implementation. Preserve unknown SP and allow stray blank lines in pasted sets. See [[Mechanics Review]].

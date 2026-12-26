@@ -253,3 +253,9 @@ updated: 2026-12-25
 - Added optional six-member Showdown text/file import, team preview, named save/load/update/delete, and completed replay JSON/HTML/log workflow. Profiles persist only in browser localStorage; no cloud resources or model changes. Replay validation checks selected-player roster and disclosed team-sheet fields.
 - Imported four-move choices are available from turn one; complete nature/SP plus starting item and ability inform conditional damage scenarios against a neutral unknown opponent. Closed-sheet exact set version and changing battle item/ability state remain unverified.
 - Regression results: 97 Python tests discovered, 90 passed, seven optional skips; eight mechanics JS and eight frontend JS tests passed, including profile persistence and HTTP JSON import. Real browser layout remains unverified because no local Chromium executable is installed. Next validate dynamic mechanics and opponent scenarios, then add matchup-aware pre-turn features and evaluate.
+
+## 2026-12-25 | M-D team import compatibility
+
+- Added a targeted, versioned Champions catalog supplement for the verified December M-D held items plus Heatran, Mega Heatran and Magma Storm, preserving Champions stat-point formulas. Team import tolerates extra blank lines within a set, and still rejects unknown entries.
+- Verified the developer's exact six-member paste privately, including Assault Vest and the missing stat-point allocations. No private team data committed. Assault Vest defensive effects, dynamic item effects and unsupported Choice Band/Specs damage remain outside the calculator's supported scenarios.
+- Regression results: 97 Python tests discovered, 90 passed, seven optional skips; ten mechanics and eight frontend JavaScript tests passed. No model changes or new AWS spend. Next validate the broader M-D catalog and dynamic battle mechanics.
