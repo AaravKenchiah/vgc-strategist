@@ -2,8 +2,8 @@
 import json
 import subprocess
 
-from src.replay_parser import ROOT, parse_replay
-from src.replay_review import public_log
+from src.replay_parser import ROOT, ParseError, parse_replay
+from src.replay_review import Timeline, public_log
 
 SCRIPT = ROOT / "mechanics/review.cjs"
 MAX_TEAM_CHARS = 24000
@@ -60,8 +60,19 @@ def attach_mechanics(report, log, team=None):
                      "item": m.set_data.held_item if m.set_data else None,
                      "ability": m.set_data.ability if m.set_data else None}
                      for m in members] for side, members in parsed.sides.items()}
+    # A separate opt-in timeline carries current item evidence. Keep trained
+    # feature extraction, ordinary replay reports and lake schemas untouched.
+    timeline = Timeline(report["perspective"], mechanics=True)
+    try:
+        for line in public_log(log).splitlines():
+            timeline.feed(line)
+    except ParseError:
+        report["mechanics"]["reason"] = "Current-item timeline could not be reconstructed safely."
+        if team is not None:
+            raise TeamImportError(report["mechanics"]["reason"]) from None
+        return report
     payload = {"perspective": report["perspective"], "sheets": sheets,
-               "turns": [{k: t[k] for k in ("turn", "start", "start_context", "events")} for t in report["turns"]]}
+               "turns": [{k: t[k] for k in ("turn", "start", "start_context", "events")} for t in timeline.turns]}
     if team is not None:
         check_team_text(team)
         payload["team"] = team

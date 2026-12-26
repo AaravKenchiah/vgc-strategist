@@ -29,7 +29,7 @@ LIMITATIONS = [
     "Public replay observations only; HP fractions may be rounded.",
     "Turn boundaries include logged events, not reconstructed private decision requests.",
     "A missed, blocked or failed move or a faint is not proof of a misplay.",
-    "No damage simulation, alternative move rating, or causal win explanation yet.",
+    "No full battle simulation, alternative move rating, or causal win explanation yet.",
     "Untracked mechanics, hidden sets, unseen reserves and random outcomes limit conclusions.",
 ]
 
@@ -97,8 +97,10 @@ class Active:
 
 
 class Timeline:
-    def __init__(self, perspective):
+    def __init__(self, perspective, mechanics=False):
         self.side = perspective
+        self.mechanics = mechanics
+        self.held_items = {}
         self.active = {}
         self.turns = []
         self.turn = None
@@ -114,7 +116,11 @@ class Timeline:
         self.revealed_abilities = {s: set() for s in SIDES}
 
     def snapshot(self):
-        return {k: asdict(v) for k, v in sorted(self.active.items())}
+        result = {k: asdict(v) for k, v in sorted(self.active.items())}
+        if self.mechanics:
+            for k, v in self.active.items():
+                result[k]["observed"] = dict(v.observed)
+        return result
 
     def context(self):
         # Fresh containers: later mutations cannot change previously captured state.
@@ -185,12 +191,21 @@ class Timeline:
             pokemon.hp(a[2])
             if any(t in ("[from] Baton Pass", "[from] move: Baton Pass") for t in a[3:]):
                 pokemon.boosts = dict(self.active[s].boosts) if s in self.active else dict.fromkeys(BOOST_STATS)
+            if self.mechanics:
+                pokemon.observed = {"item": self.held_items.get((s[:2], pokemon.species)),
+                                    "item_lost_this_entry": False, "ability": None,
+                                    "ability_uncertain": False}
             self.active[s] = pokemon
             self.event("entry", slot=s, species=pokemon.species, forced_drag=kind == "drag",
                        hp_fraction=pokemon.hp_fraction)
         elif kind in ("detailschange", "-formechange"):
             s, mon = self.actor(a[0])
             mon.species = label(species(a[1]))
+            if self.mechanics:
+                # Form changes retain the publicly known item but not the old ability.
+                self.held_items[(s[:2], mon.species)] = mon.observed["item"]
+                mon.observed.update(ability=None, ability_uncertain=False,
+                                    item_lost_this_entry=False)
             self.event("form_change", slot=s, species=mon.species)
         elif kind == "swap":
             s, mon = self.actor(a[0])
@@ -289,7 +304,28 @@ class Timeline:
                 self.revealed_abilities[s[:2]].add(label(a[1]))
             else:
                 self.revealed_items[s[:2]].add(label(a[1]))
+            if self.mechanics:
+                if kind == "-ability":
+                    ability = label(a[1])
+                    if ability != mon.observed["ability"]:
+                        mon.observed["item_lost_this_entry"] = False
+                    mon.observed.update(ability=ability, ability_uncertain=False)
+                    if ability != "Unburden":
+                        mon.observed["item_lost_this_entry"] = False
+                elif kind == "-mega" and len(a) >= 3 and not a[2].startswith("["):
+                    # The public Mega announcement identifies the stone.
+                    current = label(a[2])
+                    mon.observed.update(item=current, item_lost_this_entry=False)
+                    self.held_items[(s[:2], mon.species)] = current
+                elif kind in ("-item", "-enditem"):
+                    # Empty string means observed no item; None means unknown.
+                    current = label(a[1]) if kind == "-item" else ""
+                    mon.observed.update(item=current, item_lost_this_entry=kind == "-enditem")
+                    self.held_items[(s[:2], mon.species)] = current
             self.event("public_reveal", slot=s, reveal_type=kind[1:])
+        elif kind == "-endability" and self.mechanics:
+            _, mon = self.actor(a[0])
+            mon.observed.update(ability=None, ability_uncertain=True, item_lost_this_entry=False)
         elif kind in ("-damage", "-heal", "-sethp"):
             # -sethp can update more than one slot. Do not treat tags as targets.
             pairs = [(a[0], a[1])]

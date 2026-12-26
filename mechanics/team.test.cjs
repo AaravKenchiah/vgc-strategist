@@ -60,7 +60,7 @@ test("imported set offers four moves at turn one and uses supplied stats; oppone
   assert.equal(r.boards[0].speed.max,112);
   assert.equal(r.boards[1].imported_set,undefined);
   const damage=r.choices[0].options.find(m=>m.name==="Flare Blitz").targets[0].damage;
-  assert.equal(damage.scenario,"Imported starting set vs neutral opponent");
+  assert.equal(damage.scenario,"Imported stats, conditional item/ability vs neutral opponent");
   assert.ok(damage.min>baseline.choices[0].options[0].targets[0].damage.min);
 });
 test("M-D supplement accepts new item and species, tolerates blank lines inside a set",()=>{
@@ -74,4 +74,13 @@ test("M-D supplement accepts new item and species, tolerates blank lines inside 
   assert.equal(rows[2].stats.hp,168);
   assert.equal(rows[2].moves[0],"Magma Storm");
   assert.throws(()=>parseTeam(patched.replace("Assault Vest","Unknown item")),/Unknown held item/);
+});
+test("Assault Vest status restriction follows observed item state",()=>{
+  const text=team.replace("Rillaboom\nAbility: Grassy Surge","Rillaboom @ Assault Vest\nAbility: Grassy Surge");
+  const sheet=parseTeam(text).map(m=>({species:m.species,moves:[]}));
+  const mon=(species,observed)=>({species,observed,boosts:{atk:0,def:0,spa:0,spd:0,spe:0}});
+  const t=(turn,observed)=>({turn,start:{p1a:mon("Rillaboom",observed),p2a:mon("Salamence")},events:[],start_context:{weather:null,field_effects:[],side_effects:{p1:[],p2:[]}}});
+  const r=analyze({perspective:"p1",sheets:{p1:sheet,p2:[]},team:text,turns:[t(1,{}),t(2,{item:"",item_lost_this_entry:true})]});
+  assert.match(r[0].choices[0].options.find(o=>o.name==="Protect").restriction,/prevents selecting/);
+  assert.equal(r[1].choices[0].options.find(o=>o.name==="Protect").restriction,undefined);
 });

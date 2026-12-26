@@ -153,3 +153,13 @@ test("rejected imports cannot overwrite saved profiles",async()=>{
   assert.equal(a.getElementById("team-status").textContent,"Wrong format");
   assert.equal(JSON.parse(store.get(key))[0].text,"original");
 });
+
+test("mechanics shows item evidence, observed order and base priority comparisons",()=>{
+  const {evaluate:run,getElementById:el}=frontend();
+  // Use the same renderer harness as the existing mechanics test.
+  run(`report={perspective:"p1",mechanics:{available:true}};
+    renderMechanics({turn:7,mechanics:{boards:[{slot:"p1a",species:"Sneasler",types:["Fighting","Poison"],base_stats:{spe:120},speed:{min:140,max:172},battle_state:{item:"",ability:"Unburden",item_source:"observed",ability_source:"imported/form assumption",unburden:true}}],pairs:[],observed_move_order:[{slot:"p2a",species:"Arcanine-Hisui",move:"Extreme Speed",base_priority:2}],choices:[{species:"Sneasler",options:[{name:"Protect",category:"Status",type:"Normal",power:0,priority:4,source:"imported team",targets:[],priority_comparisons:[{opponent:"Arcanine-Hisui",move:"Extreme Speed",priority:2,comparison:"higher"}]}]}]}});`);
+  assert.match(el("mechanics-stats").children[0].children.at(-1).textContent,/Unburden scenario/);
+  assert.match(el("mechanics-order").children[0].textContent,/Extreme Speed · base priority 2/);
+  assert.match(el("mechanics-choices").children[0].children[1].children.at(-1).textContent,/higher base priority/);
+});

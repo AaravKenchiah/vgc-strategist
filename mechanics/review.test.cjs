@@ -62,3 +62,50 @@ test("verified M-D supplement retains Champions formulas and original narrow cat
   const set={sp:{hp:0,atk:32,def:0,spa:0,spd:0,spe:0},nature:"Adamant",ability:"Grassy Surge",item:"Choice Band"};
   assert.equal(damageScenario(mon("Rillaboom"),mon("Salamence"),moveData("Wood Hammer"),ctx(),"p1","p2",[],set),null);
 });
+test("conditional Unburden doubles speed only for lost item this entry and honors supplied nature",()=>{
+  const {battleSet}=require("./review.cjs");
+  const dex=species("Sneasler"),set={species:dex.name,ability:"Unburden",item:"White Herb",nature:"Adamant",sp:null};
+  const imported=new Map([[dex.id,set]]);
+  const m=mon(dex.name,{status:"par",observed:{item:"",item_lost_this_entry:true}});
+  const state=battleSet(m,dex,imported);
+  assert.equal(state.item,"");
+  assert.equal(state.unburden,true);
+  assert.deepEqual(speedRange(m,dex,ctx(),"p1",set,state),{min:140,max:172});
+  const returned={...m,observed:{item:"",item_lost_this_entry:false}};
+  assert.deepEqual(speedRange(returned,dex,ctx(),"p1",set,battleSet(returned,dex,imported)),{min:70,max:86});
+  assert.equal(battleSet({...m,observed:{item:"",item_lost_this_entry:true,ability_uncertain:true}},dex,imported).unburden,false);
+});
+test("Mega form carries compatible SP and nature, not former ability",()=>{
+  const {battleSet}=require("./review.cjs"),dex=species("Salamence-Mega");
+  const set={species:"Salamence",item:"Salamencite",ability:"Intimidate",nature:"Timid",sp:{hp:2,atk:0,def:0,spa:32,spd:0,spe:32}};
+  const state=battleSet(mon(dex.name),dex,new Map([["salamence",set]]));
+  assert.equal(state.ability,"Aerilate");
+  assert.equal(state.set.stats.spe,189);
+  assert.equal(battleSet(mon(dex.name),dex,new Map([["salamence",{...set,item:"White Herb"}]])).set,undefined);
+  const a=mon(dex.name),b=mon("Rillaboom");
+  const result=damageScenario(a,b,moveData("Hyper Voice"),ctx(),"p1","p2",[["p1a",a],["p2a",b]],state.set,state);
+  assert.ok(result);
+  assert.equal(result.effective_type,"Flying");
+  const spread=damageScenario(a,b,moveData("Hyper Voice"),ctx(),"p1","p2",[["p1a",a],["p2a",b],["p2b",mon("Sneasler")]],state.set,state);
+  assert.ok(spread.max_hp<result.max_hp);
+});
+test("logged move order and candidate base priority comparison remain retrospective",()=>{
+  const start={p1a:mon("Sneasler"),p2a:mon("Arcanine-Hisui")};
+  const events=[{kind:"move",slot:"p2a",species:"Arcanine-Hisui",move:"Extreme Speed"}];
+  const [r]=analyze({perspective:"p1",sheets:{p1:[{species:"Sneasler",moves:["Protect","Close Combat"]}],p2:[]},turns:[{turn:1,start,start_context:ctx(),events}]});
+  assert.equal(r.observed_move_order[0].base_priority,2);
+  assert.equal(r.choices[0].options[0].priority_comparisons[0].comparison,"higher");
+  assert.equal(r.choices[0].options[1].priority_comparisons[0].comparison,"lower");
+});
+test("Mega preview is a pre-turn stone-conditioned scenario, not a future reveal",()=>{
+  const {battleSet,megaPreview}=require("./review.cjs");
+  const dex=species("Salamence"),m=mon(dex.name);
+  const set={species:dex.name,item:"Salamencite",ability:"Intimidate",nature:"Timid",sp:{hp:2,atk:0,def:0,spa:32,spd:0,spe:32}};
+  const team=new Map([[dex.id,set]]),state=battleSet(m,dex,team);
+  const c=ctx({mega_observed:{p1:false,p2:false}});
+  const preview=megaPreview(m,dex,c,"p1",team,state);
+  assert.equal(preview.dex.name,"Salamence-Mega");
+  assert.equal(preview.state.ability,"Aerilate");
+  assert.equal(megaPreview(m,dex,ctx({mega_observed:{p1:true,p2:false}}),"p1",team,state),null);
+  assert.equal(megaPreview(m,dex,c,"p1",team,{...state,item:""}),null);
+});

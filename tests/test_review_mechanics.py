@@ -99,3 +99,38 @@ class TeamIntegrationTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
             thread.join()
+
+
+class DynamicMechanicsTests(unittest.TestCase):
+    def test_item_memory_and_entry_reset_without_changing_model_inputs(self):
+        from src.replay_review import Timeline
+        logs = [
+            "|start|", "|switch|p1a: Private nickname|Sneasler, L50|100/100",
+            "|switch|p2a: Opponent|Salamence, L50|100/100", "|turn|1",
+            "|-enditem|p1a: Private nickname|White Herb", "|turn|2",
+            "|switch|p1a: Other|Rillaboom, L50|100/100", "|turn|3",
+            "|switch|p1a: Private nickname|Sneasler, L50|80/100", "|turn|4",
+            "|-item|p1a: Private nickname|Sitrus Berry", "|turn|5",
+            "|-enditem|p1a: Private nickname|Sitrus Berry",
+            "|-endability|p1a: Private nickname|Unburden", "|turn|6", "|win|A",
+        ]
+        baseline, mechanics = Timeline("p1"), Timeline("p1", mechanics=True)
+        for line in logs:
+            baseline.feed(line)
+            mechanics.feed(line)
+        states = [t["start"]["p1a"]["observed"] for t in mechanics.turns]
+        self.assertIsNone(states[0]["item"])
+        self.assertEqual(states[1]["item"], "")
+        self.assertTrue(states[1]["item_lost_this_entry"])
+        self.assertIsNone(states[2]["item"])
+        self.assertEqual(states[3]["item"], "")
+        self.assertFalse(states[3]["item_lost_this_entry"])
+        self.assertEqual(states[4]["item"], "Sitrus Berry")
+        self.assertTrue(states[5]["ability_uncertain"])
+        self.assertFalse(states[5]["item_lost_this_entry"])
+        for a, b in zip(baseline.turns, mechanics.turns, strict=True):
+            for key in ("start", "end"):
+                self.assertEqual(a[key], {slot: {k: v for k, v in mon.items() if k != "observed"}
+                                         for slot, mon in b[key].items()})
+            self.assertEqual(a["start_context"], b["start_context"])
+        self.assertNotIn("Private nickname", json.dumps(mechanics.turns))

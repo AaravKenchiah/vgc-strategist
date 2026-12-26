@@ -186,8 +186,8 @@ function renderMechanics(t){
   $("mechanics-title").textContent="Turn "+t.turn+" matchup and move analysis";
   $("mechanics-status").textContent=meta.available?(meta.team_matched?"Imported roster matched · opponent set unknown · separate from win model":"Champions calculator · separate from the win-probability model"):meta.reason;
   if(!m)return;
-  const stats=$("mechanics-stats"),pairs=$("mechanics-pairs"),choices=$("mechanics-choices");
-  stats.replaceChildren();pairs.replaceChildren();choices.replaceChildren();
+  const stats=$("mechanics-stats"),pairs=$("mechanics-pairs"),choices=$("mechanics-choices"),order=$("mechanics-order");
+  stats.replaceChildren();pairs.replaceChildren();choices.replaceChildren();order.replaceChildren();
   for(const x of m.boards){
     const card=el("div",undefined,"mechanics-card");
     card.append(el("strong",(x.slot.startsWith(report.perspective)?"Your ":"Opponent ")+x.species));
@@ -195,16 +195,30 @@ function renderMechanics(t){
     if(x.base_stats){
       card.append(el("p",Object.entries(x.base_stats).map(([k,v])=>k.toUpperCase()+" "+v).join(" · "),"hint"));
       card.append(el("p",x.speed?"Conditional speed: "+(x.speed.min===x.speed.max?x.speed.min:x.speed.min+"–"+x.speed.max):"Speed unavailable"));
-      if(x.imported_set){const set=x.imported_set;card.append(el("p","Imported: "+set.ability+" · "+(set.item||"No item")+" · "+(set.nature||"Nature unknown"),"hint"));if(set.stats)card.append(el("p","Set stats: "+Object.entries(set.stats).map(([k,v])=>k.toUpperCase()+" "+v).join(" · "),"hint"));else card.append(el("p","Missing nature or SP; neutral damage scenario.","hint"));}
+      if(x.imported_set){const set=x.imported_set;card.append(el("p","Imported: "+set.ability+" · "+(set.item||"No item")+" · "+(set.nature||"Nature unknown"),"hint"));if(set.stats)card.append(el("p","Set stats: "+Object.entries(set.stats).map(([k,v])=>k.toUpperCase()+" "+v).join(" · "),"hint"));else card.append(el("p","Incomplete stat allocation; damage assumes zero SP if missing.","hint"));}
+      if(x.mega_preview){const m=x.mega_preview;
+        card.append(el("p","If Mega evolves: "+m.species+" · "+m.types.join(" / ")+" · "+m.ability,"hint"));
+        card.append(el("p","Mega base stats: "+Object.entries(m.base_stats).map(([k,v])=>k.toUpperCase()+" "+v).join(" · "),"hint"));
+        if(m.stats)card.append(el("p","Mega set stats: "+Object.entries(m.stats).map(([k,v])=>k.toUpperCase()+" "+v).join(" · "),"hint"));
+        if(m.speed)card.append(el("p","Mega conditional speed: "+(m.speed.min===m.speed.max?m.speed.min:m.speed.min+"–"+m.speed.max),"hint"));
+      }
+      if(x.battle_state){const b=x.battle_state;
+        card.append(el("p","Held item: "+(b.item===null?"Unknown":b.item||"None")+" ("+b.item_source+") · Ability: "+(b.ability||"Unknown")+" ("+b.ability_source+")","hint"));
+        if(b.unburden)card.append(el("p","Unburden scenario: item lost during this entry; 2× speed before other effects.","hint"));
+      }
     }stats.append(card);
   }
   const coverage=types=>types.map(x=>x.type+" ×"+(x.multiplier??"?")).join(" · ");
   for(const x of m.pairs){
     const card=el("div",undefined,"mechanics-card");
-    card.append(el("strong",x.attacker+" vs "+x.defender),el("p","Your STAB types: "+coverage(x.your_types)),el("p","Opponent STAB types: "+coverage(x.opposing_types)),el("p","Same-priority speed: "+x.speed_order,"hint"));
+    card.append(el("strong",x.attacker+" vs "+x.defender),el("p","Your STAB types: "+coverage(x.your_types)),el("p","Opponent STAB types: "+coverage(x.opposing_types)),el("p","Conditional same-priority speed: "+x.speed_order,"hint"));
     pairs.append(card);
   }
   if(!m.pairs.length)pairs.append(el("p","No supported active matchup.","hint"));
+  for(const [i,a] of (m.observed_move_order||[]).entries()){
+    order.append(el("p",(i+1)+". "+(a.slot.startsWith(report.perspective)?"Your ":"Opponent ")+a.species+" · "+a.move+" · base priority "+(a.base_priority??"?"),"hint"));
+  }
+  if(!m.observed_move_order?.length)order.append(el("p","No logged moves in this turn.","hint"));
   for(const x of m.choices){
     const card=el("div",undefined,"mechanics-card mechanics-option");
     card.append(el("strong",x.species));
@@ -213,13 +227,18 @@ function renderMechanics(t){
     for(const o of x.options){
       const line=el("div",undefined,"move-option");
       line.append(el("strong",o.name+(o.used?" · used this turn":"")),el("p",o.source+(o.type?" · "+o.type+" · "+o.category+" · BP "+o.power+" · priority "+o.priority:""),"hint"));
+      if(o.restriction)line.append(el("p",o.restriction,"hint"));
       if(o.unavailable)line.append(el("p",o.unavailable,"hint"));
       if(o.ally_risk)line.append(el("p","May also hit your partner; ally damage not calculated.","hint"));
       for(const target of o.targets){
         const d=target.damage;
-        line.append(el("p",target.species+" · base type ×"+(target.type_multiplier??"?")+" · "+(d?d.min.toFixed(1)+"–"+d.max.toFixed(1)+"% scenario damage"+(d.scenario?" ("+d.scenario+")":""):"damage unavailable")));
+        line.append(el("p",target.species+" · base type ×"+(target.type_multiplier??"?")+" · "+(d?d.min.toFixed(1)+"–"+d.max.toFixed(1)+"% scenario damage"+(d.effective_type&&d.effective_type!==o.type?" · effective type "+d.effective_type:"")+(d.scenario?" ("+d.scenario+")":""):"damage unavailable")));
+        if(target.mega_species){const md=target.mega_damage;
+          line.append(el("p","If "+target.mega_species+" · "+target.species+" · "+(md?md.min.toFixed(1)+"–"+md.max.toFixed(1)+"% scenario damage · "+md.effective_type:"damage unavailable"),"hint"));
+        }
       }
       if(!o.targets.length&&!o.unavailable)line.append(el("p","No direct damage estimate for this move.","hint"));
+      for(const c of o.priority_comparisons||[])line.append(el("p","Vs observed "+c.opponent+" "+c.move+" ("+c.priority+"): "+c.comparison+" base priority.","hint"));
       card.append(line);
     }
     choices.append(card);
