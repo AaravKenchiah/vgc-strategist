@@ -10,10 +10,23 @@
 <body>
 <a class="skip-link" href="#main-content">Skip to replay review</a>
 <div class="workspace-shell">
-  <aside class="workspace-sidebar" aria-label="Replay workspace">
-    <header class="sidebar-brand">
+  <header class="game-shell-header" aria-label="Replay workspace">
+    <div class="game-topbar">
+    <div class="sidebar-brand">
       <div class="brand"><span class="brand-mark" aria-hidden="true">V</span><span>VGC<br><strong>Strategist</strong></span></div>
-    </header>
+    </div>
+    <nav id="workspace-nav" class="workspace-nav" aria-label="Review sections" hidden>
+      <a href="#battle-workspace" data-target="battle-workspace">Battle <span aria-hidden="true">↗</span></a>
+      <a href="#review-roadmap" data-target="review-roadmap">Turning points <span aria-hidden="true">↗</span></a>
+      <a href="#turn-evidence" data-target="turn-evidence">Turn evidence <span aria-hidden="true">↗</span></a>
+      <a href="#explanation" data-target="explanation">Estimate factors <span aria-hidden="true">↗</span></a>
+      <a href="#alternative-panel" data-target="alternative-panel">Move comparisons <span aria-hidden="true">↗</span></a>
+      <a href="#joint-panel" data-target="joint-panel">Paired scenarios <span aria-hidden="true">↗</span></a>
+      <a href="#mechanics-panel" data-target="mechanics-panel">Mechanics <span aria-hidden="true">↗</span></a>
+    </nav>
+    <div class="sidebar-footer"><span class="dot" aria-hidden="true"></span>Local analysis</div>
+    </div>
+    <div class="game-setup">
   <details id="setup-disclosure" class="setup-panel" open>
       <summary class="setup-summary">Replay setup</summary>
     <form id="upload" class="upload">
@@ -48,21 +61,20 @@
         </div>
       </div>
     </details>
+    <details class="sprite-panel">
+      <summary class="disclosure-summary">Optional local sprites</summary>
+      <div class="sprite-controls">
+        <div class="file-field"><label for="sprite-files">Import your own authorized species images</label><input id="sprite-files" type="file" accept="image/png,image/webp" multiple><p class="hint">Use named PNG or WebP files, such as salamence.png. Images stay in your browser and are not uploaded.</p></div>
+        <button id="sprite-clear" type="button" class="secondary">Clear sprites</button>
+      </div>
+      <p id="sprite-status" class="hint" role="status" aria-live="polite"></p>
+    </details>
   </details>
   <p id="status" role="status" aria-live="polite"></p>
-    <nav id="workspace-nav" class="workspace-nav" aria-label="Review sections" hidden>
-      <a href="#battle-workspace" data-target="battle-workspace">Battle <span aria-hidden="true">↗</span></a>
-      <a href="#review-roadmap" data-target="review-roadmap">Turning points <span aria-hidden="true">↗</span></a>
-      <a href="#turn-evidence" data-target="turn-evidence">Turn evidence <span aria-hidden="true">↗</span></a>
-      <a href="#explanation" data-target="explanation">Estimate factors <span aria-hidden="true">↗</span></a>
-      <a href="#alternative-panel" data-target="alternative-panel">Move comparisons <span aria-hidden="true">↗</span></a>
-      <a href="#joint-panel" data-target="joint-panel">Paired scenarios <span aria-hidden="true">↗</span></a>
-      <a href="#mechanics-panel" data-target="mechanics-panel">Mechanics <span aria-hidden="true">↗</span></a>
-    </nav>
-    <div class="sidebar-footer"><span class="dot" aria-hidden="true"></span>Local analysis</div>
-  </aside>
+    </div>
+  </header>
   <main id="main-content">
-    <header class="page-head"><h1>Replay review</h1></header>
+    <header class="page-head"><h1>Battle review</h1></header>
   <section id="results" hidden aria-labelledby="format">
     <div class="review-masthead">
     <div class="review-head"><div><span id="source" class="source"></span><h2 id="format"></h2></div><span id="outcome" class="tag outcome"></span></div>

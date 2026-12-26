@@ -193,6 +193,17 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(status,400)
         self.assertNotIn(b"Player One",body)
 
+    def test_local_sprite_csp_only_relaxes_images(self):
+        status,_,headers=self.request("/",method="GET")
+        self.assertEqual(status,200)
+        directives={part.strip().split()[0]:part.strip().split()[1:]
+                    for part in headers["Content-Security-Policy"].split(";") if part.strip()}
+        self.assertEqual(directives["img-src"],["'self'","blob:"])
+        self.assertEqual(directives["script-src"],["'self'"])
+        self.assertEqual(directives["connect-src"],["'self'"])
+        self.assertEqual(directives["default-src"],["'none'"])
+        self.assertEqual(self.request("/sprites/pikachu.png",method="GET")[0],404)
+
     def test_local_origin_and_static_allowlist(self):
         self.assertEqual(self.request("/",method="GET")[0],200)
         self.assertEqual(self.request("/demo.log",method="GET")[0],200)

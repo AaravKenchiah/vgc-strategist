@@ -27,6 +27,7 @@ async function submitReplay(input) {
     report = data;
     selected = 0;
     render(input.demo);
+    $("setup-disclosure").open=false;
     setStatus(input.demo ? "Example loaded without your team. Upload your own completed replay to review it." : data.mechanics?.team_matched ? "Replay analyzed locally. Imported roster matches the selected player. Verify this is the same team version." : "Replay analyzed locally.");
     if(data.mechanics?.team_matched)$("team-badge").textContent="Roster matched";
     else if(input.demo&&$("team-text").value?.trim())$("team-badge").textContent="Team not used in example";
@@ -166,6 +167,59 @@ const TYPE_MARKS = Object.freeze({
   Fighting:"≋", Poison:"∴", Ground:"▰", Flying:"⌁", Psychic:"⊙", Bug:"✣",
   Rock:"⬡", Ghost:"◌", Dragon:"◇", Dark:"◑", Steel:"□", Fairy:"✧"
 });
+// User-selected, authorized artwork only. Object URLs remain in this tab; no
+// file contents, names or URLs are sent to the review server or stored.
+const MAX_SPRITE_FILES=512, MAX_SPRITE_BYTES=512*1024, MAX_SPRITE_TOTAL=32*1024*1024;
+let localSprites=new Map(), spriteGeneration=0;
+function spriteKey(value){
+  return typeof value==="string"?value.normalize("NFKD").toLowerCase()
+    .replace(/♀/g,"f").replace(/♂/g,"m").replace(/[^a-z0-9]/g,""):"";
+}
+function spriteName(file){
+  const match=typeof file?.name==="string"&&file.name.match(/^([\p{L}\p{N} ._'’♀♂-]{1,100})\.(png|webp)$/iu);
+  if(!match||!Number.isInteger(file.size)||file.size<=12||file.size>MAX_SPRITE_BYTES)return null;
+  const extension=match[2].toLowerCase(), mime=file.type||"";
+  if(mime&&mime!=="image/"+extension)return null;
+  const key=spriteKey(match[1]);
+  return key?{key,extension}:null;
+}
+async function validSpriteHeader(file,extension){
+  try{
+    const b=new Uint8Array(await file.slice(0,12).arrayBuffer());
+    return extension==="png"?[137,80,78,71,13,10,26,10].every((v,i)=>b[i]===v):
+      [82,73,70,70].every((v,i)=>b[i]===v)&&[87,69,66,80].every((v,i)=>b[i+8]===v);
+  }catch{return false;}
+}
+function refreshSpriteBoard(){
+  if(report?.turns?.[selected])renderBoard(report.turns[selected],report.perspective);
+}
+function spriteStatus(text){$("sprite-status").textContent=text;}
+function revokeSprites(map){for(const url of map.values())URL.revokeObjectURL(url);}
+async function loadLocalSprites(files){
+  const generation=++spriteGeneration;
+  const list=Array.from(files||[]);
+  if(!list.length||list.length>MAX_SPRITE_FILES||list.reduce((n,f)=>n+(Number.isFinite(f?.size)?f.size:0),0)>MAX_SPRITE_TOTAL){
+    spriteStatus("Choose 1–512 small PNG or WebP files (32 MiB total). Existing sprites unchanged.");return;
+  }
+  const accepted=new Map();
+  for(const file of list){
+    const info=spriteName(file);
+    if(!info||accepted.has(info.key)||!(await validSpriteHeader(file,info.extension)))continue;
+    if(generation!==spriteGeneration){revokeSprites(accepted);return;}
+    try{accepted.set(info.key,URL.createObjectURL(file));}catch{}
+  }
+  if(generation!==spriteGeneration){revokeSprites(accepted);return;}
+  if(!accepted.size){spriteStatus("No valid sprite files selected. Existing sprites unchanged.");return;}
+  revokeSprites(localSprites);localSprites=accepted;
+  spriteStatus(accepted.size+" local sprite"+(accepted.size===1?"":"s")+" loaded"+(list.length>accepted.size?" · "+(list.length-accepted.size)+" skipped":"")+". This tab only.");
+  refreshSpriteBoard();
+}
+function clearLocalSprites(){
+  ++spriteGeneration;revokeSprites(localSprites);localSprites=new Map();
+  $("sprite-files").value="";spriteStatus("Local sprites cleared.");refreshSpriteBoard();
+}
+$("sprite-files").addEventListener("change",()=>loadLocalSprites($("sprite-files").files));
+$("sprite-clear").addEventListener("click",clearLocalSprites);
 // The profile is a display of the public turn-start state, not a reconstructed
 // game scene. The optional mechanics catalog supplies species types/stat data.
 function renderBoard(t,perspective){
@@ -186,7 +240,15 @@ function renderBoard(t,perspective){
       const initials=seen?Array.from(m.species).filter(c=>/[A-Za-z0-9]/.test(c)).slice(0,2).join("").toUpperCase():"";
       const emblem=el("span",initials||"—","mon-emblem");emblem.setAttribute("aria-hidden","true");
       label.append(el("strong",seen?m.species:"Not observed","mon-name"),el("small","Slot "+slot.slice(-1).toUpperCase(),"mon-slot"));
-      identity.append(emblem,label);box.append(identity);
+      const url=seen?localSprites.get(spriteKey(m.species)):null;
+      if(url){
+        const img=el("img",undefined,"mon-sprite");
+        img.setAttribute("alt","");
+        img.setAttribute("aria-hidden","true");
+        img.addEventListener("error",()=>identity.replaceChildren(emblem,label));
+        img.src=url;identity.append(img,label);
+      }else identity.append(emblem,label);
+      box.append(identity);
       if(!seen){grid.append(box);continue;}
       const catalog=t.mechanics?.boards?.find(b=>b.slot===slot&&b.species===m.species);
       const types=Array.isArray(catalog?.types)?[...new Set(catalog.types.filter(x=>typeNames.has(x)))]:[];
@@ -805,31 +867,31 @@ function draw(){
   const y=p=>top+(1-p)*h,x=i=>l+(report.turns.length===1?w/2:i*w/(report.turns.length-1));
   c.font="12px system-ui";c.textBaseline="middle";
   if(selected<report.turns.length-1){
-    c.fillStyle="#263d9112";
+    c.fillStyle="#233e47";
     c.fillRect(x(selected),top,x(selected+1)-x(selected),h);
   }
   for(const p of [0,.25,.5,.75,1]){
-    c.strokeStyle=p===.5?"#827b66":"#d9d5c8";c.setLineDash(p===.5?[4,5]:[]);c.beginPath();c.moveTo(l,y(p));c.lineTo(W-r,y(p));c.stroke();c.fillStyle="#4a5360";c.textAlign="right";c.fillText(Math.round(p*100)+"%",l-8,y(p));
+    c.strokeStyle=p===.5?"#8193a9":"#34435b";c.setLineDash(p===.5?[4,5]:[]);c.beginPath();c.moveTo(l,y(p));c.lineTo(W-r,y(p));c.stroke();c.fillStyle="#aebcd0";c.textAlign="right";c.fillText(Math.round(p*100)+"%",l-8,y(p));
   }
   c.setLineDash([]);pointsOnCanvas=report.turns.map((t,i)=>[x(i),y(t.estimated_win_probability_at_start)]);
   if(pointsOnCanvas.length>1){
-    const gradient=c.createLinearGradient(0,top,0,H);gradient.addColorStop(0,"#263d9128");gradient.addColorStop(1,"#263d9100");
+    const gradient=c.createLinearGradient(0,top,0,H);gradient.addColorStop(0,"#7cebdc28");gradient.addColorStop(1,"#7cebdc00");
     c.beginPath();c.moveTo(pointsOnCanvas[0][0],H-bottom);for(const [a,b] of pointsOnCanvas)c.lineTo(a,b);c.lineTo(pointsOnCanvas.at(-1)[0],H-bottom);c.closePath();c.fillStyle=gradient;c.fill();
   }
-  c.beginPath();pointsOnCanvas.forEach(([a,b],i)=>i?c.lineTo(a,b):c.moveTo(a,b));c.strokeStyle="#263d91";c.lineWidth=2.5;c.stroke();
-  c.lineWidth=1;c.strokeStyle="#4a5360";c.setLineDash([3,4]);
+  c.beginPath();pointsOnCanvas.forEach(([a,b],i)=>i?c.lineTo(a,b):c.moveTo(a,b));c.strokeStyle="#7cebdc";c.lineWidth=2.5;c.stroke();
+  c.lineWidth=1;c.strokeStyle="#aebcd0";c.setLineDash([3,4]);
   for(const boundary of [pointsOnCanvas[selected],pointsOnCanvas[selected+1]].filter(Boolean)){
     c.beginPath();c.moveTo(boundary[0],top);c.lineTo(boundary[0],H-bottom);c.stroke();
   }
   c.setLineDash([]);
   if(pointsOnCanvas[selected+1]){
-    c.strokeStyle="#19232f";c.lineWidth=3.5;c.beginPath();
+    c.strokeStyle="#e4fff9";c.lineWidth=3.5;c.beginPath();
     c.moveTo(...pointsOnCanvas[selected]);c.lineTo(...pointsOnCanvas[selected+1]);c.stroke();
   }
   for(const [i,[a,b]] of pointsOnCanvas.entries()){
     const boundary=i===selected||i===selected+1;
-    c.fillStyle=boundary?"#19232f":"#263d91";c.beginPath();c.arc(a,b,boundary?5:3,0,Math.PI*2);c.fill();
-    if(i===0||i===pointsOnCanvas.length-1||i%Math.ceil(pointsOnCanvas.length/Math.max(2,Math.floor(w/48)))===0){c.fillStyle="#4a5360";c.textAlign="center";c.fillText("T"+report.turns[i].turn,a,H-10);}
+    c.fillStyle=boundary?"#e4fff9":"#7cebdc";c.beginPath();c.arc(a,b,boundary?5:3,0,Math.PI*2);c.fill();
+    if(i===0||i===pointsOnCanvas.length-1||i%Math.ceil(pointsOnCanvas.length/Math.max(2,Math.floor(w/48)))===0){c.fillStyle="#aebcd0";c.textAlign="center";c.fillText("T"+report.turns[i].turn,a,H-10);}
   }
 }
 $("chart").addEventListener("click",e=>{
@@ -868,7 +930,7 @@ function markTeamEdited(){
   $("team-summary").replaceChildren();
   teamStatus("");
   // A previous report must not be presented as if it used the newly edited team.
-  if(report&&!current?.demo){report=null;current=null;$("results").hidden=true;setStatus("Team changed. Analyze the replay again.");}
+  if(report&&!current?.demo){report=null;current=null;$("results").hidden=true;syncWorkspaceNav();setStatus("Team changed. Analyze the replay again.");}
 }
 function selectProfile(name){
   const p=readProfiles().find(x=>x.name===name);

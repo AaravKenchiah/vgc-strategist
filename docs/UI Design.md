@@ -63,3 +63,28 @@ Type color is applied only from the matching observed-slot/species mechanics cat
 Implementation: warm ochre sidebar, cobalt navigation and pale canvas; each opponent/own pair is a grouped two-profile grid with large type-tinted circular monograms. The selected turn strip remains above the board; chart and recorded actions sit below it. Mobile stacks opposing groups and analysis. UI/UX Pro Max's narrower editorial reference query supported Swiss minimalism and geometric hierarchy; the dashboard query supported a sidebar/app shell. Reject remote fonts, heavy animation, hyperreal rendered assets and generic dense KPI grids. All 18 badges have text contrast at least 6:1 and motif initials at least 4.62:1 in tested color pairs. The chart colors match the new scheme.
 
 Validation: 32 frontend tests, 108 JavaScript tests overall, 139 Python tests discovered (132 passed, seven optional skips). DOM IDs preserved; no external requests during board rendering. Browser verification remains pending: Chromium binary absent, WebKitGTK and Qt WebEngine could not initialize a display/context. No AWS or model changes.
+
+## Post-match arena
+
+The user rejected the editorial sidebar as too much like workplace software and
+requested the compact pixel sprites seen on Smogon. The revised design uses a
+dark navy tactical stage with offset opponent and player formations, compact
+HP/status HUDs, a horizontal navigation bar and a collapsible setup strip.
+Review details, win estimates and scenario comparisons remain available below
+the battle. The UI/UX Pro Max game-oriented search informed the dark HUD,
+restrained accents and motion. No copied game interface or game artwork is
+included.
+
+The [Smogon sprite repository](https://github.com/smogon/sprites#license)
+distinguishes the code license from rights in the sprite artwork. No permission
+to redistribute the artwork was established. Instead the viewer optionally
+accepts user-selected PNG/WebP files they have permission to use. Normalized
+exact species/form filenames map to local object URLs in the current tab.
+Unknown species, missing files and decode failures use original monograms.
+A valid import replaces the previous collection; clearing or replacing revokes
+object URLs. Imports are size/count bounded and check file signatures, not full
+decoded image dimensions. No network calls, storage or new dependencies are
+used for sprite import. CSP permits blob images only in the image directive.
+
+Validation: 39 frontend tests; desktop/mobile browser visual verification
+remains pending. Model and cloud infrastructure unchanged.

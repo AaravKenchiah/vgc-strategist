@@ -290,3 +290,12 @@ Use the installed UI/UX Pro Max design-system guidance to prioritize a unified s
 ### Figma visual references, not copied assets
 
 Use the supplied reference designs to guide the original profile-led layout, colored type medallions and typography. Do not import Pokémon character artwork, branding or copied icon vectors from the reference files. Keep local-only abstract geometric marks and explicitly labeled type information. A matching catalog entry supplies the theme; an unavailable or invalid type uses a neutral profile.
+
+### Local sprite import and game-style battle arena
+
+Keep the arena independent of external sprite hosts and third-party artwork.
+Support explicitly user-selected PNG/WebP files through session-scoped object
+URLs, exact species/form matching, bounded input sizes and fallback monograms.
+Allow blob URLs in the image CSP directive only; do not upload or persist
+sprite files. The game-style layout replaces permanent sidebar navigation
+without changing the model or reconstruction contract.

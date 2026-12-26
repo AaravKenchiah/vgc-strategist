@@ -9,13 +9,13 @@ const web = path.join(__dirname, "..", "web");
 const source = fs.readFileSync(path.join(web, "app.js"), "utf8");
 const html = fs.readFileSync(path.join(web, "index.html"), "utf8");
 
-function frontend(storage=new Map(), fetchMock=()=>new Promise(()=>{})) {
+function frontend(storage=new Map(), fetchMock=()=>new Promise(()=>{}), extraGlobals={}) {
   const nodes = new Map(), calls = [], missingIds=new Set();
   const context = new Proxy({}, {get: (_, key) => (...args) => {
     calls.push([key,...args]);
     if (key==="createLinearGradient") return {addColorStop(){}};
   }});
-  function node(tag){return {tagName:typeof tag==="string"?tag.toUpperCase():undefined,textContent:"",className:"",value:"",hidden:false,classList:{toggle(){}},children:[],attributes:{},setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;},getBoundingClientRect(){return {left:10,right:60,width:50,height:44};},listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}};}
+  function node(tag){return {tagName:typeof tag==="string"?tag.toUpperCase():undefined,textContent:"",className:"",value:"",hidden:false,classList:{toggle(){}},children:[],attributes:{},setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;},getBoundingClientRect(){return {left:10,right:60,width:50,height:44};},listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},append(...items){for(const item of items){if(item&&typeof item==="object")item.parentNode=this;}this.children.push(...items)},replaceChildren(...items){for(const item of this.children){if(item&&typeof item==="object")item.parentNode=null;}this.children=[];this.append(...items);},replaceWith(...items){if(!this.parentNode)return;const p=this.parentNode,i=p.children.indexOf(this);if(i<0)return;p.children.splice(i,1,...items);for(const item of items){if(item&&typeof item==="object")item.parentNode=p;}this.parentNode=null;},remove(){this.replaceWith();}};}
   function getElementById(id) {
     if(missingIds.has(id))return null;
     assert.ok(html.includes('id="'+id+'"'), "missing HTML target: "+id);
@@ -30,8 +30,9 @@ function frontend(storage=new Map(), fetchMock=()=>new Promise(()=>{})) {
     .map(([,target])=>({...node("a"),dataset:{target}}));
   const sandbox=vm.createContext({
     document:{getElementById,querySelectorAll:selector=>selector==="#workspace-nav [data-target]"?navLinks:[],createElement:node},
-    ResizeObserver:class{observe(){}}, window:{devicePixelRatio:1},
-    fetch:fetchMock,localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)}
+    ResizeObserver:class{observe(){}}, window:{devicePixelRatio:1,listeners:{},addEventListener(event,fn){this.listeners[event]=fn;}},
+    fetch:fetchMock,localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)},
+    ...extraGlobals
   });
   vm.runInContext(source,sandbox);
   const evaluate=script=>vm.runInContext(script,sandbox);
@@ -774,4 +775,205 @@ test("type medallions require aligned catalog evidence, dedupe input, reject inv
   assert.equal(descendants(board).filter(n=>n.className.includes("type-theme-")).length,0);
   assert.doesNotMatch(boardText(board),/Steel|Fire/);
   assert.match(boardText(board),/50\.0%/);
+});
+
+const PNG_HEADER=[137,80,78,71,13,10,26,10,0,0,0,13];
+const WEBP_HEADER=[82,73,70,70,16,0,0,0,87,69,66,80];
+function spriteFile(name,{type="image/png",size=64,header=PNG_HEADER}={}){
+  // Header fixtures only: the UI's onerror path covers failed full decoding.
+  const bytes=Uint8Array.from(header);
+  return {name,type,size,slice(start,end){return {arrayBuffer:async()=>bytes.slice(start,end).buffer};}};
+}
+function spriteHarness(fixtures=[]){
+  const requests=[],created=[],revoked=[],store=new Map();
+  const URL={
+    createObjectURL(file){const url="blob:local-sprite-"+(created.length+1);created.push({file,url});return url;},
+    revokeObjectURL(url){revoked.push(url);}
+  };
+  const a=frontend(store,(...args)=>{requests.push(args);return new Promise(()=>{});},{URL,spriteFixtures:fixtures});
+  requests.length=0; // Exclude application startup's intentional local demo request.
+  return {...a,requests,created,revoked,store};
+}
+function spriteCard(root,species){
+  return classes(root,"mon").find(c=>classes(c,"mon-name").some(x=>x.textContent===species));
+}
+function assertNoExternalSpriteActivity(a){
+  assert.equal(a.requests.length,0,"sprite file handling must never call fetch");
+  assert.equal(a.store.size,0,"sprite files and object URLs must not be saved");
+}
+test("local sprite import matches only exact normalized species and form, with accessible fallback",async()=>{
+  const a=spriteHarness([
+    spriteFile("NIDORAN♀.png"),
+    spriteFile("Flabébé.webp",{type:"image/webp",header:WEBP_HEADER}),
+    spriteFile("sal.amence.png"),
+    spriteFile("Arcanine_Hisui.PNG",{type:""})
+  ]);
+  const {evaluate:run,getElementById:el,created}=a;
+  await run("loadLocalSprites(spriteFixtures)");
+  assert.equal(created.length,4);
+  assert.equal(run('spriteKey("Nidoran♀")'),"nidoranf");
+  assert.equal(run('spriteKey("Nidoran♂")'),"nidoranm");
+  assert.equal(run('spriteKey("Flabébé")'),"flabebe");
+  run(`renderBoard({start:{
+      p1a:{species:"Nidoran♀",hp_fraction:1},
+      p1b:{species:"Flabébé",hp_fraction:.5},
+      p2a:{species:"Arcanine-Hisui",hp_fraction:1},
+      p2b:{species:"Salamence-Mega",hp_fraction:1}
+    }},"p1")`);
+  const board=el("boards");
+  for(const [name,index] of [["Nidoran♀",0],["Flabébé",1],["Arcanine-Hisui",3]]){
+    const card=spriteCard(board,name),image=classes(card,"mon-sprite")[0];
+    assert.ok(image,name+" expected local sprite");
+    assert.equal(image.tagName,"IMG");
+    assert.equal(image.src,created[index].url);
+    assert.equal(image.alt??image.attributes.alt,"");
+    assert.equal(image.attributes["aria-hidden"],"true");
+    assert.equal(classes(card,"mon-emblem").filter(n=>!n.hidden).length,0);
+  }
+  const mega=spriteCard(board,"Salamence-Mega");
+  assert.equal(classes(mega,"mon-sprite").length,0,"must not borrow a base form image");
+  assert.equal(classes(mega,"mon-emblem").length,1);
+  run(`renderBoard({start:{
+      p1a:{species:"Arcanine",hp_fraction:1},
+      p1b:{species:"Salamence",hp_fraction:1},
+      p2a:{species:"Nidoran♂",hp_fraction:1}
+    }},"p2")`);
+  assert.equal(classes(board,"mon-sprite").length,1);
+  assert.equal(classes(spriteCard(board,"Salamence"),"mon-sprite")[0].src,created[2].url);
+  assert.equal(classes(spriteCard(board,"Arcanine"),"mon-sprite").length,0);
+  assert.equal(classes(spriteCard(board,"Nidoran♂"),"mon-sprite").length,0);
+  assertNoExternalSpriteActivity(a);
+});
+
+test("sprite import rejects unsafe filenames, disallowed formats, invalid headers, duplicates and oversized files",async()=>{
+  const a=spriteHarness([
+    spriteFile("heatran.png"),
+    spriteFile("HEAT-RAN.PNG"), // duplicate normalized key; first wins
+    spriteFile("../salamence.png"),
+    spriteFile("https://example.invalid/primarina.png"),
+    spriteFile("folder\\sneasler.png"),
+    spriteFile("raichu.svg",{type:"image/svg+xml"}),
+    spriteFile("rillaboom.png",{type:"image/webp",header:WEBP_HEADER}),
+    spriteFile("sneasler.png",{header:WEBP_HEADER}),
+    spriteFile("primarina.webp",{type:"image/webp",header:PNG_HEADER}),
+    spriteFile("arcanine.png",{size:512*1024+1}),
+    spriteFile("dragonite.png",{size:12}),
+    spriteFile("garchomp.png",{header:[0,1,2]}),
+    spriteFile("gliscor.png",{type:"application/octet-stream"}),
+    spriteFile("??? .png")
+  ]);
+  await a.evaluate("loadLocalSprites(spriteFixtures)");
+  assert.equal(a.created.length,1);
+  assert.equal(a.created[0].file.name,"heatran.png");
+  a.evaluate(`renderBoard({start:{p1a:{species:"Heatran",hp_fraction:.5},
+    p1b:{species:"Sneasler",hp_fraction:1},p2a:{species:"Arcanine",hp_fraction:1}}},"p1")`);
+  const board=a.getElementById("boards");
+  assert.equal(classes(board,"mon-sprite").length,1);
+  assert.equal(classes(spriteCard(board,"Heatran"),"mon-sprite")[0].src,a.created[0].url);
+  assertNoExternalSpriteActivity(a);
+});
+
+test("sprite replacement revokes old URLs, all-invalid import preserves prior set, and clear rerenders current board",async()=>{
+  const initial=[spriteFile("heatran.png")], replacement=[spriteFile("sneasler.png")],
+    invalid=[spriteFile("x.svg",{type:"image/svg+xml"})];
+  const a=spriteHarness(initial);
+  const {evaluate:run,getElementById:el}=a;
+  run(`report={perspective:"p1",turns:[{start:{p1a:{species:"Heatran",hp_fraction:1},
+    p1b:{species:"Sneasler",hp_fraction:1}}}]};selected=0;renderBoard(report.turns[0],report.perspective)`);
+  await run("loadLocalSprites(spriteFixtures)");
+  const board=el("boards");
+  assert.equal(classes(spriteCard(board,"Heatran"),"mon-sprite")[0].src,a.created[0].url);
+  const initialURL=a.created[0].url;
+  initial.splice(0,initial.length,...invalid);
+  await run("loadLocalSprites(spriteFixtures)");
+  assert.equal(a.created.length,1);
+  assert.deepEqual(a.revoked,[],"invalid import should keep old mapping intact");
+  assert.equal(classes(spriteCard(board,"Heatran"),"mon-sprite").length,1);
+  initial.splice(0,initial.length,...replacement);
+  // Exercise the same UI event entry point that receives selected local files.
+  el("sprite-files").files=initial;
+  await el("sprite-files").listeners.change();
+  assert.equal(a.created.length,2);
+  assert.deepEqual(a.revoked,[initialURL]);
+  assert.equal(classes(spriteCard(board,"Heatran"),"mon-sprite").length,0);
+  assert.equal(classes(spriteCard(board,"Sneasler"),"mon-sprite")[0].src,a.created[1].url);
+  el("sprite-clear").listeners.click();
+  assert.deepEqual(a.revoked,[initialURL,a.created[1].url]);
+  assert.equal(classes(board,"mon-sprite").length,0);
+  assert.equal(classes(board,"mon-emblem").filter(n=>!n.hidden).length,4);
+  assert.equal(el("sprite-files").value,"");
+  assert.ok(el("sprite-status").textContent.trim(),"clear must acknowledge sprite state");
+  assertNoExternalSpriteActivity(a);
+});
+
+test("sprite file-count and total-size limits prevent any URL allocation",async()=>{
+  const fixtures=Array.from({length:513},(_,i)=>spriteFile("mon"+i+".png"));
+  const a=spriteHarness(fixtures);
+  await a.evaluate("loadLocalSprites(spriteFixtures)");
+  assert.equal(a.created.length,0);
+  fixtures.splice(0,fixtures.length,...Array.from({length:65},(_,i)=>spriteFile("mon"+i+".png",{size:512*1024})));
+  await a.evaluate("loadLocalSprites(spriteFixtures)");
+  assert.equal(a.created.length,0);
+  assertNoExternalSpriteActivity(a);
+});
+
+test("clearing during an in-flight sprite header read prevents stale imports",async()=>{
+  let unblock;
+  const pending=new Promise(resolve=>{unblock=resolve});
+  const sample=spriteFile("heatran.png");sample.slice=()=>({arrayBuffer:()=>pending});
+  const a=spriteHarness([sample]);
+  const task=a.evaluate("loadLocalSprites(spriteFixtures)");
+  a.evaluate("clearLocalSprites()");
+  unblock(Uint8Array.from(PNG_HEADER).buffer);
+  await task;
+  a.evaluate(`renderBoard({start:{p1a:{species:"Heatran",hp_fraction:1}}},"p1")`);
+  assert.equal(classes(a.getElementById("boards"),"mon-sprite").length,0);
+  assert.ok(a.created.every(x=>a.revoked.includes(x.url)),"cancelled import must not leave a live object URL");
+  assertNoExternalSpriteActivity(a);
+});
+
+test("sprite decode failures restore the original monogram and preserve the species label",async()=>{
+  const a=spriteHarness([spriteFile("Heatran.png")]);
+  await a.evaluate("loadLocalSprites(spriteFixtures)");
+  a.evaluate(`renderBoard({start:{p1a:{species:"Heatran",hp_fraction:.9}}},"p1")`);
+  const card=spriteCard(a.getElementById("boards"),"Heatran"),image=classes(card,"mon-sprite")[0];
+  assert.ok(image);
+  const onError=image.listeners.error||image.onerror;
+  assert.equal(typeof onError,"function");
+  onError.call(image,{target:image});
+  assert.equal(classes(card,"mon-sprite").filter(n=>!n.hidden).length,0);
+  const fallback=classes(card,"mon-emblem").find(n=>!n.hidden);
+  assert.ok(fallback);
+  assert.equal(fallback.textContent,"HE");
+  assert.equal(fallback.attributes["aria-hidden"],"true");
+  assert.match(boardText(card),/Heatran/);
+  assert.match(boardText(card),/90\.0%/);
+  assertNoExternalSpriteActivity(a);
+});
+
+test("superseded sprite import revokes its partially created URLs without disturbing the newer mapping",async()=>{
+  let unblock,started;
+  const readStarted=new Promise(resolve=>{started=resolve});
+  const pending=new Promise(resolve=>{unblock=resolve});
+  const slow=spriteFile("sneasler.png");slow.slice=()=>({arrayBuffer:()=>{started();return pending;}});
+  const fixtures=[spriteFile("heatran.png"),slow];
+  const a=spriteHarness(fixtures),oldTask=a.evaluate("loadLocalSprites(spriteFixtures)");
+  await readStarted;
+  assert.equal(a.created.length,1);
+  const staleURL=a.created[0].url;
+  fixtures.splice(0,fixtures.length,spriteFile("primarina.png"));
+  await a.evaluate("loadLocalSprites(spriteFixtures)");
+  assert.equal(a.created.length,2);
+  const currentURL=a.created[1].url;
+  unblock(Uint8Array.from(PNG_HEADER).buffer);
+  await oldTask;
+  assert.deepEqual(a.revoked,[staleURL]);
+  a.evaluate(`renderBoard({start:{p1a:{species:"Heatran",hp_fraction:1},
+    p1b:{species:"Primarina",hp_fraction:1},p2a:{species:"Sneasler",hp_fraction:1}}},"p1")`);
+  const board=a.getElementById("boards");
+  assert.equal(classes(board,"mon-sprite").length,1);
+  assert.equal(classes(spriteCard(board,"Primarina"),"mon-sprite")[0].src,currentURL);
+  a.evaluate("clearLocalSprites()");
+  assert.deepEqual(a.revoked,[staleURL,currentURL]);
+  assertNoExternalSpriteActivity(a);
 });

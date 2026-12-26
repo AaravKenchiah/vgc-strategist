@@ -319,3 +319,14 @@ updated: 2026-12-25
 
 - Obtained design context and screenshots of the user-specified Figma Community Pokédex and type-icon references. Implemented a distinct ochre/cobalt profile-led visual design with original geometric type marks and prominent type-themed circular monograms, no proprietary character art or copied vectors. Used UI/UX Pro Max and retained replay controls, model caveats and local-only workflow.
 - 32 frontend tests passed, including all 18 type badges, neutral unavailable catalog, deduplication and stale-data cleanup. 108 JavaScript tests total passed; 139 Python tests discovered (132 passed, seven optional skips). Real visual screenshot QA remains pending after browser fallback failures. No AWS or model changes.
+
+## 2026-12-25 | Game-style battle arena
+
+- Replaced the editorial sidebar with a horizontal game HUD, diagonal battle
+  formations and collapsible setup.
+- Implemented optional session-only local PNG/WebP sprites; no third-party
+  artwork is bundled or fetched.
+- Preserved prior mechanics, turn evidence and probability-model behavior.
+- Added seven frontend sprite import regressions and a CSP regression check.
+- Desktop and mobile visual browser verification remains pending.
+- No AWS requests or dataset/model changes.

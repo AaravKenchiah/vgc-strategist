@@ -165,6 +165,13 @@ separate BO1 model can be loaded with `--bo1-model /path/to/model.json`;
 the existing `--model` argument still selects the BO3 model. A model
 must be evaluated on its own domain; no cross-format substitution.
 
+Optional local sprite images: expand Replay setup, then Optional local sprites.
+Select PNG/WebP files you have permission to use, named for their exact species
+or form (for example, `salamence.png`, `arcanine-hisui.png`, or
+`salamence-mega.png`). The files stay in the current tab and are not uploaded
+or saved. Importing another valid batch replaces the collection; Clear sprites
+restores the original monograms. No third-party sprite artwork is bundled.
+
 ### AWS data lake (deployed and verified)
 
 The CloudFormation template and offline-first AWS publisher are ready in
