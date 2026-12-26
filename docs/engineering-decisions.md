@@ -353,3 +353,12 @@ The developer rejected the modal overlay as visually separate from the battle.
 Use a compact anchored popover with no page dimming or layout reflow instead.
 Preserve stat provenance, dismissal, and keyboard access; invalidate the
 popover on board replacement rather than displaying stale species details.
+
+### Move-aware presentation motion
+
+Reuse the pinned Champions move catalog in the optional mechanics adapter
+rather than maintain a second move dictionary or fetch assets. Align metadata
+to the original ordered move event with exact slot/species/move identity.
+Treat missing metadata conservatively. Use visually distinct original
+CSS effects without attributing HP changes to a target or guessing spread
+coverage. Add an accessible idle toggle and respect reduced motion.

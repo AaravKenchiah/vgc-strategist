@@ -403,3 +403,16 @@ updated: 2026-12-25
   verification remains pending because the Chromium binary is missing.
 
 - Regression results: 131 JavaScript passed; 149 Python discovered (142 passed, seven optional skips).
+
+## 2026-12-25 | Idle motion and move-aware replay effects
+
+- Added a free-standing idle-motion control and bottom-anchored sprite
+  breathing, differentiated physical/special/status/unknown effects, faint
+  fade, and original typed projectile cues for explicitly directed specials.
+- Optional mechanics emits nominal move metadata for both players' logged
+  moves; exact event matching and conservative fallback preserve replay truth.
+- Added tests for category alignment, spread/unknown moves, idle control,
+  projectile cleanup and reduced-motion handling. No new assets, dependencies,
+  model features or cloud changes. Live browser verification pending.
+
+- Regression results: 135 JavaScript passed; 149 Python discovered (142 passed, seven optional skips).

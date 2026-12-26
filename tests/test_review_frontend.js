@@ -15,7 +15,7 @@ function frontend(storage=new Map(), fetchMock=()=>new Promise(()=>{}), extraGlo
     calls.push([key,...args]);
     if (key==="createLinearGradient") return {addColorStop(){}};
   }});
-  function node(tag){return {tagName:typeof tag==="string"?tag.toUpperCase():undefined,textContent:"",className:"",value:"",hidden:false,style:{},classList:{toggle(){}},children:[],attributes:{},setAttribute(name,value){this.attributes[name]=value;},getAttribute(name){return this.attributes[name]??null;},focus(){this.focused=true;},scrollIntoView(options){this.scrolledIntoView=options||true;},getBoundingClientRect(){return {left:10,right:60,top:100,bottom:144,width:50,height:44};},contains(target){return target===this||this.children.some(n=>n?.contains?.(target));},listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},append(...items){for(const item of items){if(item&&typeof item==="object")item.parentNode=this;}this.children.push(...items)},replaceChildren(...items){for(const item of this.children){if(item&&typeof item==="object")item.parentNode=null;}this.children=[];this.append(...items);},replaceWith(...items){if(!this.parentNode)return;const p=this.parentNode,i=p.children.indexOf(this);if(i<0)return;p.children.splice(i,1,...items);for(const item of items){if(item&&typeof item==="object")item.parentNode=p;}this.parentNode=null;},remove(){this.replaceWith();}};}
+  function node(tag){return {tagName:typeof tag==="string"?tag.toUpperCase():undefined,textContent:"",className:"",value:"",hidden:false,style:{setProperty(name,value){this[name]=value;},removeProperty(name){delete this[name];}},classList:{toggle(){}},children:[],attributes:{},setAttribute(name,value){this.attributes[name]=value;},getAttribute(name){return this.attributes[name]??null;},focus(){this.focused=true;},scrollIntoView(options){this.scrolledIntoView=options||true;},getBoundingClientRect(){return {left:10,right:60,top:100,bottom:144,width:50,height:44};},contains(target){return target===this||this.children.some(n=>n?.contains?.(target));},listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},append(...items){for(const item of items){if(item&&typeof item==="object")item.parentNode=this;}this.children.push(...items)},replaceChildren(...items){for(const item of this.children){if(item&&typeof item==="object")item.parentNode=null;}this.children=[];this.append(...items);},replaceWith(...items){if(!this.parentNode)return;const p=this.parentNode,i=p.children.indexOf(this);if(i<0)return;p.children.splice(i,1,...items);for(const item of items){if(item&&typeof item==="object")item.parentNode=p;}this.parentNode=null;},remove(){this.replaceWith();}};}
   function getElementById(id) {
     if(missingIds.has(id))return null;
     assert.ok(html.includes('id="'+id+'"'), "missing HTML target: "+id);
@@ -1156,7 +1156,7 @@ test("ordered impacts, HP, entry, forms and fainting are observation-only",()=>{
   const a=timerFrontend(fixture),{getElementById:el,evaluate:run}=a;
   el("play-turns").listeners.click();a.tick();
   const board=el("boards");
-  assert.equal(classes(spriteCard(board,"Heatran"),"battle-attack").length,1);
+  assert.equal(classes(spriteCard(board,"Heatran"),"battle-move").length,1);
   assert.match(el("battle-action").textContent,/Earth Power.*Primarina/);
   assert.match(boardText(spriteCard(board,"Primarina")),/100.0%/);
   a.tick();assert.match(boardText(spriteCard(board,"Primarina")),/40.0%/);
@@ -1176,6 +1176,80 @@ test("ordered impacts, HP, entry, forms and fainting are observation-only",()=>{
   assert.match(boardText(spriteCard(board,"Primarina")),/100.0%/);
 });
 
+test("catalog move animations distinguish casts, lunges, status, spread and unknown moves",()=>{
+  const fixture=forestFixture(2),t=fixture.turns[0];
+  t.start={p1a:{species:"Heatran",hp_fraction:1},p2a:{species:"Primarina",hp_fraction:1}};
+  const move=(name,slot="p1a",species="Heatran",target_slot="p2a")=>({kind:"move",slot,species,move:name,target_slot});
+  t.events=[move("Earth Power"),{kind:"damage",slot:"p2a",species:"Primarina",hp_fraction:.75},
+    move("Play Rough","p2a","Primarina","p1a"),move("Will-O-Wisp"),move("Mystery"),move("Hyper Voice"),move("Fake Out")];
+  const md=(e,move_category,move_type,target_mode=null)=>({...e,move_category,move_type,target_mode});
+  t.mechanics={observed_move_order:[
+    md(t.events[0],"Special","Ground"),md(t.events[2],"Physical","Fairy"),md(t.events[3],"Status","Fire"),
+    md(t.events[4],null,null),md(t.events[5],"Special","Normal","allAdjacentFoes"),
+    md({...t.events[6],species:"Wrong form"},"Physical","Normal")]};
+  const a=timerFrontend(fixture),{getElementById:el,evaluate:run}=a,board=el("boards");
+  el("play-turns").listeners.click();
+  const card=(species)=>spriteCard(board,species);
+  card("Heatran").getBoundingClientRect=()=>({left:20,top:180,width:50,height:50});
+  card("Primarina").getBoundingClientRect=()=>({left:170,top:20,width:50,height:50});
+  a.tick();
+  assert.equal(classes(card("Heatran"),"battle-special").length,1);
+  const projectile=classes(board,"battle-projectile")[0];
+  assert.ok(projectile);assert.equal(projectile.attributes["aria-hidden"],"true");
+  assert.equal(projectile.style["--projectile-x"],"150px");
+  assert.equal(projectile.style["--projectile-y"],"-160px");
+  assert.match(boardText(card("Primarina")),/100.0%/);
+  a.tick();assert.equal(classes(board,"battle-projectile").length,0);
+  assert.match(boardText(card("Primarina")),/75.0%/);
+  card("Heatran").getBoundingClientRect=()=>({left:20,top:180,width:50,height:50});
+  card("Primarina").getBoundingClientRect=()=>({left:170,top:20,width:50,height:50});
+  a.tick();assert.equal(classes(card("Primarina"),"battle-attack").length,1);
+  assert.ok(parseFloat(card("Primarina").style["--attack-x"])<0);
+  a.tick();assert.equal(classes(card("Heatran"),"battle-move").length,1);
+  assert.equal(card("Primarina").style["--attack-x"],undefined);
+  a.tick();assert.equal(classes(card("Heatran"),"battle-move").length,1);
+  a.tick();assert.equal(classes(card("Heatran"),"battle-special").length,1);
+  assert.equal(classes(board,"battle-projectile").length,0,"spread does not invent flight paths");
+  a.tick();assert.equal(classes(card("Heatran"),"battle-move").length,1,"mismatched metadata falls back");
+  el("play-turns").listeners.click();
+  assert.equal(classes(board,"battle-special").length,0);
+  assert.equal(classes(board,"battle-projectile").length,0);
+  assert.equal(run("report.turns[0].start.p2a.hp_fraction"),1);
+});
+test("projectiles are suppressed by reduced motion and cleared on a turn jump",()=>{
+  const fixture=forestFixture(2),t=fixture.turns[0];
+  t.start={p1a:{species:"Heatran",hp_fraction:1},p2a:{species:"Primarina",hp_fraction:1}};
+  t.events=[{kind:"move",slot:"p1a",species:"Heatran",move:"Earth Power",target_slot:"p2a"}];
+  t.mechanics={observed_move_order:[{...t.events[0],move_category:"Special",move_type:"Ground"}]};
+  const a=timerFrontend(fixture),{getElementById:el,window}=a;
+  const begin=()=>{
+    el("turn-buttons").children[0].listeners.click();el("play-turns").listeners.click();
+    spriteCard(el("boards"),"Heatran").getBoundingClientRect=()=>({left:20,top:180,width:50,height:50});
+    spriteCard(el("boards"),"Primarina").getBoundingClientRect=()=>({left:170,top:20,width:50,height:50});
+    a.tick();
+  };
+  window.matchMedia=()=>({matches:true});begin();
+  assert.equal(classes(el("boards"),"battle-special").length,1);
+  assert.equal(classes(el("boards"),"battle-projectile").length,0);
+  window.matchMedia=()=>({matches:false});begin();
+  assert.equal(classes(el("boards"),"battle-projectile").length,1);
+  el("turn-buttons").children[1].listeners.click();
+  assert.equal(classes(el("boards"),"battle-projectile").length,0);
+  assert.equal(a.active.size,0);
+});
+test("idle motion can be paused independently from logged actions",()=>{
+  const a=timerFrontend(),{getElementById:el,evaluate:run}=a;
+  const idle=el("idle-motion");
+  assert.equal(idle.attributes["aria-pressed"],"true");
+  idle.listeners.click();assert.equal(idle.attributes["aria-pressed"],"false");
+  assert.equal(idle.textContent,"Idle off");
+  el("play-turns").listeners.click();a.tick();
+  assert.equal(classes(el("boards"),"battle-move").length,1);
+  assert.equal(run("idleMotion"),false);
+  idle.listeners.click();assert.equal(idle.attributes["aria-pressed"],"true");
+  assert.equal(run("idleMotion"),true);
+  el("play-turns").listeners.click();
+});
 test("a stale playback callback cannot animate a newly selected turn",()=>{
   const a=timerFrontend(),{getElementById:el,evaluate:run}=a;
   el("play-turns").listeners.click();

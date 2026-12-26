@@ -97,6 +97,34 @@ test("logged move order and candidate base priority comparison remain retrospect
   assert.equal(r.choices[0].options[0].priority_comparisons[0].comparison,"higher");
   assert.equal(r.choices[0].options[1].priority_comparisons[0].comparison,"lower");
 });
+test("recorded move metadata stays in exact observed order for both sides; unknown moves remain null",()=>{
+  const start={p1a:mon("Sneasler"),p1b:mon("Salamence"),p2a:mon("Arcanine-Hisui"),p2b:mon("Garchomp")};
+  const events=[
+    {kind:"move",slot:"p2a",species:"Arcanine-Hisui",move:"Extreme Speed",target_slot:"p1a"},
+    {kind:"damage",slot:"p1a",species:"Sneasler",hp_fraction:.7},
+    {kind:"move",slot:"p1b",species:"Salamence",move:"Hyper Voice"},
+    {kind:"move",slot:"p2b",species:"Garchomp",move:"Earthquake"},
+    {kind:"move",slot:"p1b",species:"Salamence",move:"Tailwind"},
+    {kind:"entry",slot:"p2a",species:"Heatran",hp_fraction:1},
+    {kind:"move",slot:"p2a",species:"Heatran",move:"Magma Storm",target_slot:"p1a"},
+    {kind:"move",slot:"p1a",species:"Sneasler",move:"Unrecognized move"},
+    {kind:"move",slot:"p1a",species:"Sneasler",move:"Protect",target_slot:"p1a"},
+    {kind:"move",slot:"p1a",species:"Sneasler",move:"Protect",target_slot:"p1a"}
+  ];
+  for(const perspective of ["p1","p2"]){
+    const [r]=analyze({perspective,sheets:{p1:[],p2:[]},turns:[{turn:1,start,start_context:ctx(),events}]});
+    assert.deepEqual(r.observed_move_order.map(m=>[m.slot,m.species,m.move,m.move_category,m.move_type,m.target_mode]),[
+      ["p2a","Arcanine-Hisui","Extreme Speed","Physical","Normal",null],
+      ["p1b","Salamence","Hyper Voice","Special","Normal","allAdjacentFoes"],
+      ["p2b","Garchomp","Earthquake","Physical","Ground","allAdjacent"],
+      ["p1b","Salamence","Tailwind","Status","Flying",null],
+      ["p2a","Heatran","Magma Storm","Special","Fire",null],
+      ["p1a","Sneasler","Unrecognized move",null,null,null],
+      ["p1a","Sneasler","Protect","Status","Normal",null],
+      ["p1a","Sneasler","Protect","Status","Normal",null]
+    ]);
+  }
+});
 test("Mega preview is a pre-turn stone-conditioned scenario, not a future reveal",()=>{
   const {battleSet,megaPreview}=require("./review.cjs");
   const dex=species("Salamence"),m=mon(dex.name);

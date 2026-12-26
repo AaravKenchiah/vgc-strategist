@@ -198,3 +198,21 @@ change sprite positions. Keep species base stats distinct from battle stats.
 Opening pauses the recorded action playback, while turn changes and new
 replays dismiss the old popup. Close/Escape return focus appropriately. Keep
 the panel within viewport bounds; do not use a dimming backdrop.
+
+## Idle and move-aware playback cues
+
+Active known artwork breathes with a subtle bottom-anchored transform.
+A separate Idle on/off button stops that continuous decorative movement
+without stopping the replay. Fainted sprites fade and remain faintly visible;
+unknown sprites do not idle. The HUD stays fixed. Reduced-motion preferences
+suppress movement and projectile flight while retaining captions/static cues.
+
+The existing local mechanics catalog exposes nominal move category, type and
+target mode for each logged move on either side. The presentation matches
+the exact move occurrence and actor, then shows original directional lunges
+for directed physical moves, casting cues and type-colored projectiles for
+directed specials, and neutral pulses for status or unknown moves. No
+projectile targets are invented for spread/field moves. Logged HP changes,
+faints and entries remain the source of outcome visuals, not the projectiles.
+These are stylized CSS effects over static local artwork, not frame-by-frame
+game animations or simulations.

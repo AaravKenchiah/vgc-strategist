@@ -6,9 +6,10 @@ const pp = x => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x * 100).toFixed(1
 const human = x => String(x).replaceAll("_", " ").replace(/^./, c => c.toUpperCase());
 let report = null, selected = 0, current = null, busy = false, pointsOnCanvas = [], largestDrop = null, roadmapButtons = new Map();
 let playbackTimer = null, playbackSession = null, playbackFrame = null, playbackFinished = false;
-let boardSlots = new Map();
+let boardSlots = new Map(), playbackProjectile = null;
+let idleMotion = true;
 const PLAYBACK_SLOTS=new Set(["p1a","p1b","p2a","p2b"]);
-const PLAYBACK_EFFECTS=["battle-attack","battle-hit","battle-faint","battle-entry","battle-heal","battle-move"];
+const PLAYBACK_EFFECTS=["battle-attack","battle-special","battle-hit","battle-faint","battle-entry","battle-heal","battle-move"];
 const PLAYBACK_KINDS=new Set(["move","damage","heal","sethp","faint","entry","form_change","position_swap","status","signal","boost_change","weather","side_effect","field_effect"]);
 const resultLabel = result => result === "win" ? "Victory" : result === "loss" ? "Defeat" : "Tie";
 function setStatus(text, error = false) { $("status").textContent = text; $("status").classList.toggle("error", error); }
@@ -84,7 +85,60 @@ function playbackButton(playing){
   $("play-turns").textContent=playing?"Ⅱ":"▶";
 }
 function clearPlaybackEffects(){
-  for(const box of boardSlots.values())box.className=box.className.split(/\s+/).filter(c=>!PLAYBACK_EFFECTS.includes(c)).join(" ");
+  if(playbackProjectile){playbackProjectile.remove();playbackProjectile=null;}
+  for(const box of boardSlots.values()){
+    box.className=box.className.split(/\s+/).filter(c=>!PLAYBACK_EFFECTS.includes(c)).join(" ");
+    box.style.removeProperty("--attack-x");box.style.removeProperty("--attack-y");
+  }
+}
+function syncIdleMotion(){
+  $("boards").classList.toggle("idle-loop",idleMotion);
+  $("boards").classList.toggle("motion-paused",!idleMotion);
+  $("idle-motion").setAttribute("aria-pressed",String(idleMotion));
+  $("idle-motion").textContent=idleMotion?"Idle on":"Idle off";
+}
+$("idle-motion").addEventListener("click",()=>{idleMotion=!idleMotion;syncIdleMotion();});
+syncIdleMotion();
+// Type colors are illustrative visual cues for the catalog's nominal move
+// type, not effective battle typing or evidence of a successful hit.
+const PROJECTILE_COLORS=Object.freeze({Normal:"#ece0c7",Fire:"#ff983f",Water:"#60bce8",Electric:"#f6da58",Grass:"#9adb69",Ice:"#bcefff",Fighting:"#e19b78",Poison:"#c89ae9",Ground:"#cba66e",Flying:"#b9d1ff",Psychic:"#f7a7cf",Bug:"#c1d65e",Rock:"#d7b98b",Ghost:"#b9a0f4",Dragon:"#a9a3ff",Dark:"#9ea6c3",Steel:"#bccbd3",Fairy:"#ffaedb"});
+function alignedMoveMetadata(event,row){
+  return row&&row.slot===event.slot&&row.species===event.species&&row.move===event.move?row:null;
+}
+function explicitOpponentTarget(event,frame,metadata){
+  const slot=event.target_slot;
+  if(!PLAYBACK_SLOTS.has(slot)||slot.slice(0,2)===event.slot.slice(0,2)||!frame[slot]||frame[slot].fainted||frame[slot].hp_fraction===0)return null;
+  // A spread or field move is shown as an in-place cast rather than inventing
+  // where every projectile travels. A logged single target may still miss.
+  if(metadata?.target_mode&&!["normal","adjacentFoe","any"].includes(metadata.target_mode))return null;
+  return slot;
+}
+function spriteCenter(card){
+  const r=(card.querySelector?.(".mon-sprite, .mon-emblem")||card).getBoundingClientRect();
+  return {x:r.left+r.width/2,y:r.top+r.height/2};
+}
+function aimPlaybackEffect(card,targetSlot,effect,moveType){
+  const target=boardSlots.get(targetSlot);
+  if(!target)return;
+  const from=spriteCenter(card),to=spriteCenter(target),dx=to.x-from.x,dy=to.y-from.y;
+  const distance=Math.hypot(dx,dy);
+  if(!Number.isFinite(distance)||distance<1)return;
+  if(effect==="battle-attack"){
+    const length=Math.min(42,distance*.22);
+    card.style.setProperty("--attack-x",dx/distance*length+"px");
+    card.style.setProperty("--attack-y",dy/distance*length+"px");
+  }else if(effect==="battle-special"&&!window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches){
+    const board=$("boards"),area=board.getBoundingClientRect();
+    if(!Number.isFinite(area.left)||!Number.isFinite(area.top))return;
+    const projectile=el("span",undefined,"battle-projectile");
+    projectile.setAttribute("aria-hidden","true");
+    projectile.style.left=from.x-area.left+"px";
+    projectile.style.top=from.y-area.top+"px";
+    projectile.style.setProperty("--projectile-x",dx+"px");
+    projectile.style.setProperty("--projectile-y",dy+"px");
+    projectile.style.setProperty("--projectile-color",PROJECTILE_COLORS[moveType]||PROJECTILE_COLORS.Normal);
+    board.append(projectile);playbackProjectile=projectile;
+  }
 }
 function stopPlayback(restore=true){
   if(playbackTimer!==null){clearTimeout(playbackTimer);playbackTimer=null;}
@@ -106,11 +160,11 @@ function matchPlaybackActor(e,frame){
   return PLAYBACK_SLOTS.has(e.slot)&&frame[e.slot]&&frame[e.slot].species===e.species;
 }
 function validPlaybackHP(value){return typeof value==="number"&&Number.isFinite(value)&&value>=0&&value<=1?value:null;}
-function playbackFrameEvent(e,frame){
+function playbackFrameEvent(e,frame,metadata=null){
   // All intermediate statuses/boosts are intentionally omitted: HP and entry
   // events do not carry every change to status, boosts, or volatile effects.
   const match=matchPlaybackActor(e,frame), slot=e.slot;
-  let changed=false,effect=null;
+  let changed=false,effect=null,targetSlot=null;
   if(e.kind==="entry"&&PLAYBACK_SLOTS.has(slot)&&typeof e.species==="string"&&e.species){
     const hp=validPlaybackHP(e.hp_fraction);
     frame[slot]={species:e.species,hp_fraction:hp,fainted:hp===0,boosts:{}};
@@ -121,7 +175,10 @@ function playbackFrameEvent(e,frame){
     [frame[slot],frame[e.other_slot]]=[frame[e.other_slot],frame[slot]];changed=true;
   }else if(match){
     if(e.kind==="move"){
-      effect=PLAYBACK_SLOTS.has(e.target_slot)&&frame[e.target_slot]&&e.target_slot.slice(0,2)!==slot.slice(0,2)?"battle-attack":"battle-move";
+      if(!frame[slot].fainted&&frame[slot].hp_fraction!==0){
+        targetSlot=explicitOpponentTarget(e,frame,metadata);
+        effect=metadata?.move_category==="Special"?"battle-special":metadata?.move_category==="Physical"&&targetSlot?"battle-attack":"battle-move";
+      }
     }else if(["damage","heal","sethp"].includes(e.kind)){
       const hp=validPlaybackHP(e.hp_fraction),prior=validPlaybackHP(frame[slot].hp_fraction);
       frame[slot]={...frame[slot],hp_fraction:hp,fainted:hp===null?frame[slot].fainted:hp===0};
@@ -130,9 +187,11 @@ function playbackFrameEvent(e,frame){
       else if(hp!==null&&prior!==null&&hp>prior)effect="battle-heal";
     }else if(e.kind==="faint"){
       frame[slot]={...frame[slot],hp_fraction:0,fainted:true};changed=true;effect="battle-faint";
+    }else if(["status","signal","boost_change"].includes(e.kind)&&!frame[slot].fainted&&frame[slot].hp_fraction!==0){
+      effect="battle-move";
     }
   }
-  return {changed,effect,slot};
+  return {changed,effect,slot,targetSlot};
 }
 function renderPlaybackFrame(){
   const t=report?.turns?.[selected];
@@ -167,15 +226,21 @@ function startPlaybackTurn(session){
   playbackFrame={state:copyPlaybackBoard(t.start),complete:false};
   renderPlaybackFrame();
   const events=(t.events||[]).filter(e=>e&&PLAYBACK_KINDS.has(e.kind));
-  let index=0;
+  let index=0,moveIndex=0;
   const step=()=>{
     if(playbackSession!==session)return;
     clearPlaybackEffects();
     if(index>=events.length){finishPlaybackTurn(session,t);return;}
-    const event=events[index++],result=playbackFrameEvent(event,playbackFrame.state);
+    const event=events[index++];
+    const metadata=event.kind==="move"?alignedMoveMetadata(event,t.mechanics?.observed_move_order?.[moveIndex++]):null;
+    const result=playbackFrameEvent(event,playbackFrame.state,metadata);
     if(result.changed)renderPlaybackFrame();
     const card=boardSlots.get(result.slot);
-    if(card&&result.effect){void card.offsetWidth;card.className+=" "+result.effect;}
+    if(card&&result.effect){
+      void card.offsetWidth;
+      if(result.targetSlot)aimPlaybackEffect(card,result.targetSlot,result.effect,metadata?.move_type);
+      card.className+=" "+result.effect;
+    }
     const target=event.kind==="move"&&PLAYBACK_SLOTS.has(event.target_slot)?playbackFrame.state[event.target_slot]?.species:null;
     const description=event.kind==="move"&&target?event.species+" used "+event.move+" → "+target:describe(event);
     playbackCaption(description);
@@ -480,6 +545,7 @@ $("sprite-clear").addEventListener("click",clearLocalSprites);
 // game scene. The optional mechanics catalog supplies species types/stat data.
 function renderBoard(t,perspective,partial=false){
   closeSpeciesStats();
+  clearPlaybackEffects();
   const boards=$("boards");boards.replaceChildren();boardSlots=new Map();
   boards.setAttribute("aria-label",partial?"Recorded intermediate species and HP; other mechanics may be unavailable":"Active battle roster; observed state");
   const other=perspective==="p1"?"p2":"p1";

@@ -351,8 +351,16 @@ function analyze(input) {
       choices.push({species:m.species,slot,options,...(offSet.length?{off_set_moves:offSet}:{})});
     }
     const row={turn:t.turn,boards,pairs,choices,incoming:incomingThreats(t,side,opp,input.sheets,imported),
-      observed_move_order:actionPriority.map(({event:e,detail})=>({slot:e.slot,species:e.species,move:e.move,
-        base_priority:detail.base,priority_detail:detail})),
+      observed_move_order:actionPriority.map(({event:e,detail})=>{
+        // Catalog metadata describes the recorded move label, not its actual
+        // resolved typing/category, targets, success, or damage in this battle.
+        // Keep one row per logged move, including unknown/mid-turn actors.
+        const md=moveData(e.move),kind=category(md);
+        return {slot:e.slot,species:e.species,move:e.move,
+          base_priority:detail.base,priority_detail:detail,
+          move_category:["Physical","Special","Status"].includes(kind)?kind:null,
+          move_type:md?.type??null,target_mode:md?.target??null};
+      }),
       trick_room:t.start_context.field_effects.includes("Trick Room")};
     row.alternatives=buildReplayAlternatives(t,row,side);
     // The counterfactual adapter receives only the start snapshot and earlier

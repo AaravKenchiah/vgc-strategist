@@ -177,6 +177,8 @@ legend { margin-bottom: 5px; }
 .turn-button.active { color: var(--accent); font-weight: 800; }
 .turn-button.active::before { background: var(--brand); border-color: var(--text); box-shadow: 0 0 0 2px var(--bg); }
 .turn-button:hover:not(:disabled) { background: var(--raised); }
+#idle-motion { width: auto; min-width: 70px; min-height: 44px; padding: 6px 10px; flex-shrink: 0; font-size: .76rem; font-weight: 700; white-space: nowrap; border: 1px solid var(--input-edge); border-radius: 5px; }
+#idle-motion[aria-pressed="true"] { background: var(--panel); }
 /* Forest battle scene: the artwork is purely decorative, the data is its HUD. */
 .stage-layout { display: grid; grid-template-columns: minmax(0,3.15fr) minmax(265px,1fr); gap: 0; align-items: stretch; }
 .scene-column { min-width: 0; border-right: 2px solid var(--text); display: flex; flex-direction: column; }
@@ -201,19 +203,27 @@ legend { margin-bottom: 5px; }
 .mon-emblem,.mon-sprite { width: min(100%,var(--sprite-width,150px)); max-width: 100%; height: var(--sprite-height,118px); flex-shrink: 0; }
 .mon-emblem { display: grid; place-items: center; position: relative; isolation: isolate; background-color: var(--type-tint); color: var(--type-color); border: 2px solid var(--text); border-radius: 50% 46% 43% 47%; font-size: clamp(1.65rem,3vw,2.65rem); font-weight: 850; letter-spacing: -.07em; line-height: 1; box-shadow: 3px 4px 0 #14221955; }
 .mon-emblem::before { content: ""; position: absolute; inset: 10%; border: 1px solid currentColor; border-radius: 25%; transform: rotate(-27deg); opacity: .3; z-index: -1; }
-.mon-sprite { display: block; object-fit: contain; image-rendering: pixelated; object-position: center bottom; filter: drop-shadow(2px 4px 2px #182c1b88); }
-/* Original, short battle feedback. Only the depicted creature animates:
-   position, HP/status labels and controls remain readable and stationary. */
-.board-side.own-side { --battle-lunge-x: 14px; --battle-lunge-y: -8px; --battle-recoil-x: -7px; }
-.board-side.opponent-side { --battle-lunge-x: -14px; --battle-lunge-y: 8px; --battle-recoil-x: 7px; }
+.mon-sprite { display: block; object-fit: contain; image-rendering: pixelated; object-position: center bottom; filter: drop-shadow(2px 4px 2px #182c1b88); transform-origin: center bottom; }
+/* Only the artwork moves; position, HP/status labels and controls remain
+   stationary. A tiny bottom-anchored idle settles in under five seconds. */
+.mon:where(:not(.is-fainted,.is-unknown)) .mon-sprite { animation: battle-idle 1.8s ease-in-out 2; }
+.mon:where(:nth-child(2):not(.battle-attack,.battle-special,.battle-move,.battle-hit,.battle-faint,.battle-entry,.battle-heal)) .mon-sprite { animation-delay: -.7s; }
+#boards.idle-loop .mon:where(:not(.is-fainted,.is-unknown,.battle-attack,.battle-special,.battle-move,.battle-hit,.battle-faint,.battle-entry,.battle-heal)) .mon-sprite { animation-iteration-count: infinite; }
+#boards.motion-paused .mon:where(:not(.battle-attack,.battle-special,.battle-move,.battle-hit,.battle-faint,.battle-entry,.battle-heal)) .mon-sprite { animation: none; }
+.board-side.own-side { --battle-lunge-x: 24px; --battle-lunge-y: -13px; --battle-recoil-x: -9px; }
+.board-side.opponent-side { --battle-lunge-x: -24px; --battle-lunge-y: 13px; --battle-recoil-x: 9px; }
+.mon:is(.battle-attack,.battle-special,.battle-move,.battle-hit,.battle-faint,.battle-entry,.battle-heal) { position: relative; z-index: 1; }
 .mon.battle-attack :is(.mon-sprite,.mon-emblem) {
-  animation: battle-lunge 300ms cubic-bezier(.25,.72,.32,1) both;
+  animation: battle-lunge 420ms cubic-bezier(.25,.72,.32,1) both;
+}
+.mon.battle-special :is(.mon-sprite,.mon-emblem) {
+  animation: battle-cast 480ms ease-out both;
 }
 .mon.battle-move :is(.mon-sprite,.mon-emblem) {
-  animation: battle-neutral-move 300ms ease-out both;
+  animation: battle-neutral-move 380ms ease-out both;
 }
 .mon.battle-hit :is(.mon-sprite,.mon-emblem) {
-  animation: battle-impact 280ms ease-out both;
+  animation: battle-impact 340ms ease-out both;
 }
 .mon.battle-faint :is(.mon-sprite,.mon-emblem) {
   animation: battle-fall 400ms ease-in both;
@@ -224,27 +234,47 @@ legend { margin-bottom: 5px; }
 .mon.battle-heal :is(.mon-sprite,.mon-emblem) {
   animation: battle-recover 360ms ease-out both;
 }
+/* Transient projectile created only by playback when a directed special move
+   has a recorded target. It is decorative, never intercepts input, and does
+   not imply a hit; a later recorded damage event controls hit feedback. */
+.battle-projectile { position: absolute; z-index: 2; width: 18px; height: 18px; border: 1px solid #fff5d5; border-radius: 50%; background: radial-gradient(circle at 42% 36%,#fffdf0 0 22%,var(--projectile-color,#efc96d) 38%,transparent 76%); box-shadow: 0 0 12px var(--projectile-color,#efc96d); pointer-events: none; animation: battle-projectile-flight 460ms ease-in both; }
+@keyframes battle-idle {
+  0%,100% { transform: scale(1); }
+  50% { transform: scale(1.015,1.035); }
+}
 @keyframes battle-lunge {
   0%,100% { transform: translate(0,0); }
-  45% { transform: translate(var(--battle-lunge-x,10px),var(--battle-lunge-y,-5px)); }
+  16% { transform: translate(calc(var(--attack-x,var(--battle-lunge-x,24px)) * -.18),calc(var(--attack-y,var(--battle-lunge-y,-13px)) * -.18)); }
+  48% { transform: translate(var(--attack-x,var(--battle-lunge-x,24px)),var(--attack-y,var(--battle-lunge-y,-13px))) scale(1.035); }
+}
+@keyframes battle-cast {
+  0%,100% { transform: scale(1); }
+  30% { transform: scale(.98,1.05); filter: drop-shadow(0 0 7px #ffdf95) brightness(1.10); }
+  56% { transform: scale(1.035,.99); }
+}
+@keyframes battle-projectile-flight {
+  0% { opacity: 0; transform: translate(-50%,-50%) scale(.4); }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(var(--projectile-x,0px) - 50%),calc(var(--projectile-y,0px) - 50%)) scale(.8); }
 }
 @keyframes battle-neutral-move {
   0%,100% { transform: scale(1); }
-  45% { transform: scale(1.045); }
+  42% { transform: scale(1.035,1.07); filter: drop-shadow(0 0 5px #c9e5cb); }
 }
 @keyframes battle-impact {
   0%,100% { transform: translateX(0); }
-  20% { transform: translateX(var(--battle-recoil-x,6px)); }
-  20%,40% { filter: drop-shadow(0 0 3px #fff0c6) brightness(1.25); }
-  55% { transform: translateX(calc(var(--battle-recoil-x,6px) * -.4)); }
+  20% { transform: translateX(var(--battle-recoil-x,9px)) scale(.99,1.015); filter: drop-shadow(0 0 5px #fbd69d) brightness(1.18); }
+  58% { transform: translateX(calc(var(--battle-recoil-x,9px) * -.35)); }
 }
 @keyframes battle-fall {
   from { transform: translateY(0); opacity: 1; }
-  to { transform: translateY(10px) scale(.96); opacity: .2; }
+  to { transform: translateY(8px) scale(.94); opacity: .18; }
 }
 @keyframes battle-arrival {
-  from { transform: translateY(10px) scale(.96); opacity: .2; }
-  to { transform: translateY(0) scale(1); opacity: 1; }
+  0% { transform: translateY(8px) scale(.87); opacity: 0; }
+  72% { transform: translateY(0) scale(1.025); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
 }
 @keyframes battle-recover {
   0%,100% { transform: translateY(0); }
@@ -287,7 +317,7 @@ legend { margin-bottom: 5px; }
 .hp.low::-moz-progress-bar { background: var(--arena-low); }
 .boosts { color: var(--text); background: var(--bg); border-radius: 4px; padding: 2px 5px; font-size: .73rem; overflow-wrap: anywhere; }
 .mon.is-fainted .mon-emblem,.mon.is-unknown .mon-emblem { --type-color: #526171; --type-tint: #e4e7e9; }
-.mon.is-fainted .mon-sprite { filter: grayscale(1); }
+.mon.is-fainted .mon-sprite { filter: grayscale(1); opacity: .18; }
 .board-divider { display: none; }
 .mon-dex { color: var(--text); background: var(--bg); border: 1px solid var(--input-edge); border-radius: 5px; max-width: 100%; min-height: 44px; min-width: 44px; padding: 9px; font-size: .75rem; font-weight: 700; overflow-wrap: anywhere; }
 .mon-dex:hover { color: var(--accent); background: var(--raised); }
@@ -561,11 +591,16 @@ footer { color: var(--muted); font-size: .75rem; padding: 20px 0 5px; }
   .mon-meta,.hp { max-width: 100%; }
   .mon-stat-row { gap: 3px; grid-template-columns: minmax(32px,1fr) minmax(14px,1fr) auto; }
   .joint-counts,.joint-exchanges,.joint-side-metrics { grid-template-columns: minmax(0,1fr); }
+  .turn-controls { flex-wrap: wrap; }
+  #turn-buttons { flex-basis: calc(100% - 160px); }
+  #idle-motion { margin-left: auto; }
 }
 @media(prefers-reduced-motion: reduce) {
   *,*::before,*::after { transition: none !important; scroll-behavior: auto !important; }
   /* Preserve a visible cue and the event caption, without motion or flashing. */
-  .mon:is(.battle-attack,.battle-move,.battle-hit,.battle-faint,.battle-entry,.battle-heal) :is(.mon-sprite,.mon-emblem) {
+  .mon-sprite,.mon-emblem { animation: none !important; transform: none !important; }
+  .battle-projectile { display: none !important; animation: none !important; }
+  .mon:is(.battle-attack,.battle-special,.battle-move,.battle-hit,.battle-faint,.battle-entry,.battle-heal) :is(.mon-sprite,.mon-emblem) {
     animation: none !important; transform: none !important;
     outline: 2px solid var(--text); outline-offset: 3px; border-radius: 5px;
   }

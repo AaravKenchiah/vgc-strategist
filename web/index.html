@@ -79,7 +79,7 @@
         <div class="scene-column">
           <section class="board-panel" aria-labelledby="board-title">
             <div class="arena-label"><h2 id="board-title" class="sr-only">Turn state</h2><span id="turn-position">Turn selection</span></div>
-            <div id="boards" class="battle-board" aria-label="Active battle roster; publicly observed turn-start state"></div>
+            <div id="boards" class="battle-board idle-loop" aria-label="Active battle roster; publicly observed turn-start state"></div>
           </section>
           <p id="battle-action" class="battle-action" role="status" aria-live="polite" aria-atomic="true" hidden></p>
           <div class="turn-nav" aria-label="Replay playback">
@@ -88,6 +88,7 @@
               <button class="secondary playback-control" id="play-turns" aria-label="Play turns" type="button"><span aria-hidden="true">▶</span></button>
               <button class="secondary playback-control" id="next" aria-label="Next turn" type="button"><span aria-hidden="true">▶|</span></button>
               <div id="turn-buttons" role="group" aria-label="Select turn" aria-describedby="turn-position"></div>
+              <button id="idle-motion" class="secondary" type="button" aria-label="Idle motion" aria-pressed="true">Idle on</button>
             </div>
           </div>
         </div>
