@@ -1,0 +1,139 @@
+"use strict";
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const {compareJointActions,MODE,LIMITS}=require("./joint_actions.cjs");
+const mon=(id,side,slot,hp,speed,max_hp=100)=>({id,side,slot,hp,max_hp,speed:typeof speed==="number"?{min:speed,max:speed}:speed});
+const atk=(slot,move,target_slot,damage_by_target,effective_priority=0)=>({kind:"attack",eligible:true,slot,move,target_slot,damage_by_target,effective_priority});
+const guard=(slot,success_outcomes=[true])=>({kind:"protect",eligible:true,slot,effective_priority:4,success_outcomes});
+const swap=(slot,entrant_id)=>({kind:"switch",eligible:true,slot,entrant_id});
+const choice=(id,...actions)=>({id,actions});
+const input=(roster,own_choices,opponent_choices,extra={})=>({mode:MODE,perspective:"p1",trick_room:false,fixed_effects_confirmed:true,roster,own_choices,opponent_choices,...extra});
+const hp=(r,id)=>r.remaining_hp.find(x=>x.id===id).hp;
+const testRoster=()=>[mon("a","p1","p1a",55,180),mon("b","p1","p1b",100,150),mon("c","p2","p2a",90,110),mon("d","p2","p2b",100,90),mon("e","p1",null,100),mon("f","p2",null,100)];
+const hit=(s="p1a",recipient="c")=>atk(s,"Dragon Claw","p2a",{[recipient]:[75]});
+test("paired choices are evaluated against the same explicit opponent responses without ranking",()=>{
+  const s=input(testRoster(),[
+    choice("attack",hit(),atk("p1b","Power Gem","p2a",{c:[40,50]})),
+    choice("protect",guard("p1a"),atk("p1b","Power Gem","p2a",{c:[40,50]}))
+  ],[
+    choice("target-a",atk("p2a","Extreme Speed","p1a",{a:[55]},2),guard("p2b")),
+    choice("target-b",atk("p2a","Extreme Speed","p1b",{b:[100]},2),guard("p2b"))
+  ]);
+  const r=compareJointActions(s);assert.equal(r.available,true);assert.equal(r.profile_count,4);
+  assert.deepEqual(r.choices.map(c=>c.choice_id),["attack","protect"]);
+  assert.deepEqual(r.choices[0].responses.map(x=>x.opponent_choice_id),["target-a","target-b"]);
+  const [a,b]=r.choices[0].responses,[c,d]=r.choices[1].responses;
+  assert.deepEqual(hp(a,"a"),{min:0,max:0});assert.deepEqual(hp(a,"c"),{min:40,max:50});
+  assert.deepEqual(hp(b,"b"),{min:0,max:0});assert.deepEqual(hp(b,"c"),{min:15,max:15});
+  assert.deepEqual(hp(c,"a"),{min:55,max:55});assert.deepEqual(hp(c,"c"),{min:40,max:50});
+  assert.deepEqual(hp(d,"c"),{min:90,max:90});
+  assert.deepEqual(r.choices[1].across_supplied_responses.hp_exchange,{min:-100,max:50});
+  assert.equal(r.choices[0].win_probability,undefined);
+});
+test("simultaneous voluntary switches hit recipients with separate damage and preserve outgoing HP",()=>{
+  const r=compareJointActions(input(testRoster(),[
+    choice("switch-a",swap("p1a","e"),atk("p1b","Power Gem","p2a",{c:[50],f:[20,30]}))
+  ],[
+    choice("switch-c",swap("p2a","f"),atk("p2b","Dragon Claw","p1a",{a:[80],e:[10,20]}))
+  ]));
+  assert.equal(r.available,true);
+  const q=r.choices[0].responses[0];
+  assert.deepEqual(q.active_slots,[{slot:"p1a",recipient_id:"e"},{slot:"p1b",recipient_id:"b"},{slot:"p2a",recipient_id:"f"},{slot:"p2b",recipient_id:"d"}]);
+  assert.deepEqual(hp(q,"a"),{min:55,max:55});
+  assert.deepEqual(hp(q,"c"),{min:90,max:90});
+  assert.deepEqual(hp(q,"e"),{min:80,max:90});assert.deepEqual(hp(q,"f"),{min:70,max:80});
+  assert.deepEqual(q.feasible_move_orders,[["p1b","p2b"]]);
+  assert.deepEqual(q.resolved_attacks.map(x=>[x.recipient_id,x.damage_outcomes]),[["f",[20,30]],["e",[10,20]]]);
+  assert.deepEqual(q.hp_exchange,{min:0,max:20});
+});
+test("missing damage for switched recipient invalidates whole batch with no partial results",()=>{
+  const r=compareJointActions(input(testRoster(),[
+    choice("normal",hit(),guard("p1b"))
+  ],[
+    choice("stay",guard("p2a"),guard("p2b")),
+    choice("switch",swap("p2a","f"),guard("p2b"))
+  ]));
+  assert.equal(r.available,false);assert.equal(r.code,"missing_damage");assert.deepEqual(r.choices,[]);
+});
+test("discrete rolls preserve gaps and zero no-damage branch; counts not probabilities",()=>{
+  const r=compareJointActions(input([mon("a","p1","p1a",100,110),mon("c","p2","p2a",50,90)],[
+    choice("attack",atk("p1a","Power Gem","p2a",{c:[0,20,20,80]}))
+  ],[choice("response",atk("p2a","Dragon Claw","p1a",{a:[100]}))]));
+  const q=r.choices[0].responses[0];
+  assert.equal(q.distinct_hp_outcomes,3);assert.deepEqual(hp(q,"c"),{min:0,max:50});
+  assert.deepEqual(hp(q,"a"),{min:0,max:100});assert.deepEqual(q.hp_exchange,{min:-100,max:50});
+  assert.deepEqual(q.ko_exchange,{min:-1,max:1});
+  assert.deepEqual(q.resolved_attacks[0].damage_outcomes,[0,20,80]);
+});
+test("Protect success/failure branches, and blocked attack must be directed at guarded slot",()=>{
+  const r=compareJointActions(input(testRoster(),[choice("guard",guard("p1a",[true,false]),guard("p1b"))],[
+    choice("double",atk("p2a","Dragon Claw","p1a",{a:[55]}),atk("p2b","Power Gem","p1b",{b:[100]}))
+  ]));
+  const q=r.choices[0].responses[0];assert.equal(q.distinct_hp_outcomes,2);
+  assert.deepEqual(hp(q,"a"),{min:0,max:55});assert.deepEqual(hp(q,"b"),{min:100,max:100});
+  assert.deepEqual(q.by_side.p1.active_alive,{min:1,max:2});
+});
+test("effective priority supplied by caller controls order, not base priority; Trick Room reverses only within brackets",()=>{
+  const roster=[mon("a","p1","p1a",100,200),mon("c","p2","p2a",100,90)];
+  const own=[choice("attack",atk("p1a","Dragon Claw","p2a",{c:[100]},1))];
+  const opp=[choice("response",atk("p2a","Extreme Speed","p1a",{a:[100]},0))];
+  let r=compareJointActions(input(roster,own,opp,{trick_room:true}));
+  assert.deepEqual(r.choices[0].responses[0].feasible_move_orders,[["p1a","p2a"]]);
+  const same=structuredClone(own);same[0].actions[0].effective_priority=0;
+  r=compareJointActions(input(roster,same,opp,{trick_room:true}));
+  assert.deepEqual(r.choices[0].responses[0].feasible_move_orders,[["p2a","p1a"]]);
+});
+test("interval-order feasibility remains correlated and tied branches possible",()=>{
+  const roster=[mon("a","p1","p1a",100,{min:120,max:130}),mon("b","p1","p1b",100,{min:90,max:140}),mon("c","p2","p2a",100,{min:80,max:110})];
+  const r=compareJointActions(input(roster,[choice("pair",atk("p1a","Dragon Claw","p2a",{c:[0]}),atk("p1b","Dragon Claw","p2a",{c:[0]}))],
+    [choice("reply",atk("p2a","Dragon Claw","p1a",{a:[0]}))]));
+  assert.equal(r.available,true);
+  const orders=r.choices[0].responses[0].feasible_move_orders;
+  assert.equal(orders.length,3);assert.ok(orders.every(x=>x.indexOf("p1a")<x.indexOf("p2a")));
+});
+test("already-fainted target never retargets; no invented damage to partner",()=>{
+  const r=compareJointActions(input(testRoster(),[
+    choice("double",atk("p1a","Dragon Claw","p2a",{c:[90]}),atk("p1b","Dragon Claw","p2a",{c:[100]}))
+  ],[choice("reply",atk("p2a","Dragon Claw","p1a",{a:[55]}),guard("p2b"))]));
+  const q=r.choices[0].responses[0];
+  assert.deepEqual(hp(q,"c"),{min:0,max:0});assert.deepEqual(hp(q,"d"),{min:100,max:100});assert.deepEqual(hp(q,"a"),{min:55,max:55});
+});
+test("both sides can switch all active slots without move order",()=>{
+  const r=compareJointActions(input([mon("a","p1","p1a",50,120),mon("c","p2","p2a",50,80),mon("b","p1",null,99),mon("d","p2",null,94)],
+    [choice("swap",swap("p1a","b"))],[choice("other",swap("p2a","d"))]));
+  assert.equal(r.available,true);const q=r.choices[0].responses[0];
+  assert.deepEqual(q.feasible_move_orders,[[]]);assert.equal(q.distinct_hp_outcomes,1);assert.deepEqual(q.hp_exchange,{min:0,max:0});
+});
+test("perspective p2 flips positive HP/KO exchange",()=>{
+  const roster=[mon("a","p1","p1a",50,120),mon("c","p2","p2a",100,80)];
+  const r=compareJointActions(input(roster,[choice("attack",atk("p2a","Dragon Claw","p1a",{a:[50]},2))],[choice("reply",atk("p1a","Dragon Claw","p2a",{c:[100]}))],{perspective:"p2"}));
+  assert.equal(r.available,true);const q=r.choices[0].responses[0];assert.deepEqual(q.hp_exchange,{min:50,max:50});assert.deepEqual(q.ko_exchange,{min:1,max:1});
+});
+test("invalid/unsupported state fails closed: duplicate entrants, action omission, ineligible, friendly target, unsupported effects",()=>{
+  const s=input(testRoster(),[choice("attack",hit(),guard("p1b"))],[choice("reply",guard("p2a"),guard("p2b"))]);
+  const bad=[
+    {...s,mode:"replay"},{...s,fixed_effects_confirmed:false},
+    {...s,roster:s.roster.map((m,i)=>i===0?{...m,hp:55.5}:m)},
+    {...s,own_choices:[choice("same-entrant",swap("p1a","e"),swap("p1b","e"))]},
+    {...s,own_choices:[choice("active-entrant",swap("p1a","b"),guard("p1b"))]},
+    {...s,own_choices:[choice("wrong-side",swap("p1a","f"),guard("p1b"))]},
+    {...s,own_choices:[choice("none",hit())]},
+    {...s,own_choices:[choice("ineligible",{...hit(),eligible:false},guard("p1b"))]},
+    {...s,own_choices:[choice("priority",{...hit(),effective_priority:undefined},guard("p1b"))]},
+    {...s,own_choices:[choice("friendly",atk("p1a","Dragon Claw","p1b",{b:[10]}),guard("p1b"))]},
+    {...s,own_choices:[choice("spread",atk("p1a","Hyper Voice","p2a",{c:[10]}),guard("p1b"))]},
+    {...s,own_choices:[choice("bad-roll",atk("p1a","Dragon Claw","p2a",{c:[-1]}),guard("p1b"))]},
+    {...s,own_choices:[choice("bad-protect",guard("p1a",[true,true]),guard("p1b"))]}
+  ];
+  for(const x of bad){const r=compareJointActions(x);assert.equal(r.available,false);assert.deepEqual(r.choices,[]);}
+});
+test("profile and transition ceilings fail closed",()=>{
+  const roster=testRoster(),own=Array.from({length:9},(_,i)=>choice("o"+i,hit(),guard("p1b"))),
+    opp=Array.from({length:8},(_,i)=>choice("r"+i,guard("p2a"),guard("p2b")));
+  let r=compareJointActions(input(roster,own,opp));assert.equal(r.code,"limit");assert.deepEqual(r.choices,[]);
+  const rolls=Array.from({length:LIMITS.rolls},(_,i)=>i);
+  const broad=roster.slice(0,4).map(a=>({...a,hp:1000,max_hp:1000}));
+  r=compareJointActions(input(broad,[choice("many",atk("p1a","Dragon Claw","p2a",{c:rolls}),atk("p1b","Dragon Claw","p2b",{d:rolls}))],
+    [choice("many",atk("p2a","Dragon Claw","p1a",{a:rolls}),atk("p2b","Dragon Claw","p1b",{b:rolls}))]));
+  assert.equal(r.available,false);assert.equal(r.code,"limit");assert.deepEqual(r.choices,[]);
+});

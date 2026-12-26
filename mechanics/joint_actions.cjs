@@ -1,0 +1,194 @@
+"use strict";
+// Explicit hypothetical paired-action scenarios; no replay-derived legality or win estimates.
+const {toID}=require("@smogon/calc");
+const {gen}=require("./champions.cjs");
+const {DIRECT}=require("./alternatives.cjs");
+const MODE="explicit-paired-actions-v1";
+const LIMITS=Object.freeze({choices_per_side:16,profile_pairs:64,roster_per_side:6,rolls:128,
+  transitions:250000,states:20000,hp:1000,damage:10000,speed:10000});
+const ASSUMPTIONS=Object.freeze([
+  "Caller supplies exact hypothetical current/max HP, eligible choices, fixed effective priorities and effective speed intervals. Nothing here certifies legal replay actions.",
+  "Voluntary switches happen before moves, simultaneously for this model; no hazards, entry effects, trapping, interception, replacement or other switch mechanics.",
+  "Attacks target the supplied opposing active slot after switches; a fainted target is not retargeted. Damage outcomes are supplied separately for every possible recipient identity.",
+  "Each supplied discrete damage outcome is possible; zero can represent a miss or other no-damage outcome. No odds, roll weights, or hit probabilities are inferred.",
+  "Protect can succeed or fail as explicitly supplied; a successful Protect blocks supported direct attacks with no bypass. No consecutive-use odds are inferred.",
+  "Speed within each effective priority bracket is ordered by supplied intervals and Trick Room; either tie order is allowed. Fainted actors do not act.",
+  "Damage outcome sets stay fixed through a turn. No recoil, healing, spread, flinch, status, stat changes, dynamic effects, redirection, or end-of-turn mechanics.",
+  "Results are conditional HP/KO envelopes over the supplied profiles, not exhaustive game outcomes, win probabilities or move grades. Counts of distinct states are not frequencies."
+]);
+class ScenarioError extends Error{constructor(code,message){super(message);this.code=code;}}
+const requireCondition=(ok,msg,code="invalid_scenario")=>{if(!ok)throw new ScenarioError(code,msg);};
+const int=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
+const object=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
+const side=x=>x==="p1"||x==="p2";
+const slot=x=>typeof x==="string"&&/^p[12][ab]$/.test(x);
+const identifier=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,48}$/.test(x);
+const sortNumbers=xs=>[...new Set(xs)].sort((a,b)=>a-b);
+function normalize(input){
+  requireCondition(input?.mode===MODE,"Use explicit-paired-actions-v1 mode, not a replay.");
+  requireCondition(input.fixed_effects_confirmed===true,"Confirm the fixed-effects assumptions for the hypothetical scenario.");
+  requireCondition(side(input.perspective)&&typeof input.trick_room==="boolean","Specify perspective and Trick Room state.");
+  requireCondition(Array.isArray(input.roster)&&input.roster.length>=2&&input.roster.length<=12,"Supply two to twelve living roster members.");
+  const actors=[],byId=new Map(),active=new Map();
+  for(const a of input.roster){
+    requireCondition(object(a)&&identifier(a.id)&&side(a.side)&&!byId.has(a.id),"Each roster member needs a unique opaque ID and side.");
+    requireCondition(int(a.max_hp,1,LIMITS.hp)&&int(a.hp,1,a.max_hp),"Each roster member must have exact positive integer current and maximum HP.");
+    const current=a.slot??null;
+    requireCondition(current===null||(slot(current)&&current.startsWith(a.side)&&!active.has(current)),"Invalid or duplicate active slot.");
+    if(current!==null)requireCondition(int(a.speed?.min,1,LIMITS.speed)&&int(a.speed?.max,a.speed.min,LIMITS.speed),"Active members require exact effective speed intervals.");
+    const i=actors.length;actors.push({id:a.id,side:a.side,slot:current,hp:a.hp,max_hp:a.max_hp,speed:a.speed});
+    byId.set(a.id,i);if(current!==null)active.set(current,i);
+  }
+  for(const s of ["p1","p2"]){
+    const size=actors.filter(a=>a.side===s).length;
+    requireCondition(size>=1&&size<=LIMITS.roster_per_side&&[...active.keys()].some(k=>k.startsWith(s)),"Both sides require one or two active members and up to six living roster members.");
+  }
+  const readChoices=(list,s)=>{
+    requireCondition(Array.isArray(list)&&list.length>=1&&list.length<=LIMITS.choices_per_side,"Supply one to sixteen explicit joint choices per side.");
+    const slots=[...active.keys()].filter(x=>x.startsWith(s)).sort(),ids=new Set();
+    return list.map(p=>{
+      requireCondition(object(p)&&identifier(p.id)&&!ids.has(p.id),"Choices need unique opaque IDs on their side.");ids.add(p.id);
+      requireCondition(Array.isArray(p.actions)&&p.actions.length===slots.length,"A joint choice must specify exactly one action for every living active slot.");
+      const usedSlots=new Set(),entrants=new Set();
+      const actions=p.actions.map(a=>{
+        requireCondition(object(a)&&slots.includes(a.slot)&&!usedSlots.has(a.slot)&&a.eligible===true,"Each slot needs one explicitly eligible action.");usedSlots.add(a.slot);
+        const actor=active.get(a.slot);
+        if(a.kind==="switch"){
+          requireCondition(a.target_slot==null&&a.damage_by_target==null&&a.move==null&&a.effective_priority==null&&a.success_outcomes==null,"Switch specifies an entrant, not move or attack fields.");
+          const entrant=byId.get(a.entrant_id);
+          requireCondition(entrant!==undefined&&actors[entrant].side===s&&actors[entrant].slot===null&&!entrants.has(entrant),"Switch entrants must be distinct living reserves on the same side.");
+          entrants.add(entrant);
+          return {kind:"switch",slot:a.slot,actor,entrant};
+        }
+        requireCondition(a.kind==="attack"||a.kind==="protect","Unsupported action kind.","unsupported_action");
+        requireCondition(int(a.effective_priority,-7,7),"Supply the scenario-specific integer effective priority for every move.");
+        if(a.kind==="protect"){
+          requireCondition(a.move==null||(typeof a.move==="string"&&toID(a.move)==="protect"),"Protect action cannot name another move.");
+          requireCondition(a.entrant_id==null,"Protect cannot specify a switch entrant.");
+          requireCondition(Array.isArray(a.success_outcomes)&&a.success_outcomes.length>=1&&a.success_outcomes.length<=2&&a.success_outcomes.every(x=>typeof x==="boolean")&&new Set(a.success_outcomes).size===a.success_outcomes.length,"Specify possible Protect success outcomes as distinct true/false values.");
+          requireCondition(a.target_slot==null&&a.damage_by_target==null,"Protect is self-directed and has no damage.");
+          return {kind:"protect",slot:a.slot,actor,move:"Protect",priority:a.effective_priority,success:[...a.success_outcomes]};
+        }
+        requireCondition(a.entrant_id==null&&a.success_outcomes==null,"Attack cannot specify switch or Protect fields.");
+        const id=typeof a.move==="string"?toID(a.move):"",m=gen.moves.get(id);
+        requireCondition(m&&DIRECT.has(id),"Attack outside the supported single-target fixed-damage set.","unsupported_move");
+        requireCondition(slot(a.target_slot)&&active.has(a.target_slot)&&!a.target_slot.startsWith(s),"Attack must select a currently occupied enemy slot.");
+        requireCondition(object(a.damage_by_target),"Supply damage outcomes by recipient ID, including relevant switch entrants.");
+        const damage=new Map();
+        for(const [recipient,rolls] of Object.entries(a.damage_by_target)){
+          const index=byId.get(recipient);
+          requireCondition(index!==undefined&&actors[index].side!==s,"Damage recipient must be a known enemy roster member.");
+          requireCondition(Array.isArray(rolls)&&rolls.length>=1&&rolls.length<=LIMITS.rolls&&rolls.every(x=>int(x,0,LIMITS.damage)),"Supply one to 128 nonnegative integer damage outcomes for each recipient.");
+          damage.set(index,sortNumbers(rolls));
+        }
+        requireCondition(damage.size>=1,"Missing recipient damage outcomes.");
+        return {kind:"attack",slot:a.slot,actor,move:m.name,priority:a.effective_priority,target_slot:a.target_slot,damage};
+      }).sort((a,b)=>a.slot.localeCompare(b.slot));
+      return {id:p.id,actions};
+    });
+  };
+  const own=readChoices(input.own_choices,input.perspective),opp=readChoices(input.opponent_choices,input.perspective==="p1"?"p2":"p1");
+  requireCondition(own.length*opp.length<=LIMITS.profile_pairs,"Too many paired profiles; narrow the supplied choices.","limit");
+  return {actors,active,own,opp,perspective:input.perspective,trick_room:input.trick_room};
+}
+function* permutations(xs,prefix=[]){
+  if(!xs.length){yield prefix;return;}
+  for(let i=0;i<xs.length;i++)yield* permutations(xs.filter((_,j)=>j!==i),[...prefix,xs[i]]);
+}
+function feasibleOrder(order,actors,trickRoom){
+  let priority=Infinity,bound=trickRoom?-Infinity:Infinity;
+  for(const a of order){
+    if(a.priority>priority)return false;
+    if(a.priority!==priority){priority=a.priority;bound=trickRoom?-Infinity:Infinity;}
+    const {min,max}=actors[a.actor].speed;
+    bound=trickRoom?Math.max(bound,min):Math.min(bound,max);
+    if(bound<min||bound>max)return false;
+  }
+  return true;
+}
+const envelope=()=>({min:Infinity,max:-Infinity});
+function extend(e,x){e.min=Math.min(e.min,x);e.max=Math.max(e.max,x);}
+function merge(e,source){extend(e,source.min);extend(e,source.max);}
+function publicAction(a,actors){
+  if(a.kind==="switch")return {kind:a.kind,slot:a.slot,actor_id:actors[a.actor].id,entrant_id:actors[a.entrant].id};
+  return {kind:a.kind,slot:a.slot,actor_id:actors[a.actor].id,move:a.move,effective_priority:a.priority,
+    ...(a.kind==="attack"?{target_slot:a.target_slot}:{success_outcomes:a.success})};
+}
+function profile(own,opp,scenario,budget){
+  const {actors,perspective,trick_room}=scenario;
+  const other=perspective==="p1"?"p2":"p1";
+  const board=new Map(scenario.active),actions=[...own.actions,...opp.actions];
+  const swaps=actions.filter(a=>a.kind==="switch"),moves=actions.filter(a=>a.kind!=="switch");
+  for(const a of swaps)board.set(a.slot,a.entrant);
+  // Preflight every recipient under this joint choice; never reuse a damage
+  // estimate for the outgoing Pokémon, even if Protect might block the attack.
+  const resolved=moves.map(a=>{
+    if(a.kind!=="attack")return a;
+    const target=board.get(a.target_slot),rolls=a.damage.get(target);
+    requireCondition(rolls!==undefined,"Missing target-specific damage outcomes for a supplied response or switch entrant.","missing_damage");
+    return {...a,target,rolls};
+  });
+  const orders=[...permutations(resolved)].filter(x=>feasibleOrder(x,actors,trick_room));
+  requireCondition(orders.length>0,"No feasible effective-priority/speed order.");
+  const hp0=actors.map(a=>a.hp),outcomes=new Map();
+  const tick=()=>requireCondition(++budget.transitions<=LIMITS.transitions,"Scenario exceeded transition budget; no partial results.","limit");
+  for(const order of orders){
+    let states=new Map([[hp0.join(",")+":0",{hp:hp0,guard:0}]]);
+    for(const a of order){
+      const next=new Map();
+      const add=(hp,guard)=>{tick();next.set(hp.join(",")+":"+guard,{hp,guard});requireCondition(next.size<=LIMITS.states,"Scenario exceeded state budget; no partial results.","limit");};
+      for(const s of states.values()){
+        if(s.hp[a.actor]===0){add(s.hp,s.guard);continue;}
+        if(a.kind==="protect"){
+          for(const success of a.success)add(s.hp,success?s.guard|(1<<a.actor):s.guard);
+          continue;
+        }
+        if(s.hp[a.target]===0||(s.guard&(1<<a.target))){add(s.hp,s.guard);continue;}
+        for(const damage of a.rolls){const hp=[...s.hp];hp[a.target]=Math.max(0,hp[a.target]-damage);add(hp,s.guard);}
+      }
+      states=next;
+    }
+    for(const s of states.values()){
+      tick();outcomes.set(s.hp.join(","),s.hp);
+      requireCondition(outcomes.size<=LIMITS.states,"Scenario exceeded final state budget; no partial results.","limit");
+    }
+  }
+  const total={};for(const s of ["p1","p2"])total[s]={hp_lost:envelope(),kos:envelope(),active_alive:envelope()};
+  const hp_exchange=envelope(),ko_exchange=envelope(),remaining=actors.map(a=>({id:a.id,side:a.side,max_hp:a.max_hp,hp:envelope()}));
+  for(const hp of outcomes.values()){
+    const loss={p1:0,p2:0},ko={p1:0,p2:0},alive={p1:0,p2:0};
+    for(let i=0;i<actors.length;i++){
+      const a=actors[i];loss[a.side]+=hp0[i]-hp[i];ko[a.side]+=Number(hp[i]===0);extend(remaining[i].hp,hp[i]);
+    }
+    for(const i of board.values())alive[actors[i].side]+=Number(hp[i]>0);
+    for(const s of ["p1","p2"]){extend(total[s].hp_lost,loss[s]);extend(total[s].kos,ko[s]);extend(total[s].active_alive,alive[s]);}
+    extend(hp_exchange,loss[other]-loss[perspective]);extend(ko_exchange,ko[other]-ko[perspective]);
+  }
+  return {opponent_choice_id:opp.id,opponent_actions:opp.actions.map(a=>publicAction(a,actors)),
+    active_slots:[...board.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([slot,i])=>({slot,recipient_id:actors[i].id})),
+    feasible_move_orders:orders.map(order=>order.map(a=>a.slot)),
+    resolved_attacks:resolved.filter(a=>a.kind==="attack").map(a=>({slot:a.slot,target_slot:a.target_slot,recipient_id:actors[a.target].id,damage_outcomes:a.rolls})),
+    remaining_hp:remaining,by_side:total,
+    hp_exchange,ko_exchange,distinct_hp_outcomes:outcomes.size};
+}
+function compareJointActions(input){
+  try{
+    const scenario=normalize(input),budget={transitions:0},choices=[];
+    for(const own of scenario.own){
+      const responses=[],hp_exchange=envelope(),ko_exchange=envelope();
+      for(const opp of scenario.opp){
+        const r=profile(own,opp,scenario,budget);responses.push(r);merge(hp_exchange,r.hp_exchange);merge(ko_exchange,r.ko_exchange);
+      }
+      choices.push({choice_id:own.id,your_actions:own.actions.map(a=>publicAction(a,scenario.actors)),responses,
+        across_supplied_responses:{hp_exchange,ko_exchange}});
+    }
+    return {available:true,mode:MODE,perspective:scenario.perspective,trick_room:scenario.trick_room,
+      assumptions:[...ASSUMPTIONS],profile_count:scenario.own.length*scenario.opp.length,transitions:budget.transitions,choices};
+  }catch(e){if(!(e instanceof ScenarioError))throw e;return {available:false,mode:MODE,code:e.code,reason:e.message,assumptions:[...ASSUMPTIONS],choices:[]};}
+}
+if(require.main===module){
+  let s="";process.stdin.setEncoding("utf8");process.stdin.on("data",chunk=>s+=chunk);
+  process.stdin.on("end",()=>{try{process.stdout.write(JSON.stringify(compareJointActions(JSON.parse(s)),null,2)+"\n");}
+    catch{process.stdout.write(JSON.stringify({available:false,mode:MODE,reason:"Invalid hypothetical input.",choices:[]})+"\n");process.exitCode=1;}});
+}
+module.exports={compareJointActions,MODE,LIMITS};
