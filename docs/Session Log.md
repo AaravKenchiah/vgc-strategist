@@ -308,3 +308,9 @@ updated: 2026-12-25
 
 - Board-first, light white/ink-blue surfaces and original coral V branding. Clear opposing/own active groups, slot emblems, aligned type tags, optional six-stat catalog disclosure, readable HP and status. Turn probability and navigation are adjacent on wide screens; detailed evidence and comparisons remain below.
 - 24 frontend tests pass (100 JavaScript tests across all suites); 139 Python tests discovered (132 passed, seven optional skips). The prospective seal validates unchanged. No external assets, dependencies, game artwork, AWS changes or model changes. Browser visual QA is still pending; Chromium's executable is missing in the development environment.
+
+
+## 2026-12-25 | Editorial workspace redesign after visual feedback
+
+- Verified the installed UI/UX Pro Max search tooling and recorded its upstream link and visual QA gate in AGENTS.md. Replaced the previous light dashboard layout with a sidebar, unified arena, shared turn strip, compact analysis rail and flat detail sections. No external assets, credential changes, cloud actions or model changes.
+- All 30 frontend tests and 106 JavaScript tests passed. 139 Python tests discovered, 132 passed, seven optional skips. The private prospective seal validates unchanged. Real browser screenshot verification remains pending (Chromium launcher lacks executable).

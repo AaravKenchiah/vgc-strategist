@@ -31,7 +31,7 @@ async function submitReplay(input) {
     if(data.mechanics?.team_matched)$("team-badge").textContent="Roster matched";
     else if(input.demo&&$("team-text").value?.trim())$("team-badge").textContent="Team not used in example";
   } catch (e) {
-    report = null; current = null; $("results").hidden = true;
+    report = null; current = null; $("results").hidden = true; syncWorkspaceNav();
     setStatus(e instanceof Error ? e.message : "Review unavailable.",true);
   } finally { loading(false); }
 }
@@ -65,6 +65,7 @@ $("turn-buttons").addEventListener("keydown",e=>{
 });
 function render(demo) {
   $("results").hidden = false;
+  $("drop-metric").hidden = !report.probability_model.available;
   $("source").textContent = demo ? "Synthetic example · not a real battle" : "Uploaded replay";
   $("format").textContent = report.format;
   $("outcome").textContent = resultLabel(report.result);
@@ -76,13 +77,16 @@ function render(demo) {
   $("jump-drop").hidden=largestDrop===null;
   $("drop").textContent = changes.length ? pp(changes[0].t.change_to_next_turn) : "—";
   $("drop-label").textContent = changes.length ? "During turn "+changes[0].t.turn : report.probability_model.available?"No estimated drop across turns":"Model unavailable";
-  $("model-tag").textContent = report.probability_model.available ? "Extended logistic · "+report.probability_model.domain.toUpperCase() : "Not available";
+  $("model-tag").textContent = report.probability_model.available ? "Extended logistic · "+report.probability_model.domain.toUpperCase() : "No model";
+  $("model-tag").hidden = !report.probability_model.available;
+  $("chart-title").textContent = report.probability_model.available ? "Win probability" : "Turn analysis";
+  $("chart-subtitle").hidden = !report.probability_model.available;
   $("chart-wrap").hidden = !report.probability_model.available;
   renderChartData(report.turns,report.probability_model.available);
   if(!report.probability_model.available)pointsOnCanvas=[];
   $("chart-footer").hidden = !report.probability_model.available;
   $("no-model").hidden = report.probability_model.available;
-  $("no-model").textContent = report.probability_model.reason || "";
+  $("no-model").textContent = report.probability_model.reason || "Probability estimates are unavailable for this replay.";
   $("model-note").hidden = !report.probability_model.available;
   $("limitations").replaceChildren(...report.limitations.map(x=>el("li",x)));
   const untracked = Object.entries(report.untracked_mechanic_counts);
@@ -121,6 +125,7 @@ function selectTurn(i){
   $("events-title").textContent="Turn "+t.turn+" events";
   $("event-count").textContent=t.events.length+" events";
   renderOutlook(t, report.turns[i+1]);
+  renderTurnDigest(t);
   renderExplanation(t);
   renderMechanics(t);
   renderAlternatives(t);
@@ -131,7 +136,28 @@ function selectTurn(i){
     row.append(k,el("p",describe(e)));return row;
   }):[el("p","No tracked events on this turn.","empty")]));
   renderReviewPoints(t,report.probability_model.available);
+  syncWorkspaceNav();
   draw();
+}
+// Sidebar anchors correspond only to populated sections of the current review.
+function syncWorkspaceNav(){
+  $("workspace-nav").hidden=!report;
+  document.querySelectorAll("#workspace-nav [data-target]").forEach(link=>{
+    const section=document.getElementById(link.dataset.target);
+    link.hidden=!report||!section||section.hidden;
+  });
+}
+// Show a short recorded action sequence even when no model is loaded. Never
+// substitute a model estimate for observed replay events or imply a move grade.
+function renderTurnDigest(t){
+  const observed=t.events||[];
+  const actions=observed.filter(e=>["move","faint","entry","form_change"].includes(e.kind));
+  const displayed=(actions.length?actions:observed).slice(0,3);
+  $("turn-digest-title").textContent=actions.length?"First recorded actions":"Recorded events";
+  $("turn-digest-list").replaceChildren(...(displayed.length?displayed.map(e=>{
+    const row=el("li",undefined,"digest-row");
+    row.append(el("span",human(e.kind),"digest-kind"),el("span",describe(e),"digest-event"));return row;
+  }):[el("li","No tracked actions on this turn.","hint")]));
 }
 // The dossier is a display of the public turn-start state, not a reconstructed
 // game scene. The optional mechanics catalog supplies species types/stat data.
@@ -302,6 +328,7 @@ function renderChartData(turns,available){
 function renderOutlook(t, next){
   $("outlook-title").textContent="Turn "+t.turn+" outlook";
   const available=report.probability_model.available;
+  $("turn-outlook").hidden = !available;
   const before=available?t.estimated_win_probability_at_start:null;
   const after=available?next?.estimated_win_probability_at_start:null;
   const delta=typeof before==="number" && typeof after==="number"?after-before:null;

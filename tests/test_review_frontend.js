@@ -10,13 +10,14 @@ const source = fs.readFileSync(path.join(web, "app.js"), "utf8");
 const html = fs.readFileSync(path.join(web, "index.html"), "utf8");
 
 function frontend(storage=new Map(), fetchMock=()=>new Promise(()=>{})) {
-  const nodes = new Map(), calls = [];
+  const nodes = new Map(), calls = [], missingIds=new Set();
   const context = new Proxy({}, {get: (_, key) => (...args) => {
     calls.push([key,...args]);
     if (key==="createLinearGradient") return {addColorStop(){}};
   }});
-  function node(tag){return {tagName:typeof tag==="string"?tag.toUpperCase():undefined,textContent:"",className:"",value:"",classList:{toggle(){}},children:[],attributes:{},setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;},getBoundingClientRect(){return {left:10,right:60,width:50,height:44};},listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}};}
+  function node(tag){return {tagName:typeof tag==="string"?tag.toUpperCase():undefined,textContent:"",className:"",value:"",hidden:false,classList:{toggle(){}},children:[],attributes:{},setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;},getBoundingClientRect(){return {left:10,right:60,width:50,height:44};},listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}};}
   function getElementById(id) {
+    if(missingIds.has(id))return null;
     assert.ok(html.includes('id="'+id+'"'), "missing HTML target: "+id);
     if (!nodes.has(id)) nodes.set(id, {
       ...node(), listeners:{}, addEventListener(event,fn){this.listeners[event]=fn;},
@@ -24,14 +25,17 @@ function frontend(storage=new Map(), fetchMock=()=>new Promise(()=>{})) {
     });
     return nodes.get(id);
   }
+  // The DOM harness models only the workspace selector used by application code.
+  const navLinks=[...html.matchAll(/<a\b[^>]*data-target="([^"]+)"[^>]*>/g)]
+    .map(([,target])=>({...node("a"),dataset:{target}}));
   const sandbox=vm.createContext({
-    document:{getElementById,querySelectorAll:()=>[],createElement:node},
+    document:{getElementById,querySelectorAll:selector=>selector==="#workspace-nav [data-target]"?navLinks:[],createElement:node},
     ResizeObserver:class{observe(){}}, window:{devicePixelRatio:1},
     fetch:fetchMock,localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)}
   });
   vm.runInContext(source,sandbox);
   const evaluate=script=>vm.runInContext(script,sandbox);
-  return {getElementById,evaluate,calls};
+  return {getElementById,evaluate,calls,navLinks,missingIds};
 }
 
 test("selected turn displays before, after, and signed net change",()=>{
@@ -558,4 +562,160 @@ test("Pokédex-style disclosure displays only complete aligned species base stat
   assert.deepEqual(meters.map(x=>x.value),[95,135,80,110,80,100]);
   assert.ok(meters.every(x=>x.max===255&&x.attributes["aria-label"].startsWith("Salamence base ")));
   assert.match(boardText(disclosures[0]),/not current battle stats/);
+});
+
+test("workspace preserves stable replay, team, chart, event and analytical DOM targets",()=>{
+  const originalIds=`
+    main-content demo upload file analyze analyze-label team-panel team-heading team-badge
+    team-text team-file team-preview team-clear team-select team-name team-save team-delete team-status
+    team-summary status results source format outcome turn-count drop drop-label jump-drop point-count
+    board-title boards conditions chart-title model-tag turn-position prev turn-buttons next turn-outlook
+    outlook-title before-prob after-label after-prob turn-delta outlook-note chart-wrap chart no-model chart-footer
+    model-note chart-data chart-data-rows review-roadmap roadmap-title roadmap-counts roadmap-order roadmap-turns
+    roadmap-more roadmap-more-label roadmap-more-turns review-title points events-title event-count events
+    explanation explanation-preview why-before before-factors why-change-wrap why-change change-factors
+    alternative-panel alternative-title alternative-status alternative-groups alternative-assumptions alternative-assumption-list
+    joint-panel joint-title joint-badge joint-status joint-enumeration joint-choices joint-evidence joint-evidence-status
+    joint-evidence-list joint-evidence-assumptions joint-roster joint-roster-list joint-assumptions joint-assumption-list
+    mechanics-panel mechanics-title mechanics-status mechanics-content mechanics-incoming mechanics-stats mechanics-pairs
+    mechanics-choices mechanics-order limitations untracked
+  `.trim().split(/\s+/);
+  const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(([,id])=>id);
+  assert.equal(new Set(ids).size,ids.length,"duplicate HTML id");
+  const present=new Set(ids);
+  for(const id of [...originalIds,"workspace-nav","drop-metric","turn-digest-list","chart-subtitle"])
+    assert.ok(present.has(id),"missing preserved workspace target: "+id);
+  for(const [,id] of source.matchAll(/\$\("([^"]+)"\)/g))
+    assert.ok(present.has(id),"missing JavaScript DOM target: "+id);
+  for(const [,id] of html.matchAll(/\bhref="#([^"]+)"/g))
+    assert.ok(present.has(id),"missing in-page anchor target: "+id);
+  const targets=[];
+  for(const [tag,target] of html.matchAll(/<a\b[^>]*data-target="([^"]+)"[^>]*>/g)){
+    targets.push(target);
+    assert.ok(present.has(target),"missing nav data-target: "+target);
+    assert.ok(tag.includes('href="#'+target+'"'),"nav data-target differs from href: "+target);
+  }
+  assert.ok(targets.length>=3,"expected workspace navigation anchors");
+  assert.equal(new Set(targets).size,targets.length,"duplicate workspace navigation target");
+});
+
+test("workspace nav hides unavailable sections, reappears when populated, and hides without a report",()=>{
+  const {evaluate,getElementById:el,navLinks,missingIds}=frontend();
+  assert.ok(navLinks.length>=3);
+  const visible=navLinks[0].dataset.target, changing=navLinks[1].dataset.target;
+  el(visible).hidden=false;el(changing).hidden=true;
+  missingIds.add("intentionally-missing-section");
+  navLinks.push({dataset:{target:"intentionally-missing-section"},hidden:false});
+  evaluate("report=null;syncWorkspaceNav()");
+  assert.equal(el("workspace-nav").hidden,true);
+  assert.ok(navLinks.every(link=>link.hidden===true));
+  evaluate("report={};syncWorkspaceNav()");
+  assert.equal(el("workspace-nav").hidden,false);
+  assert.equal(navLinks[0].hidden,false);
+  assert.equal(navLinks[1].hidden,true);
+  assert.equal(navLinks.at(-1).hidden,true);
+  el(visible).hidden=true;el(changing).hidden=false;
+  evaluate("syncWorkspaceNav()");
+  assert.equal(navLinks[0].hidden,true);
+  assert.equal(navLinks[1].hidden,false);
+  evaluate("report=null;syncWorkspaceNav()");
+  assert.equal(el("workspace-nav").hidden,true);
+  assert.ok(navLinks.every(link=>link.hidden===true));
+});
+
+test("turn digest prefers first three recorded actions in chronological order, ignoring model estimates",()=>{
+  const {evaluate,getElementById:el}=frontend();
+  evaluate(`report={perspective:"p2",probability_model:{available:false}};
+    renderTurnDigest({turn:6,estimated_win_probability_at_start:.9,events:[
+      {kind:"weather",weather:"Rain"},
+      {kind:"move",slot:"p2a",species:"Primarina",move:"Moonblast",target_slot:"p1a"},
+      {kind:"damage",slot:"p1a",species:"Salamence",previous_hp_fraction:1,hp_fraction:0},
+      {kind:"faint",slot:"p1a",species:"Salamence"},
+      {kind:"entry",slot:"p1a",species:"Heatran",hp_fraction:.6},
+      {kind:"form_change",slot:"p2b",species:"Sneasler"},
+      {kind:"move",slot:"p1b",species:"Rillaboom",move:"Protect"}
+    ]});`);
+  const list=el("turn-digest-list"), rows=list.children;
+  assert.deepEqual(rows.map(r=>classes(r,"digest-kind")[0].textContent),["Move","Faint","Entry"]);
+  const content=rows.map(r=>classes(r,"digest-event")[0].textContent);
+  assert.deepEqual(content,["Your Primarina used Moonblast → p1a","Opponent Salamence fainted","Opponent Heatran entered (60.0% HP)"]);
+  assert.doesNotMatch(boardText(list),/Protect|90\.0%|Rain|changed form/);
+  evaluate(`renderTurnDigest({turn:7,events:[
+    {kind:"form_change",slot:"p2a",species:"Salamence-Mega"},
+    {kind:"damage",slot:"p2a",species:"Salamence-Mega",previous_hp_fraction:1,hp_fraction:.9}
+  ]})`);
+  assert.equal(list.children.length,1);
+  assert.match(boardText(list),/Your Salamence-Mega changed form/);
+});
+
+test("turn digest falls back to first three recorded non-action events and clears stale rows",()=>{
+  const {evaluate,getElementById:el}=frontend();
+  evaluate(`report={perspective:"p1",probability_model:{available:true}};
+    renderTurnDigest({events:[
+      {kind:"weather",weather:"Rain"},
+      {kind:"field_effect",effect:"Trick Room",active:true},
+      {kind:"status",slot:"p1a",species:"Sneasler",status:"par"},
+      {kind:"damage",slot:"p1a",species:"Sneasler",previous_hp_fraction:1,hp_fraction:.9}
+    ]});`);
+  const list=el("turn-digest-list");
+  assert.deepEqual(list.children.map(r=>classes(r,"digest-kind")[0].textContent),["Weather","Field effect","Status"]);
+  assert.match(boardText(list),/Rain.*Trick Room began.*Your Sneasler: par/);
+  assert.doesNotMatch(boardText(list),/90\.0%/);
+  evaluate("renderTurnDigest({events:[]})");
+  assert.equal(list.children.length,1);
+  assert.match(boardText(list),/No tracked actions on this turn/);
+  assert.doesNotMatch(boardText(list),/Rain|Trick Room|Sneasler/);
+  evaluate("renderTurnDigest({turn:3})");
+  assert.match(boardText(list),/No tracked actions on this turn/);
+});
+
+test("turn outlook is hidden instead of filling dashboard with unavailable estimates",()=>{
+  const {evaluate,getElementById:el}=frontend();
+  evaluate(`report={result:"loss",probability_model:{available:true}};
+    renderOutlook({turn:1,estimated_win_probability_at_start:.7},{turn:2,estimated_win_probability_at_start:.4})`);
+  assert.equal(el("turn-outlook").hidden,false);
+  assert.equal(el("before-prob").textContent,"70.0%");
+  evaluate("report.probability_model.available=false;renderOutlook({turn:1},{turn:2})");
+  assert.equal(el("turn-outlook").hidden,true);
+  assert.equal(el("before-prob").textContent,"—");
+  assert.equal(el("after-prob").textContent,"—");
+  assert.equal(el("turn-delta").textContent,"—");
+  evaluate(`report.probability_model.available=true;
+    renderOutlook({turn:3,estimated_win_probability_at_start:.2},undefined)`);
+  assert.equal(el("turn-outlook").hidden,false);
+  assert.equal(el("after-prob").textContent,"Defeat");
+  assert.match(el("outlook-note").textContent,/observed, not a model estimate/);
+});
+
+test("full replay render keeps observed turn digest while hiding unavailable model metrics",()=>{
+  const {evaluate,getElementById:el,navLinks}=frontend();
+  evaluate(`report={perspective:"p1",format:"Regulation M-D",result:"win",turn_count:2,
+    limitations:["Test limitation"],untracked_mechanic_counts:{},review_point_counts:{},
+    probability_model:{available:false,reason:"Unsupported format"},turns:[
+      {turn:1,start:{},start_context:{},events:[{kind:"move",slot:"p1a",species:"Sneasler",move:"Protect"}],
+        review_points:[],estimated_win_probability_at_start:.8,change_to_next_turn:-.2},
+      {turn:2,start:{},start_context:{},events:[],review_points:[],estimated_win_probability_at_start:.6}
+    ]};render(false);`);
+  assert.equal(el("results").hidden,false);
+  assert.equal(el("workspace-nav").hidden,false);
+  assert.equal(el("drop-metric").hidden,true);
+  assert.equal(el("jump-drop").hidden,true);
+  assert.equal(el("turn-outlook").hidden,true);
+  assert.equal(el("chart-wrap").hidden,true);
+  assert.equal(el("chart-subtitle").hidden,true);
+  assert.equal(el("model-tag").hidden,true);
+  assert.equal(el("no-model").hidden,false);
+  assert.match(el("no-model").textContent,/Unsupported format/);
+  assert.match(boardText(el("turn-digest-list")),/Sneasler used Protect/);
+  assert.equal(el("turn-buttons").children.length,2);
+  assert.equal(el("turn-buttons").children[0].attributes["aria-label"],"Turn 1");
+  for(const link of navLinks.filter(l=>["explanation","alternative-panel","joint-panel"].includes(l.dataset.target)))
+    assert.equal(link.hidden,true);
+  evaluate(`report.probability_model={available:true,domain:"bo1"};render(false)`);
+  for(const id of ["drop-metric","turn-outlook","chart-wrap","chart-subtitle","model-tag","jump-drop"])
+    assert.equal(el(id).hidden,false,"model element should reappear: "+id);
+  assert.equal(el("drop").textContent,"−20.0 pp");
+  assert.equal(el("no-model").hidden,true);
+  assert.match(el("turn-buttons").children[0].attributes["aria-label"],/80\.0%/);
+  assert.match(boardText(el("turn-digest-list")),/Sneasler used Protect/);
 });

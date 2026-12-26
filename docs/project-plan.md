@@ -78,6 +78,7 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [x] Add conditional Choice Band/Specs damage adapters with pinned-reference parity.
 - [x] Improve replay UI with selected-turn navigation, progressive disclosure, and accessible chart data ([[UI Design]]).
 - [x] Redesign review as a light, Pokédex-inspired battle dossier with typed roster cards and optional base-stat bars.
+- [x] Restructure the review into an editorial workspace with sidebar, central arena and turn-analysis rail.
 - [ ] Verify redesigned UI in a real desktop and mobile browser.
 - [ ] Validate legal replay actions and damage inputs before ranking paired alternatives or coaching ratings.
 - [x] Build bounded standalone paired-action scenarios with explicit switches, conditional Protect, discrete damage and response-specific HP/KO envelopes ([[Joint Action Scenarios]]).

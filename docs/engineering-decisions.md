@@ -282,3 +282,7 @@ Keep candidate generation separate from retrospective events and compare only ex
 ### Light replay dossier visual direction
 
 Make the turn-start battle board the primary workspace, with the estimate chart/turn navigation alongside and progressively disclosed analytical evidence below. Use an original light visual identity, local system fonts and original textual emblems rather than reproducing game art. Only slot/species-aligned catalog evidence can add types or complete base stats; never infer missing HP or copy prior turn data. Base stat bars represent species metadata, not current boosted or imported allocated stats. This is a display-only change; the model seal, probability inference and mechanics behavior remain untouched.
+
+### Editorial workspace rather than stacked dashboard cards
+
+Use the installed UI/UX Pro Max design-system guidance to prioritize a unified stage and compact navigation over repeated nested panels. Preserve every upload, team, turn, review and conditional scenario control; make unavailable model state explicit without reserving empty chart space. Use original visual treatments and local assets only. Require a browser visual review before claiming polish; DOM regression tests alone are not visual validation.
