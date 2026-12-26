@@ -541,7 +541,7 @@ test("board treats invalid HP as unknown and filters invalid type tokens",()=>{
     assert.match(boardText(card),/HP unknown/);
     assert.equal(descendants(card).some(n=>n.tagName==="PROGRESS"),false);
   }
-  assert.match(boardText(el("boards")),/Fire Steel/);
+  assert.match(boardText(el("boards")),/Fire\s+Steel/);
   assert.doesNotMatch(boardText(el("boards")),/bogus-type/);
 });
 
@@ -718,4 +718,60 @@ test("full replay render keeps observed turn digest while hiding unavailable mod
   assert.equal(el("no-model").hidden,true);
   assert.match(el("turn-buttons").children[0].attributes["aria-label"],/80\.0%/);
   assert.match(boardText(el("turn-digest-list")),/Sneasler used Protect/);
+});
+
+test("all eighteen canonical type medallions preserve visible labels and original decorative-only marks",()=>{
+  const requests=[];
+  const {evaluate,getElementById:el}=frontend(new Map(),(...args)=>{requests.push(args);throw Error("unexpected fetch");});
+  requests.length=0; // Exclude intentional local application startup fetch.
+  const types=["Normal","Fire","Water","Electric","Grass","Ice","Fighting","Poison","Ground",
+    "Flying","Psychic","Bug","Rock","Ghost","Dragon","Dark","Steel","Fairy"];
+  const symbols=new Set();
+  for(const type of types){
+    evaluate(`renderBoard({turn:1,start:{p1a:{species:"Fixture",hp_fraction:1}},
+      mechanics:{boards:[{slot:"p1a",species:"Fixture",types:[${JSON.stringify(type)}]}]}},"p1")`);
+    const board=el("boards"), badges=classes(board,"mon-type"), marks=classes(board,"type-mark");
+    const themed=classes(board,"type-theme-"+type.toLowerCase());
+    assert.equal(themed.length,1,type+" should apply exactly one theme");
+    assert.equal(badges.length,1,type+" badge count");
+    assert.equal(marks.length,1,type+" marker count");
+    assert.ok(badges[0].className.split(/\s+/).includes("type-"+type.toLowerCase()));
+    assert.equal(boardText(badges[0]).trim(),type);
+    assert.equal(marks[0].attributes["aria-hidden"],"true");
+    assert.equal(marks[0].textContent,"");
+    assert.equal(typeof marks[0].attributes["data-symbol"],"string");
+    assert.ok(marks[0].attributes["data-symbol"].trim());
+    symbols.add(marks[0].attributes["data-symbol"]);
+    assert.equal(descendants(board).filter(n=>n.tagName==="IMG"||n.src||n.attributes.src).length,0);
+  }
+  assert.equal(symbols.size,18,"each allowed type has its own distinct abstract marker");
+  assert.equal(requests.length,0,"board rendering must stay local");
+});
+
+test("type medallions require aligned catalog evidence, dedupe input, reject invalid tokens and clear between turns",()=>{
+  const {evaluate,getElementById:el}=frontend();
+  evaluate(`renderBoard({turn:1,start:{
+      p1a:{species:"Heatran",hp_fraction:.9},
+      p1b:{species:"Sneasler",hp_fraction:.9},
+      p2a:{species:"Raichu",hp_fraction:.9},
+      p2b:{species:"Primarina",hp_fraction:.9}
+    },mechanics:{boards:[
+      {slot:"p1a",species:"Heatran",types:["bogus","Steel","Fire","Steel",null,"__proto__","constructor","Fire","fire"]},
+      {slot:"p1b",species:"Rillaboom",types:["Grass"]},
+      {slot:"p2a",species:"Raichu",types:["invalid",{},"ELECTRIC"]},
+      {slot:"p2b",species:"Primarina",types:null}
+    ]}},"p2")`);
+  const board=el("boards"), badges=classes(board,"mon-type"), marks=classes(board,"type-mark");
+  assert.deepEqual(badges.map(n=>boardText(n).trim()),["Steel","Fire"]);
+  assert.equal(marks.length,2);
+  assert.equal(classes(board,"type-theme-steel").length,1,"first retained canonical type supplies the theme");
+  assert.equal(classes(board,"type-theme-fire").length,0,"secondary type must not introduce a second card theme");
+  assert.equal(descendants(board).filter(n=>n.className.includes("type-theme-")).length,1);
+  assert.doesNotMatch(boardText(board),/bogus|invalid|constructor|__proto__|ELECTRIC/);
+  evaluate(`renderBoard({turn:2,start:{p1a:{species:"Heatran",hp_fraction:.5}}},"p2")`);
+  assert.equal(classes(board,"type-mark").length,0);
+  assert.equal(classes(board,"mon-type").length,0);
+  assert.equal(descendants(board).filter(n=>n.className.includes("type-theme-")).length,0);
+  assert.doesNotMatch(boardText(board),/Steel|Fire/);
+  assert.match(boardText(board),/50\.0%/);
 });

@@ -286,3 +286,7 @@ Make the turn-start battle board the primary workspace, with the estimate chart/
 ### Editorial workspace rather than stacked dashboard cards
 
 Use the installed UI/UX Pro Max design-system guidance to prioritize a unified stage and compact navigation over repeated nested panels. Preserve every upload, team, turn, review and conditional scenario control; make unavailable model state explicit without reserving empty chart space. Use original visual treatments and local assets only. Require a browser visual review before claiming polish; DOM regression tests alone are not visual validation.
+
+### Figma visual references, not copied assets
+
+Use the supplied reference designs to guide the original profile-led layout, colored type medallions and typography. Do not import Pokémon character artwork, branding or copied icon vectors from the reference files. Keep local-only abstract geometric marks and explicitly labeled type information. A matching catalog entry supplies the theme; an unavailable or invalid type uses a neutral profile.

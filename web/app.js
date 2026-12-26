@@ -159,12 +159,19 @@ function renderTurnDigest(t){
     row.append(el("span",human(e.kind),"digest-kind"),el("span",describe(e),"digest-event"));return row;
   }):[el("li","No tracked actions on this turn.","hint")]));
 }
-// The dossier is a display of the public turn-start state, not a reconstructed
+// Original abstract geometric type marks; no game art, external assets or
+// inference from species names. The text type remains the accessible label.
+const TYPE_MARKS = Object.freeze({
+  Normal:"○", Fire:"▲", Water:"≈", Electric:"↯", Grass:"◈", Ice:"✳",
+  Fighting:"≋", Poison:"∴", Ground:"▰", Flying:"⌁", Psychic:"⊙", Bug:"✣",
+  Rock:"⬡", Ghost:"◌", Dragon:"◇", Dark:"◑", Steel:"□", Fairy:"✧"
+});
+// The profile is a display of the public turn-start state, not a reconstructed
 // game scene. The optional mechanics catalog supplies species types/stat data.
 function renderBoard(t,perspective){
   const boards=$("boards");boards.replaceChildren();
   const other=perspective==="p1"?"p2":"p1";
-  const typeNames=new Set(["Normal","Fire","Water","Electric","Grass","Ice","Fighting","Poison","Ground","Flying","Psychic","Bug","Rock","Ghost","Dragon","Dark","Steel","Fairy"]);
+  const typeNames=new Set(Object.keys(TYPE_MARKS));
   for(const side of [other,perspective]){
     if(side===perspective){
       const divider=el("div","VS","board-divider");divider.setAttribute("aria-hidden","true");boards.append(divider);
@@ -182,10 +189,17 @@ function renderBoard(t,perspective){
       identity.append(emblem,label);box.append(identity);
       if(!seen){grid.append(box);continue;}
       const catalog=t.mechanics?.boards?.find(b=>b.slot===slot&&b.species===m.species);
-      const types=Array.isArray(catalog?.types)?catalog.types.filter(x=>typeNames.has(x)):[];
+      const types=Array.isArray(catalog?.types)?[...new Set(catalog.types.filter(x=>typeNames.has(x)))]:[];
       if(types.length){
+        box.className+=" type-theme-"+types[0].toLowerCase();
         const typeRow=el("div",undefined,"mon-types");
-        for(const type of types)typeRow.append(el("span",type,"mon-type type-"+type.toLowerCase()));
+        for(const type of types){
+          const badge=el("span",undefined,"mon-type type-"+type.toLowerCase());
+          const mark=el("span",undefined,"type-mark");
+          mark.setAttribute("aria-hidden","true");
+          mark.setAttribute("data-symbol",TYPE_MARKS[type]);
+          badge.append(mark,el("span",type));typeRow.append(badge);
+        }
         box.append(typeRow);
       }
       const hp=typeof m.hp_fraction==="number"&&Number.isFinite(m.hp_fraction)&&m.hp_fraction>=0&&m.hp_fraction<=1?m.hp_fraction:null;
@@ -791,31 +805,31 @@ function draw(){
   const y=p=>top+(1-p)*h,x=i=>l+(report.turns.length===1?w/2:i*w/(report.turns.length-1));
   c.font="12px system-ui";c.textBaseline="middle";
   if(selected<report.turns.length-1){
-    c.fillStyle="#2455a612";
+    c.fillStyle="#263d9112";
     c.fillRect(x(selected),top,x(selected+1)-x(selected),h);
   }
   for(const p of [0,.25,.5,.75,1]){
-    c.strokeStyle=p===.5?"#7d90aa":"#e3e9f3";c.setLineDash(p===.5?[4,5]:[]);c.beginPath();c.moveTo(l,y(p));c.lineTo(W-r,y(p));c.stroke();c.fillStyle="#53647b";c.textAlign="right";c.fillText(Math.round(p*100)+"%",l-8,y(p));
+    c.strokeStyle=p===.5?"#827b66":"#d9d5c8";c.setLineDash(p===.5?[4,5]:[]);c.beginPath();c.moveTo(l,y(p));c.lineTo(W-r,y(p));c.stroke();c.fillStyle="#4a5360";c.textAlign="right";c.fillText(Math.round(p*100)+"%",l-8,y(p));
   }
   c.setLineDash([]);pointsOnCanvas=report.turns.map((t,i)=>[x(i),y(t.estimated_win_probability_at_start)]);
   if(pointsOnCanvas.length>1){
-    const gradient=c.createLinearGradient(0,top,0,H);gradient.addColorStop(0,"#2455a628");gradient.addColorStop(1,"#2455a600");
+    const gradient=c.createLinearGradient(0,top,0,H);gradient.addColorStop(0,"#263d9128");gradient.addColorStop(1,"#263d9100");
     c.beginPath();c.moveTo(pointsOnCanvas[0][0],H-bottom);for(const [a,b] of pointsOnCanvas)c.lineTo(a,b);c.lineTo(pointsOnCanvas.at(-1)[0],H-bottom);c.closePath();c.fillStyle=gradient;c.fill();
   }
-  c.beginPath();pointsOnCanvas.forEach(([a,b],i)=>i?c.lineTo(a,b):c.moveTo(a,b));c.strokeStyle="#2455a6";c.lineWidth=2.5;c.stroke();
-  c.lineWidth=1;c.strokeStyle="#53647b";c.setLineDash([3,4]);
+  c.beginPath();pointsOnCanvas.forEach(([a,b],i)=>i?c.lineTo(a,b):c.moveTo(a,b));c.strokeStyle="#263d91";c.lineWidth=2.5;c.stroke();
+  c.lineWidth=1;c.strokeStyle="#4a5360";c.setLineDash([3,4]);
   for(const boundary of [pointsOnCanvas[selected],pointsOnCanvas[selected+1]].filter(Boolean)){
     c.beginPath();c.moveTo(boundary[0],top);c.lineTo(boundary[0],H-bottom);c.stroke();
   }
   c.setLineDash([]);
   if(pointsOnCanvas[selected+1]){
-    c.strokeStyle="#172d55";c.lineWidth=3.5;c.beginPath();
+    c.strokeStyle="#19232f";c.lineWidth=3.5;c.beginPath();
     c.moveTo(...pointsOnCanvas[selected]);c.lineTo(...pointsOnCanvas[selected+1]);c.stroke();
   }
   for(const [i,[a,b]] of pointsOnCanvas.entries()){
     const boundary=i===selected||i===selected+1;
-    c.fillStyle=boundary?"#172d55":"#2455a6";c.beginPath();c.arc(a,b,boundary?5:3,0,Math.PI*2);c.fill();
-    if(i===0||i===pointsOnCanvas.length-1||i%Math.ceil(pointsOnCanvas.length/Math.max(2,Math.floor(w/48)))===0){c.fillStyle="#53647b";c.textAlign="center";c.fillText("T"+report.turns[i].turn,a,H-10);}
+    c.fillStyle=boundary?"#19232f":"#263d91";c.beginPath();c.arc(a,b,boundary?5:3,0,Math.PI*2);c.fill();
+    if(i===0||i===pointsOnCanvas.length-1||i%Math.ceil(pointsOnCanvas.length/Math.max(2,Math.floor(w/48)))===0){c.fillStyle="#4a5360";c.textAlign="center";c.fillText("T"+report.turns[i].turn,a,H-10);}
   }
 }
 $("chart").addEventListener("click",e=>{
