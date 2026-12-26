@@ -28,6 +28,7 @@ class RunConfig:
     collect_limit: int = 0
     before: int | None = None
     cloud_publish: bool = False
+    turn_lake: bool = False
 
     def __post_init__(self):
         if not isinstance(self.source, str) or Path(self.source).is_absolute():
@@ -42,6 +43,8 @@ class RunConfig:
             raise ValueError("before must be a positive epoch timestamp")
         if type(self.cloud_publish) is not bool:
             raise ValueError("cloud_publish must be boolean")
+        if type(self.turn_lake) is not bool:
+            raise ValueError("turn_lake must be boolean")
 
     @property
     def cutoff_utc(self):
@@ -75,7 +78,8 @@ def frozen_checkpoint(run, config):
     raw = raw_path(run)
     meta = manifest_path(raw)
     receipt = json.loads((run / "raw/receipt.json").read_text())
-    if receipt["request"] != asdict(config) or receipt["raw_sha"] != digest(raw) or receipt["manifest_sha"] != digest(meta):
+    request = {"turn_lake": False, **receipt["request"]}  # pre-extension receipts
+    if request != asdict(config) or receipt["raw_sha"] != digest(raw) or receipt["manifest_sha"] != digest(meta):
         raise ValueError("frozen checkpoint changed or run configuration conflicts")
     data, manifest = load_checkpoint(raw, meta)
     if not data or set(data) != set(manifest):

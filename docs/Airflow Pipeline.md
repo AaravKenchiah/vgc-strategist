@@ -28,6 +28,7 @@ project's analytical database or a production Airflow backend.
   this local task; existing committed output is checked rather than overwritten.
 - The independent Python/Parquet validator checks exact local feature/label and
   report values, counts, schemas, checksums and size limits.
+- An optional local-only `build_turn_lake` branch starts after preview snapshot validation when `turn_lake=true`. It runs the existing separate pre-turn Spark transform from the same frozen checkpoint, writes `turn-lake/`, then independently reads both Parquet tables with PyArrow and compares every row to the Python source oracle, partition contracts, schema columns, and manifest. A retry revalidates existing output rather than replacing it. Its receipt is `validated-turn-lake.json`. No turn-level data is sent to AWS, and this branch does not retrain a model.
 - Cloud tasks are skipped by default. Only an explicit `cloud_publish=true`
   and a named local `VGC_AWS_PROFILE` allow the existing publisher. The publisher
   rechecks stack privacy and workgroup limits. No automatic cloud retries;
@@ -41,7 +42,7 @@ The source checkpoint is never overwritten. Review `audit.json`,
 `validated.json` and the new raw and Parquet files. Use the frozen raw checkpoint
 from a successful prior run as the source for the next collection batch;
 otherwise a run starting from the original source may collect overlapping
-records. Only manually promote a reviewed checkpoint. Different Spark execution
+records. Only manually promote a reviewed checkpoint. The optional turn lake is independent of the cloud branch; cloud approval does not depend on or upload its tables. Different Spark execution
 bytes can generate different snapshot IDs even if logical data is unchanged.
 
 ## Local setup
@@ -76,6 +77,12 @@ and optional positive Unix epoch `before` cursor. For example:
 python -c 'from dags.vgc_replay_pipeline import vgc_dag; vgc_dag.test(run_conf={"collect_limit": 25, "cloud_publish": False})'
 ```
 
+To opt into the pre-turn lake without cloud publishing:
+
+```bash
+python -c 'from dags.vgc_replay_pipeline import vgc_dag; vgc_dag.test(run_conf={"turn_lake": True, "collect_limit": 0, "cloud_publish": False})'
+```
+
 Only after deliberate cost review and named non-root AWS CLI login, install
 `requirements-aws.txt`, set `VGC_AWS_PROFILE=vgc` locally, and explicitly pass
 `cloud_publish: True` in that run's configuration. No scheduler or service is
@@ -90,11 +97,17 @@ and [Airflow prerequisites](https://airflow.apache.org/docs/apache-airflow/stabl
 
 Unit tests exercise authorization, failed-collection isolation, checkpoint
 immutability, quality gates, run configuration and cloud stage receipts. CI
-uses two synthetic M-D games, real Airflow and real local Spark; it requires
-four successful local tasks and two skipped AWS tasks. The offline default
+uses two synthetic M-D games, real Airflow and real local Spark; the opt-in smoke requires
+five successful local tasks and two skipped AWS tasks. With the turn lake flag false, its task is skipped. The offline default
 can be demonstrated without a live replay source or cloud credentials. On
 December 25 the actual Airflow DAG ran on all 350 collected replays in 33.87 s:
 four local tasks succeeded and both cloud tasks were skipped. The validated
 output contained 343 accepted games, 686 feature/label rows each and the same
 eight report counts as the first cloud snapshot. New Parquet bytes are private
 and have not been uploaded. No source requests or new AWS queries were issued.
+
+The optional branch passed an actual `dag.test` on two synthetic M-D BO3
+games: five local tasks succeeded, both cloud tasks skipped, 12 turn-side
+feature rows and 12 matching label rows independently checked (six in each
+time partition). The additional branch was not enabled in the original cloud
+publication and remains disabled by default.

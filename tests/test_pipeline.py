@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from src.collect_replays import digest
 from src.pipeline import RunConfig, audit, cloud_stage, freeze, frozen_checkpoint, manifest_path, raw_path, run_path, source_path
+from src.pipeline_turn_lake import transform_turn_lake, validate_turn_lake
 from test_replay_parser import fixture
 
 
@@ -34,7 +35,7 @@ class PipelineTests(unittest.TestCase):
 
     def test_path_and_request_guards(self):
         for cfg in ({"collect_limit": 26}, {"collect_limit": True}, {"cloud_publish": "true"},
-                    {"cutoff": "2026-2-1"}, {"source": "/tmp/elsewhere.json"}, {"before": 0}):
+                    {"turn_lake": "true"}, {"cutoff": "2026-2-1"}, {"source": "/tmp/elsewhere.json"}, {"before": 0}):
             with self.subTest(cfg=cfg), self.assertRaises(ValueError):
                 RunConfig(**cfg)
         with self.assertRaises(ValueError):
@@ -76,6 +77,34 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "both chronological"):
             audit(self.run, cfg)
         self.assertFalse((self.run / "audit.json").exists())
+
+    def test_turn_lake_opt_in_and_retry(self):
+        with patch("src.pipeline_turn_lake.execute_module") as call:
+            with self.assertRaisesRegex(ValueError, "opt-in"):
+                transform_turn_lake(self.run, self.cfg, self.root)
+            call.assert_not_called()
+            cfg = RunConfig(turn_lake=True)
+            freeze(self.run, cfg, self.root)
+            with self.assertRaisesRegex(ValueError, "preview snapshot"):
+                transform_turn_lake(self.run, cfg, self.root)
+            (self.run / "validated.json").write_text("{}")
+            with patch("src.pipeline_turn_lake.validate_turn_lake", return_value={"turn_side_rows": 4}) as verify:
+                self.assertEqual(transform_turn_lake(self.run, cfg, self.root), {"turn_side_rows": 4})
+                self.assertEqual(call.call_args.args[0], "src.turn_lake")
+                (self.run / "turn-lake").mkdir()
+                transform_turn_lake(self.run, cfg, self.root)
+                call.assert_called_once()
+                self.assertEqual(verify.call_count, 2)
+
+    def test_turn_lake_rejects_unrelated_manifest(self):
+        cfg = RunConfig(turn_lake=True)
+        freeze(self.run, cfg, self.root)
+        lake = self.run / "turn-lake"
+        lake.mkdir()
+        (lake / "manifest.json").write_text('{"schema_version": 1, "raw_sha256": "unrelated"}')
+        with self.assertRaisesRegex(ValueError, "frozen source"):
+            validate_turn_lake(self.run, cfg)
+        self.assertFalse((self.run / "validated-turn-lake.json").exists())
 
     def test_cloud_opt_in_and_receipts(self):
         with patch("src.pipeline.execute_module") as call:
