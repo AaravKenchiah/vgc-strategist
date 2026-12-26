@@ -8,54 +8,69 @@
 <script src="/app.js" defer></script>
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to replay review</a>
 <header class="topbar">
-  <div class="brand"><span class="brand-mark" aria-hidden="true">V</span> VGC Strategist <span class="brand-sub">/ Replay review</span></div>
-  <span class="local"><span class="dot"></span> Local analysis</span>
+  <div class="topbar-inner">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">V</span><span>VGC Strategist</span><span class="brand-sub">Replay review</span></div>
+    <span class="local"><span class="dot" aria-hidden="true"></span> Local analysis</span>
+  </div>
 </header>
-<main>
+<main id="main-content">
   <section class="page-head">
     <div><h1>Replay review</h1><p>Find turning points in a completed VGC battle.</p></div>
     <button class="secondary" id="demo" type="button">Load example</button>
   </section>
-  <section class="panel team-panel" aria-labelledby="team-heading">
-    <div class="panel-header"><div><h2 id="team-heading">Your team</h2><p>Optional · paste your full team from Showdown's Teambuilder (Import/Export), or upload a text file.</p></div><span id="team-badge" class="tag subtle">No team selected</span></div>
-    <div class="team-layout">
-      <div class="team-input">
-        <label for="team-text">Showdown team export</label>
-        <textarea id="team-text" rows="8" maxlength="24000" spellcheck="false" placeholder="Pokémon @ Held Item&#10;Ability: ...&#10;EVs: 2 HP / 32 Atk / 32 Spe&#10;Jolly Nature&#10;- Move 1&#10;- Move 2&#10;- Move 3&#10;- Move 4"></textarea>
-        <label for="team-file">Or import a team file</label><input type="file" id="team-file" accept=".txt,.paste,.team,text/plain">
-        <div class="team-actions"><button id="team-preview" type="button" class="secondary">Preview team</button><button id="team-clear" type="button" class="secondary">Clear team</button></div>
+  <section class="panel setup-panel" aria-label="Replay inputs">
+    <form id="upload" class="upload">
+      <div class="file-field"><label for="file">Completed battle replay</label><input id="file" type="file" accept=".html,.htm,.json,.log,.txt"><span class="hint">Showdown HTML, JSON or plain-text log</span></div>
+      <fieldset><legend>Your perspective</legend><div class="segment">
+        <label><input type="radio" name="side" value="p1" checked><span>Player 1</span></label>
+        <label><input type="radio" name="side" value="p2"><span>Player 2</span></label>
+      </div></fieldset>
+      <button class="primary" id="analyze" type="submit"><span id="analyze-label">Analyze replay</span><span aria-hidden="true">→</span></button>
+    </form>
+    <details class="team-panel" id="team-panel">
+      <summary class="disclosure-summary">
+        <span class="disclosure-label"><strong id="team-heading">Your team</strong> <span class="hint">Optional · add your Showdown export for set-specific analysis</span></span>
+        <span id="team-badge" class="tag subtle">No team selected</span>
+      </summary>
+      <div class="team-layout">
+        <div class="team-input">
+          <label for="team-text">Showdown team export</label>
+          <textarea id="team-text" rows="7" maxlength="24000" spellcheck="false" placeholder="Pokémon @ Held Item&#10;Ability: ...&#10;EVs: 2 HP / 32 Atk / 32 Spe&#10;Jolly Nature&#10;- Move 1&#10;- Move 2&#10;- Move 3&#10;- Move 4"></textarea>
+          <label for="team-file">Or import a team file</label><input type="file" id="team-file" accept=".txt,.paste,.team,text/plain">
+          <div class="team-actions"><button id="team-preview" type="button" class="secondary">Preview team</button><button id="team-clear" type="button" class="secondary">Clear team</button></div>
+        </div>
+        <div class="team-profiles">
+          <label for="team-select">Saved team profiles</label>
+          <select id="team-select"><option value="">New team / no profile</option></select>
+          <label for="team-name">Profile name</label><input id="team-name" type="text" maxlength="80" placeholder="e.g. Regulation M-D ladder">
+          <div class="team-actions"><button id="team-save" class="secondary" type="button">Save / update profile</button><button id="team-delete" class="secondary" type="button">Delete profile</button></div>
+          <p class="hint">Profiles stay in your browser. Team exports are saved locally only when you choose Save.</p>
+          <p id="team-status" class="hint" role="status" aria-live="polite"></p>
+          <div id="team-summary" class="team-summary" aria-label="Imported team preview"></div>
+        </div>
       </div>
-      <div class="team-profiles">
-        <label for="team-select">Saved team profiles</label>
-        <select id="team-select"><option value="">New team / no profile</option></select>
-        <label for="team-name">Profile name</label><input id="team-name" type="text" maxlength="80" placeholder="e.g. Regulation M-D ladder">
-        <div class="team-actions"><button id="team-save" class="secondary" type="button">Save / update profile</button><button id="team-delete" class="secondary" type="button">Delete profile</button></div>
-        <p class="hint">Profiles stay in this browser on this computer. Original team exports are saved locally only when you choose Save.</p>
-        <p id="team-status" class="hint" role="status" aria-live="polite"></p>
-        <div id="team-summary" class="team-summary" aria-label="Imported team preview"></div>
-      </div>
-    </div>
+    </details>
   </section>
-  <form id="upload" class="upload panel">
-    <div class="file-field"><label for="file">Completed battle replay</label><input id="file" type="file" accept=".html,.htm,.json,.log,.txt"><span class="hint">Showdown HTML, JSON or plain-text log · stays on this computer</span></div>
-    <fieldset><legend>Your perspective</legend><div class="segment">
-      <label><input type="radio" name="side" value="p1" checked><span>Player 1</span></label>
-      <label><input type="radio" name="side" value="p2"><span>Player 2</span></label>
-    </div></fieldset>
-    <button class="primary" id="analyze" type="submit">Analyze replay <span aria-hidden="true">→</span></button>
-  </form>
   <p id="status" role="status" aria-live="polite"></p>
-  <section id="results" hidden>
-    <div class="review-head"><div><span id="source" class="source"></span><h2 id="format"></h2></div><span id="outcome" class="tag"></span></div>
-    <div class="stats">
-      <article class="panel metric"><span>Logged turns</span><strong id="turn-count"></strong></article>
-      <article class="panel metric"><span>Largest estimated drop</span><strong id="drop"></strong><small id="drop-label"></small></article>
-      <article class="panel metric"><span>Observed review points</span><strong id="point-count"></strong></article>
+  <section id="results" hidden aria-labelledby="format">
+    <div class="review-head"><div><span id="source" class="source"></span><h2 id="format"></h2></div><span id="outcome" class="tag outcome"></span></div>
+    <div class="stats panel" aria-label="Replay summary">
+      <article class="metric"><span>Logged turns</span><strong id="turn-count"></strong></article>
+      <article class="metric drop-metric">
+        <div><span>Largest estimated drop</span><strong id="drop"></strong><small id="drop-label"></small></div>
+        <button id="jump-drop" class="text-button" type="button" hidden>Review turn <span aria-hidden="true">→</span></button>
+      </article>
+      <article class="metric"><span>Observed review points</span><strong id="point-count"></strong></article>
     </div>
     <div class="layout">
-      <section class="panel chart-panel">
-        <div class="panel-header"><div><h2>Estimated win probability</h2><p>Each point marks a turn start; the highlighted interval is the selected turn.</p></div><span class="tag subtle" id="model-tag"></span></div>
+      <section class="panel chart-panel" aria-labelledby="chart-title">
+        <div class="panel-header"><div><h2 id="chart-title">Estimated win probability</h2><p>Each point is a turn start. The highlighted interval is the selected turn.</p></div><span class="tag subtle" id="model-tag"></span></div>
+        <div class="turn-nav">
+          <div class="turn-nav-label"><span id="turn-position">Turn selection</span><span class="hint">Use arrows to navigate</span></div>
+          <div class="turn-controls"><button class="secondary" id="prev" aria-label="Previous turn" type="button">‹</button><div id="turn-buttons" role="group" aria-label="Select turn" aria-describedby="turn-position"></div><button class="secondary" id="next" aria-label="Next turn" type="button">›</button></div>
+        </div>
         <div class="turn-outlook" id="turn-outlook" aria-live="polite" aria-atomic="true">
           <h3 id="outlook-title">Turn outlook</h3>
           <div class="outlook-grid">
@@ -66,53 +81,75 @@
           </div>
           <p id="outlook-note" class="hint"></p>
         </div>
-        <div id="chart-wrap"><canvas id="chart" role="img" aria-label="Estimated win probability at turn starts"></canvas></div>
+        <div id="chart-wrap"><canvas id="chart" role="img" aria-label="Estimated win probability at turn starts; exact values available in the data table below"></canvas></div>
         <p id="no-model" class="notice" hidden></p>
-        <div id="chart-footer" class="legend"><span class="legend-line"></span> Your estimated probability <span class="threshold"></span> 50% <span class="interval-key"></span> Selected turn</div>
-        <p id="model-note" class="hint">Exploratory model, not independently validated. A probability change is not proof of a misplay.</p>
-        <div class="turn-nav"><button class="secondary" id="prev" aria-label="Previous turn" type="button">‹</button><div id="turn-buttons" role="group" aria-label="Select turn"></div><button class="secondary" id="next" aria-label="Next turn" type="button">›</button></div>
+        <div id="chart-footer" class="legend"><span class="legend-item"><span class="legend-line"></span> Your estimate</span><span class="legend-item"><span class="threshold"></span> 50%</span><span class="legend-item"><span class="interval-key"></span> Selected turn</span></div>
+        <p id="model-note" class="hint model-note">Exploratory model, not independently validated. A probability change is not proof of a misplay.</p>
+        <details class="chart-data" id="chart-data">
+          <summary>View all turn estimates</summary>
+          <table class="data-table"><caption class="sr-only">Estimated win probability at the start of each logged turn, with the change to the next logged turn</caption><thead><tr><th scope="col">Turn</th><th scope="col">Estimate</th><th scope="col">Change</th></tr></thead><tbody id="chart-data-rows"></tbody></table>
+        </details>
       </section>
-      <section class="panel board-panel">
+      <section class="panel board-panel" aria-labelledby="board-title">
         <div class="panel-header"><div><h2 id="board-title">Turn state</h2><p>Publicly observed at turn start</p></div></div>
         <div id="boards"></div>
         <div id="conditions" class="conditions"></div>
-        <section id="explanation" class="explanation" hidden>
-          <h3 id="why-before">Why this estimate?</h3>
-          <p class="hint">Model contributions from a neutral 50% reference.</p>
-          <div id="before-factors" class="factor-list"></div>
-          <div id="why-change-wrap">
-            <h3 id="why-change">Why the change?</h3>
-            <p class="hint">Contributions to the change across this turn.</p>
-            <div id="change-factors" class="factor-list"></div>
-          </div>
-          <p class="hint explanation-note">Contributions are rounded; effects below 0.05 pp are hidden. These are learned model effects, not proven causes or move grades. The model does not evaluate species/type matchups, base stats or hidden moves/items; early estimates are especially uncertain.</p>
-        </section>
-      </section>
-      <section class="panel mechanics-panel" id="mechanics-panel" hidden>
-        <div class="panel-header"><div><h2 id="mechanics-title">Matchup and move analysis</h2><p id="mechanics-status"></p></div><span class="tag subtle">Scenario analysis</span></div>
-        <div id="mechanics-content">
-          <h3>Active Pokémon · base stats and speed</h3><div id="mechanics-stats" class="mechanics-grid"></div>
-          <h3>Type matchups</h3><div id="mechanics-pairs" class="mechanics-grid"></div>
-          <h3>Observed move order</h3><div id="mechanics-order" class="mechanics-card"></div><p class="hint">Logged execution order, not a prediction. The move comparisons below use base priority against this turn’s observed opponent choices; ability, terrain, targeting and other priority changes can alter the order.</p>
-          <h3>Incoming attacks · defensive scenarios</h3>
-          <p class="hint">Compare normal and critical-hit damage for recorded opponent attacks with an explicit target. These are conditional scenarios, not reconstructions of hidden sets or guarantees about what would have happened.</p>
-          <div id="mechanics-incoming" class="mechanics-grid"></div>
-          <h3>Known and observed move options</h3><div id="mechanics-choices"></div>
-          <p class="hint">Damage scenarios use supplied nature/SP (zero SP or neutral nature when missing), observed item changes and conditional abilities. Outgoing comparisons still use neutral zero-SP, no-item/no-ability opponents; incoming comparisons instead show their stated attacker assumptions. Mega previews condition on choosing to Mega evolve with a compatible stone while the team has not yet used Mega evolution; not a joint action simulation. Incoming special damage supports Assault Vest defense in tested conditions; unverified interactions are withheld. Full item/ability interactions and Choice Band/Specs damage remain unsupported. HP-dependent effects may be unsupported. Outgoing comparisons exclude crits. Incoming comparisons separate normal and critical hits, without estimating hit or crit odds. Speed uses supplied nature/SP or ranges, recorded stages, paralysis, Tailwind and conditional Unburden after logged item loss; other ability/item effects are not modeled. Same-priority speed is conditional, and Trick Room reverses it. Base type matchups exclude changing types and ability immunities. Move priorities are base values; shown choices may be illegal or unavailable. No move grades or optimality claims.</p>
-        </div>
-      </section>
-      <section class="panel events-panel">
-        <div class="panel-header"><div><h2 id="events-title">Turn events</h2><p>Events in recorded order</p></div><span class="tag subtle" id="event-count"></span></div>
-        <div id="events" class="event-list"></div>
       </section>
       <section class="panel points-panel">
         <div class="panel-header"><div><h2>Review opportunities</h2><p>Inspect the evidence, not a move grade</p></div></div>
         <div id="points"></div>
       </section>
+      <section class="panel events-panel">
+        <div class="panel-header"><div><h2 id="events-title">Turn events</h2><p>Events in recorded order</p></div><span class="tag subtle" id="event-count"></span></div>
+        <div id="events" class="event-list"></div>
+      </section>
+      <details class="panel explanation full-width" id="explanation" hidden>
+        <summary class="disclosure-summary"><span class="disclosure-label"><strong>Why did the estimate change?</strong><span id="explanation-preview" class="hint"></span></span></summary>
+        <div class="disclosure-body">
+          <div class="factor-columns">
+            <section><h3 id="why-before">Why this estimate?</h3><p class="hint">Model contributions from a neutral 50% reference.</p><div id="before-factors" class="factor-list"></div></section>
+            <section id="why-change-wrap"><h3 id="why-change">Why the change?</h3><p class="hint">Contributions to the change across this turn.</p><div id="change-factors" class="factor-list"></div></section>
+          </div>
+          <p class="hint explanation-note">Contributions are rounded; effects below 0.05 pp are hidden. These are learned model effects, not proven causes or move grades. The serving model does not evaluate species/type matchups, base stats or hidden moves/items; early estimates are especially uncertain.</p>
+        </div>
+      </details>
+      <section id="alternative-panel" class="panel alternative-panel full-width" hidden>
+        <div class="panel-header"><div><h2 id="alternative-title">Conditional move comparison</h2><p>Same-target damage scenarios, not a prediction of what would have happened.</p></div></div>
+        <p class="hint" id="alternative-status"></p>
+        <div id="alternative-groups" class="alternative-groups"></div>
+        <details id="alternative-assumptions" class="inline-disclosure" hidden><summary>Scenario assumptions</summary><ul id="alternative-assumption-list"></ul></details>
+      </section>
+      <section class="panel mechanics-panel full-width" id="mechanics-panel" hidden>
+        <div class="panel-header"><div><h2 id="mechanics-title">Matchup and move analysis</h2><p id="mechanics-status"></p></div><span class="tag subtle">Scenario analysis</span></div>
+        <div id="mechanics-content">
+          <details class="mechanics-detail" open>
+            <summary>Incoming attacks · defensive scenarios</summary>
+            <p class="hint">Compare normal and critical-hit damage for recorded opponent attacks with an explicit target. These are conditional scenarios, not reconstructions of hidden sets or guarantees about what would have happened.</p>
+            <div id="mechanics-incoming" class="mechanics-grid"></div>
+          </details>
+          <details class="mechanics-detail">
+            <summary>Type matchups and conditional speed</summary>
+            <h3>Active Pokémon · base stats and speed</h3><div id="mechanics-stats" class="mechanics-grid"></div>
+            <h3>Type matchups</h3><div id="mechanics-pairs" class="mechanics-grid"></div>
+          </details>
+          <details class="mechanics-detail">
+            <summary>Known moves and damage ranges</summary>
+            <h3>Known and observed move options</h3><div id="mechanics-choices"></div>
+          </details>
+          <details class="mechanics-detail">
+            <summary>Observed move order</summary>
+            <div id="mechanics-order" class="mechanics-card"></div><p class="hint">Logged execution order, not a prediction. Move comparisons use base priority against this turn’s observed opponent choices; ability, terrain, targeting and other priority changes can alter the order.</p>
+          </details>
+          <details class="mechanics-detail">
+            <summary>Mechanics assumptions and limitations</summary>
+            <p class="hint">Damage scenarios use supplied nature/SP (zero SP or neutral nature when missing), observed item changes and conditional abilities. Outgoing comparisons use neutral zero-SP, no-item/no-ability opponents; incoming comparisons instead show their stated attacker assumptions. Mega previews condition on choosing to Mega evolve with a compatible stone while the team has not yet used Mega evolution; not a joint action simulation. Incoming special damage supports Assault Vest defense in tested conditions; unverified interactions are withheld. Choice Band and Choice Specs attack modifiers are conditional on supported item and ability interactions; move lock and eligibility are not reconstructed. Other unverified item and ability interactions remain unsupported. HP-dependent effects may be unsupported. Outgoing comparisons exclude crits. Incoming comparisons separate normal and critical hits, without estimating hit or crit odds. Speed uses supplied nature/SP or ranges, recorded stages, paralysis, Tailwind and conditional Unburden after logged item loss; other ability/item effects are not modeled. Same-priority speed is conditional, and Trick Room reverses it. Base type matchups exclude changing types and ability immunities. Move priorities are base values; shown choices may be illegal or unavailable. No move grades or optimality claims.</p>
+          </details>
+        </div>
+      </section>
     </div>
     <section class="panel caveats"><details><summary>Model scope and reconstruction limitations</summary><ul id="limitations"></ul><p id="untracked"></p></details></section>
   </section>
 </main>
-<footer>Independent educational project · Completed battles only</footer>
+<footer>Independent educational project · Completed battles only · Replays stay on this computer</footer>
 </body>
 </html>

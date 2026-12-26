@@ -15,7 +15,7 @@ function frontend(storage=new Map(), fetchMock=()=>new Promise(()=>{})) {
     calls.push([key,...args]);
     if (key==="createLinearGradient") return {addColorStop(){}};
   }});
-  function node(){return {textContent:"",className:"",value:"",classList:{toggle(){}},children:[],append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}};}
+  function node(){return {textContent:"",className:"",value:"",classList:{toggle(){}},children:[],attributes:{},setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;},getBoundingClientRect(){return {left:10,right:60,width:50,height:44};},addEventListener(){},append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items}};}
   function getElementById(id) {
     assert.ok(html.includes('id="'+id+'"'), "missing HTML target: "+id);
     if (!nodes.has(id)) nodes.set(id, {
@@ -181,4 +181,62 @@ test("incoming scenarios distinguish normal, critical and missing estimates",()=
   evaluate(`renderMechanics({turn:3,mechanics:{boards:[],pairs:[],choices:[],incoming:[]}})`);
   assert.equal(el("mechanics-incoming").children.length,1);
   assert.match(el("mechanics-incoming").children[0].textContent,/No supported/);
+});
+
+
+test("exact chart data table supports terminal and unavailable states",()=>{
+  const {evaluate,getElementById:el}=frontend();
+  evaluate(`renderChartData([{turn:1,estimated_win_probability_at_start:.45,change_to_next_turn:-.15},{turn:2,estimated_win_probability_at_start:.30}],true);`);
+  assert.equal(el("chart-data").hidden,false);
+  const rows=el("chart-data-rows").children;
+  assert.equal(rows[0].children[0].scope,"row");
+  assert.equal(rows[0].children[1].textContent,"45.0%");
+  assert.equal(rows[0].children[2].textContent,"−15.0 pp");
+  assert.equal(rows[1].children[2].textContent,"—");
+  evaluate("renderChartData([],false)");
+  assert.equal(el("chart-data").hidden,true);
+  assert.equal(el("chart-data-rows").children.length,0);
+});
+
+test("turn keyboard controls clamp at boundaries and focus the selected button",()=>{
+  const {evaluate,getElementById:el}=frontend();
+  evaluate(`report={turns:[{turn:1},{turn:2},{turn:3}]};selected=1;
+    $("turn-buttons").replaceChildren(el("button","T1"),el("button","T2"),el("button","T3"));
+    selectTurn=i=>{selected=i};`);
+  let prevented=false;
+  el("turn-buttons").listeners.keydown({key:"End",preventDefault(){prevented=true;}});
+  assert.equal(prevented,true);
+  assert.equal(evaluate("selected"),2);
+  assert.equal(el("turn-buttons").children[2].focused,true);
+  el("turn-buttons").listeners.keydown({key:"ArrowRight",preventDefault(){}});
+  assert.equal(evaluate("selected"),2);
+  el("turn-buttons").listeners.keydown({key:"Home",preventDefault(){}});
+  assert.equal(evaluate("selected"),0);
+  el("turn-buttons").listeners.keydown({key:"ArrowLeft",preventDefault(){}});
+  assert.equal(evaluate("selected"),0);
+});
+
+test("conditional alternatives are displayed as comparison evidence and clear between turns",()=>{
+  const {evaluate,getElementById:el}=frontend();
+  evaluate(`renderAlternatives({turn:4,mechanics:{alternatives:{available:true,assumptions:["Single hit if it executes"],groups:[{
+    actor:"Sneasler",target:"Heatran",form:"current",scenario:"Neutral assumed",target_hp_fraction:.6,target_scenario_max_hp:160,
+    actor_speed:{min:160,max:182},target_speed:{min:80,max:120},
+    candidates:[{move:"Close Combat",source:"imported team",base_priority:0,damage:{min:70,max:82,effective_type:"Fighting"},threshold:"at_or_above"},
+      {move:"Earthquake",source:"earlier observed",base_priority:0,spread:true,ally_risk:true,damage:{min:50,max:60},threshold:"overlap"}],
+    separated_damage:[{higher:"Close Combat",lower:"Earthquake"}]
+  }],protection_checks:[{actor:"Sneasler",attacker:"Heatran",move:"Earth Power",observed_critical:true,assumption:"If legal and successful protection would block the hit.",scenarios:[{label:"Neutral",normal:{min:70,max:90},critical:null}]}]}}});`);
+  const [group,protect]=el("alternative-groups").children;
+  assert.equal(el("alternative-panel").hidden,false);
+  assert.match(el("alternative-status").textContent,/not a best-move recommendation/);
+  assert.match(group.children[0].textContent,/Sneasler → Heatran/);
+  assert.match(group.children[4].children[0].children[1].textContent,/70.0–82.0%/);
+  assert.match(group.children[5].children.at(-1).textContent,/Possible ally damage not calculated/);
+  assert.match(protect.children[1].textContent,/critical/);
+  assert.match(el("alternative-assumption-list").children[0].textContent,/Single hit/);
+  evaluate(`renderAlternatives({turn:5,mechanics:{alternatives:{available:false,reason:"No supported comparisons",assumptions:[]}}})`);
+  assert.equal(el("alternative-groups").children.length,0);
+  assert.equal(el("alternative-status").textContent,"No supported comparisons");
+  evaluate("renderAlternatives({turn:6})");
+  assert.equal(el("alternative-panel").hidden,true);
+  assert.equal(el("alternative-status").textContent,"");
 });

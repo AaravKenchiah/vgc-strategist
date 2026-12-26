@@ -4,17 +4,18 @@ const el = (tag, text, cls) => { const n = document.createElement(tag); if (text
 const percent = x => typeof x === "number" ? (x * 100).toFixed(1) + "%" : "—";
 const pp = x => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x * 100).toFixed(1) + " pp";
 const human = x => String(x).replaceAll("_", " ").replace(/^./, c => c.toUpperCase());
-let report = null, selected = 0, current = null, busy = false, pointsOnCanvas = [];
+let report = null, selected = 0, current = null, busy = false, pointsOnCanvas = [], largestDrop = null;
 const resultLabel = result => result === "win" ? "Victory" : result === "loss" ? "Defeat" : "Tie";
 function setStatus(text, error = false) { $("status").textContent = text; $("status").classList.toggle("error", error); }
-function loading(flag) {
+function loading(flag, reviewing = false) {
   busy = flag; $("analyze").disabled = flag; $("demo").disabled = flag;
+  $("analyze-label").textContent=flag&&reviewing?"Analyzing…":"Analyze replay";
   document.querySelectorAll('input[name="side"],#file,#team-text,#team-file,#team-name,#team-select,#team-preview,#team-save,#team-delete,#team-clear').forEach(n => n.disabled = flag);
 }
 const getSide = () => document.querySelector('input[name="side"]:checked').value;
 async function submitReplay(input) {
   if (busy) return;
-  loading(true); setStatus("Analyzing completed replay…");
+  loading(true,true); setStatus("Analyzing completed replay…");
   try {
     const team = input.demo ? "" : $("team-text").value.trim();
     const body = JSON.stringify({side:getSide(), format:input.format, content:input.content,...(team?{team}:{})});
@@ -28,6 +29,7 @@ async function submitReplay(input) {
     render(input.demo);
     setStatus(input.demo ? "Example loaded without your team. Upload your own completed replay to review it." : data.mechanics?.team_matched ? "Replay analyzed locally. Imported roster matches the selected player. Verify this is the same team version." : "Replay analyzed locally.");
     if(data.mechanics?.team_matched)$("team-badge").textContent="Roster matched";
+    else if(input.demo&&$("team-text").value?.trim())$("team-badge").textContent="Team not used in example";
   } catch (e) {
     report = null; current = null; $("results").hidden = true;
     setStatus(e instanceof Error ? e.message : "Review unavailable.",true);
@@ -52,6 +54,15 @@ $("demo").addEventListener("click",loadDemo);
 document.querySelectorAll('input[name="side"]').forEach(n=>n.addEventListener("change",()=>{if(current)submitReplay(current);}));
 $("prev").addEventListener("click",()=>selectTurn(selected-1));
 $("next").addEventListener("click",()=>selectTurn(selected+1));
+$("jump-drop").addEventListener("click",()=>{if(largestDrop!==null){selectTurn(largestDrop);$("turn-buttons").children[largestDrop]?.focus();}});
+$("turn-buttons").addEventListener("keydown",e=>{
+  if(!report||!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
+  e.preventDefault();
+  const target=e.key==="Home"?0:e.key==="End"?report.turns.length-1:
+    selected+(e.key==="ArrowRight"?1:-1);
+  const i=Math.max(0,Math.min(report.turns.length-1,target));
+  selectTurn(i);$("turn-buttons").children[i]?.focus();
+});
 function render(demo) {
   $("results").hidden = false;
   $("source").textContent = demo ? "Synthetic example · not a real battle" : "Uploaded replay";
@@ -61,10 +72,14 @@ function render(demo) {
   $("turn-count").textContent = report.turn_count;
   $("point-count").textContent = Object.values(report.review_point_counts).reduce((a,b)=>a+b,0);
   const changes = report.turns.map((t,i)=>({t,i})).filter(({t})=>typeof t.change_to_next_turn==="number" && t.change_to_next_turn<0).sort((a,b)=>a.t.change_to_next_turn-b.t.change_to_next_turn);
+  largestDrop=changes.length?changes[0].i:null;
+  $("jump-drop").hidden=largestDrop===null;
   $("drop").textContent = changes.length ? pp(changes[0].t.change_to_next_turn) : "—";
   $("drop-label").textContent = changes.length ? "During turn "+changes[0].t.turn : report.probability_model.available?"No estimated drop across turns":"Model unavailable";
   $("model-tag").textContent = report.probability_model.available ? "Extended logistic · "+report.probability_model.domain.toUpperCase() : "Not available";
   $("chart-wrap").hidden = !report.probability_model.available;
+  renderChartData(report.turns,report.probability_model.available);
+  if(!report.probability_model.available)pointsOnCanvas=[];
   $("chart-footer").hidden = !report.probability_model.available;
   $("no-model").hidden = report.probability_model.available;
   $("no-model").textContent = report.probability_model.reason || "";
@@ -74,7 +89,7 @@ function render(demo) {
   $("untracked").textContent = untracked.length ? "Untracked event counts: "+untracked.map(([k,v])=>k+" ("+v+")").join(", ") : "No untracked events reported by this parser. This does not imply full mechanics coverage.";
   $("turn-buttons").replaceChildren(...report.turns.map((t,i)=>{
     const button=el("button","T"+t.turn,"turn-button");
-    button.type="button";button.setAttribute("aria-label","Turn "+t.turn+(report.probability_model.available?", "+percent(t.estimated_win_probability_at_start):""));
+    button.type="button";button.tabIndex=-1;button.setAttribute("aria-label","Turn "+t.turn+(report.probability_model.available?", "+percent(t.estimated_win_probability_at_start):""));
     button.addEventListener("click",()=>selectTurn(i));
     return button;
   }));
@@ -84,8 +99,21 @@ function selectTurn(i){
   if(!report || i<0 || i>=report.turns.length)return;
   selected=i;
   const t=report.turns[i];
-  [...$("turn-buttons").children].forEach((b,j)=>{b.classList.toggle("active",i===j);b.setAttribute("aria-pressed",String(i===j));});
-  const b=$("turn-buttons").children[i]; if(b) $("turn-buttons").scrollLeft=b.offsetLeft-$("turn-buttons").children[0].offsetLeft;
+  [...$("turn-buttons").children].forEach((b,j)=>{
+    b.classList.toggle("active",i===j);b.setAttribute("aria-pressed",String(i===j));b.tabIndex=i===j?0:-1;
+  });
+  const b=$("turn-buttons").children[i];
+  if(b){
+    const container=$("turn-buttons");
+    // Scroll only the turn strip; the review workspace should not jump vertically.
+    const item=b.getBoundingClientRect(),bounds=container.getBoundingClientRect();
+    if(item.left<bounds.left+4)container.scrollLeft+=item.left-bounds.left-8;
+    else if(item.right>bounds.right-4)container.scrollLeft+=item.right-bounds.right+8;
+  }
+  $("turn-position").textContent="Turn "+t.turn+" · "+(i+1)+" of "+report.turns.length;
+  [...$("chart-data-rows").children].forEach((row,j)=>{
+    row.classList.toggle("is-selected",i===j);row.setAttribute("aria-current",String(i===j));
+  });
   $("prev").disabled=i===0;$("next").disabled=i===report.turns.length-1;
   $("board-title").textContent="Before turn "+t.turn;
   $("events-title").textContent="Turn "+t.turn+" events";
@@ -93,6 +121,7 @@ function selectTurn(i){
   renderOutlook(t, report.turns[i+1]);
   renderExplanation(t);
   renderMechanics(t);
+  renderAlternatives(t);
   const boards=$("boards");boards.replaceChildren();
   for(const side of [report.perspective,report.perspective==="p1"?"p2":"p1"]){
     boards.append(el("div",side===report.perspective?"Your active Pokémon":"Opponent active Pokémon","side-label"));
@@ -129,6 +158,16 @@ function selectTurn(i){
   }
   if(!$("points").children.length)$("points").append(el("p","No flagged observations for this turn.","empty"));
   draw();
+}
+function renderChartData(turns,available){
+  $("chart-data").hidden=!available;
+  $("chart-data-rows").replaceChildren(...(available?turns.map(t=>{
+    const row=el("tr"),change=t.change_to_next_turn;
+    const heading=el("th",String(t.turn));heading.scope="row";
+    row.append(heading,el("td",percent(t.estimated_win_probability_at_start)),
+      el("td",typeof change==="number"?pp(change):"—"));
+    return row;
+  }):[]));
 }
 function renderOutlook(t, next){
   $("outlook-title").textContent="Turn "+t.turn+" outlook";
@@ -169,13 +208,80 @@ function renderExplanation(t){
   $("explanation").hidden=!explain;
   $("before-factors").replaceChildren();
   $("change-factors").replaceChildren();
+  $("explanation-preview").textContent="";
   if(!explain)return;
+  const factors=(Array.isArray(explain.change)?explain.change:explain.before)||[];
+  const largest=factors.filter(f=>Math.abs(f.contribution)>=.0005)
+    .slice().sort((a,b)=>Math.abs(b.contribution)-Math.abs(a.contribution))[0];
+  if(largest)$("explanation-preview").textContent="Largest "+(explain.change?"change":"estimate")+" contribution: "+largest.label+" ("+pp(largest.contribution)+")";
   $("why-before").textContent="Why "+percent(t.estimated_win_probability_at_start)+" before turn "+t.turn+"?";
   renderFactors($("before-factors"),explain.before,false);
   $("why-change-wrap").hidden=!Array.isArray(explain.change);
   if(Array.isArray(explain.change)){
     $("why-change").textContent="Why "+pp(t.change_to_next_turn)+" during turn "+t.turn+"?";
     renderFactors($("change-factors"),explain.change,true);
+  }
+}
+function renderAlternatives(t){
+  const alt=t.mechanics?.alternatives, groups=$("alternative-groups");
+  $("alternative-panel").hidden=!alt;
+  $("alternative-title").textContent="Turn "+t.turn+" · conditional move comparison";
+  $("alternative-status").textContent="";
+  groups.replaceChildren();
+  $("alternative-assumption-list").replaceChildren();
+  $("alternative-assumptions").hidden=!alt?.assumptions?.length;
+  if(!alt)return;
+  $("alternative-assumption-list").replaceChildren(...(alt.assumptions||[]).map(x=>el("li",x)));
+  $("alternative-status").textContent=alt.available
+    ?"Compare known pre-turn moves against the same target, assuming they hit. This is not a best-move recommendation."
+    :alt.reason||"No supported conditional comparisons.";
+  if(!alt.available)return;
+  const threshold={below:"Below displayed HP",overlap:"Overlaps displayed HP",at_or_above:"Reaches displayed HP",unknown:"Displayed HP unknown"};
+  const range=d=>Number.isFinite(d?.min)&&Number.isFinite(d?.max)
+    ?d.min.toFixed(1)+"–"+d.max.toFixed(1)+"% of full target HP":"Unavailable";
+  const speed=s=>s?s.min===s.max?String(s.min):s.min+"–"+s.max:"unknown";
+  for(const g of alt.groups||[]){
+    const card=el("article",undefined,"mechanics-card alternative-group");
+    card.append(el("h3",g.actor+" → "+g.target,"alternative-group-head"));
+    card.append(el("p",(g.form==="mega"?"Conditional Mega form · ":"Current form · ")+g.scenario,"hint"));
+    card.append(el("p","Target HP before turn: "+percent(g.target_hp_fraction)+" · Scenario max HP: "+g.target_scenario_max_hp,"hint"));
+    card.append(el("p","Conditional speed: "+speed(g.actor_speed)+" vs "+speed(g.target_speed),"hint"));
+    for(const c of g.candidates||[]){
+      const row=el("div",undefined,"move-option alternative-move");
+      const heading=el("div",undefined,"factor-heading");
+      heading.append(el("strong",c.move),el("strong",range(c.damage),"conditional-range"));
+      row.append(heading);
+      row.append(el("p",c.source+" · base priority "+(c.base_priority??"?")+(c.damage?.effective_type?" · "+c.damage.effective_type:""),"hint"));
+      const notes=[threshold[c.threshold]||"HP comparison unavailable"];
+      if(c.spread)notes.push("Named target only");
+      if(c.ally_risk)notes.push("Possible ally damage not calculated");
+      row.append(el("p",notes.join(" · "),"hint"));
+      card.append(row);
+    }
+    if(g.separated_damage?.length){
+      const d=el("details",undefined,"inline-disclosure");
+      d.append(el("summary","Non-overlapping damage ranges"));
+      const list=el("ul");
+      list.append(...g.separated_damage.map(x=>el("li",x.higher+" exceeds "+x.lower+" in this fixed hit scenario.")));
+      d.append(list);card.append(d);
+    }
+    groups.append(card);
+  }
+  for(const c of alt.protection_checks||[]){
+    const card=el("article",undefined,"mechanics-card alternative-group protection-check");
+    card.append(el("h3",c.actor+" · Protect what-if","alternative-group-head"));
+    card.append(el("p","Recorded incoming hit: "+c.attacker+" · "+c.move+(c.observed_critical?" (critical)":"")));
+    if(c.state_basis)card.append(el("p",c.state_basis,"hint"));
+    card.append(el("p",c.assumption,"hint"));
+    const d=el("details",undefined,"inline-disclosure");
+    d.append(el("summary","Conditional unprotected hit ranges"));
+    for(const scenario of c.scenarios||[]){
+      const row=el("div",undefined,"move-option");
+      row.append(el("strong",scenario.label),el("p","Normal: "+range(scenario.normal)),el("p","Critical: "+range(scenario.critical)));
+      d.append(row);
+    }
+    if(c.scenarios?.length)card.append(d);
+    groups.append(card);
   }
 }
 function renderMechanics(t){
@@ -291,7 +397,7 @@ function describe(e){
   }
 }
 function draw(){
-  if(!report?.probability_model.available)return;
+  if(!report?.probability_model.available){pointsOnCanvas=[];return;}
   const canvas=$("chart"), rect=canvas.getBoundingClientRect();
   if(!rect.width||!rect.height)return;
   const dpr=window.devicePixelRatio||1;
@@ -299,13 +405,13 @@ function draw(){
   const c=canvas.getContext("2d");c.scale(dpr,dpr);
   const W=rect.width,H=rect.height,l=45,r=16,top=14,bottom=30,h=H-top-bottom,w=W-l-r;
   const y=p=>top+(1-p)*h,x=i=>l+(report.turns.length===1?w/2:i*w/(report.turns.length-1));
-  c.font="11px system-ui";c.textBaseline="middle";
+  c.font="12px system-ui";c.textBaseline="middle";
   if(selected<report.turns.length-1){
     c.fillStyle="#61e1b917";
     c.fillRect(x(selected),top,x(selected+1)-x(selected),h);
   }
   for(const p of [0,.25,.5,.75,1]){
-    c.strokeStyle=p===.5?"#718699":"#253440";c.setLineDash(p===.5?[4,5]:[]);c.beginPath();c.moveTo(l,y(p));c.lineTo(W-r,y(p));c.stroke();c.fillStyle="#94a5b6";c.textAlign="right";c.fillText(Math.round(p*100)+"%",l-8,y(p));
+    c.strokeStyle=p===.5?"#8ea0b5":"#324357";c.setLineDash(p===.5?[4,5]:[]);c.beginPath();c.moveTo(l,y(p));c.lineTo(W-r,y(p));c.stroke();c.fillStyle="#a7b7c9";c.textAlign="right";c.fillText(Math.round(p*100)+"%",l-8,y(p));
   }
   c.setLineDash([]);pointsOnCanvas=report.turns.map((t,i)=>[x(i),y(t.estimated_win_probability_at_start)]);
   if(pointsOnCanvas.length>1){
@@ -313,7 +419,7 @@ function draw(){
     c.beginPath();c.moveTo(pointsOnCanvas[0][0],H-bottom);for(const [a,b] of pointsOnCanvas)c.lineTo(a,b);c.lineTo(pointsOnCanvas.at(-1)[0],H-bottom);c.closePath();c.fillStyle=gradient;c.fill();
   }
   c.beginPath();pointsOnCanvas.forEach(([a,b],i)=>i?c.lineTo(a,b):c.moveTo(a,b));c.strokeStyle="#61e1b9";c.lineWidth=2.5;c.stroke();
-  c.lineWidth=1;c.strokeStyle="#94a5b6";c.setLineDash([3,4]);
+  c.lineWidth=1;c.strokeStyle="#a7b7c9";c.setLineDash([3,4]);
   for(const boundary of [pointsOnCanvas[selected],pointsOnCanvas[selected+1]].filter(Boolean)){
     c.beginPath();c.moveTo(boundary[0],top);c.lineTo(boundary[0],H-bottom);c.stroke();
   }
@@ -325,7 +431,7 @@ function draw(){
   for(const [i,[a,b]] of pointsOnCanvas.entries()){
     const boundary=i===selected||i===selected+1;
     c.fillStyle=boundary?"#e9fff6":"#61e1b9";c.beginPath();c.arc(a,b,boundary?5:3,0,Math.PI*2);c.fill();
-    if(i===0||i===pointsOnCanvas.length-1||i%Math.ceil(pointsOnCanvas.length/Math.max(2,Math.floor(w/48)))===0){c.fillStyle="#94a5b6";c.textAlign="center";c.fillText("T"+report.turns[i].turn,a,H-10);}
+    if(i===0||i===pointsOnCanvas.length-1||i%Math.ceil(pointsOnCanvas.length/Math.max(2,Math.floor(w/48)))===0){c.fillStyle="#a7b7c9";c.textAlign="center";c.fillText("T"+report.turns[i].turn,a,H-10);}
   }
 }
 $("chart").addEventListener("click",e=>{

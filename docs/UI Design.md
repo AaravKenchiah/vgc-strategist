@@ -1,0 +1,9 @@
+# UI design: local replay review
+
+The UI UX Pro Max design-system search for dark analytics dashboards suggested an OLED-inspired compact app shell, subtle motion, neutral backgrounds, and a green accent. This implementation retains the existing dark navy/mint visual identity and uses the OS system font rather than downloading fonts, in order to preserve offline operation and the strict content policy. The first broad query favored a light palette; the narrower dark query was the better fit.
+
+The main task is retrospective review of evidence and possible decisions, not live play. The replay upload and perspective come first, with optional team profile editing in a disclosure. The result summary highlights turning points, the turn navigation sits above the before/after estimates, and the board, observed events and review opportunities are immediately visible. Model factors and detailed mechanics are progressively disclosed, with conditional alternatives in a separate region that does not imply causal win estimates or legal-action rankings.
+
+Accessibility decisions: keyboard operated turn strip (arrows and Home/End), visible focus and selected turn, labeled controls and chart table, text descriptions of health and probability changes, 44 px targets, touch-friendly layout, and reduced motion. Chart guidance favored a line chart with accessible data-table fallback. Progressive disclosure follows the skill's built-in UX guidance; the two narrow database searches did not provide a directly applicable match.
+
+No third-party visual assets, scripts, fonts, or network calls were introduced. Real browser visual verification is still pending: the available Chromium launcher lacks its actual executable and no Playwright browser binary was installed. Frontend tests cover the DOM rendering behavior; an on-device responsive check is still needed.
