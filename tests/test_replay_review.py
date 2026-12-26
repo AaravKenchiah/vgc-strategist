@@ -6,7 +6,7 @@ from pathlib import Path
 import unittest
 
 from src.replay_parser import ParseError
-from src.replay_review import public_log, read_log, review
+from src.replay_review import Timeline, public_log, read_log, review
 from src.review_model import FEATURES, annotate, fit, metrics, probability, turn_features
 from test_replay_parser import fixture
 
@@ -37,6 +37,64 @@ class ReviewTests(unittest.TestCase):
         for phrase in ("PRIVATE CHAT", "Player One", "Hidden nickname", "Secret", "Nick"):
             self.assertNotIn(phrase, serialized)
         self.assertEqual(review(example(), "p2")["result"], "loss")
+
+    def test_playback_event_contract_records_observations_not_attribution(self):
+        timeline = Timeline("p1")
+        for line in [
+            "|start",
+            "|switch|p1a: Nick|Alpha, L50|80/100 par",
+            "|switch|p1b: Nick|Beta, L50|100/100",
+            "|switch|p2a: Nick|Gamma, L50|50/100",
+            "|switch|p2b: Nick|Delta, L50|100/100",
+            "|turn|1",
+            "|move|p1a: Nick|Example Move|p2a: Nick",
+            "|-damage|p2a: Nick|25/100|[from] RainDance",
+            "|-heal|p2a: Nick|50/100",
+            "|-sethp|p1a: Nick|65/100 par|p2a: Nick|65/100",
+            "|move|p2a: Nick|Example Move|p1",
+            "|-damage|p1a: Nick|0 fnt",
+            "|faint|p1a: Nick",
+            "|switch|p1a: Nick|Epsilon, L50|50/100 brn",
+            "|-formechange|p1a: Nick|Epsilon-Mega, L50",
+            "|swap|p1a: Nick|1",
+            "|-clearboost|p1b: Nick",
+            "|-activate|p1a: Nick|item: Example Item",
+            "|-damage|p1a: Nick|unknown",
+            "|win|Player One",
+        ]:
+            timeline.feed(line)
+        turn = timeline.turns[0]
+        events = turn["events"]
+        self.assertEqual([e["kind"] for e in events], [
+            "move", "damage", "heal", "sethp", "sethp", "move", "damage",
+            "faint", "entry", "form_change", "position_swap", "boost_reset", "damage",
+        ])
+        self.assertEqual(events[0], {
+            "kind": "move", "slot": "p1a", "species": "Alpha",
+            "move": "Example Move", "target_slot": "p2a",
+        })
+        self.assertEqual(events[1], {
+            "kind": "damage", "slot": "p2a", "species": "Gamma",
+            "previous_hp_fraction": 0.5, "hp_fraction": 0.25,
+        })
+        self.assertEqual(events[2]["hp_fraction"], 0.5)
+        self.assertEqual([(e["slot"], e["hp_fraction"]) for e in events[3:5]],
+                         [("p1a", 0.65), ("p2a", 0.65)])
+        self.assertIsNone(events[5]["target_slot"])  # side target isn't a known slot
+        self.assertEqual(events[6]["hp_fraction"], 0.0)
+        self.assertEqual(events[7], {"kind": "faint", "slot": "p1a", "side": "p1", "species": "Alpha"})
+        self.assertEqual(events[8], {"kind": "entry", "slot": "p1a", "species": "Epsilon",
+                                     "forced_drag": False, "hp_fraction": 0.5})
+        self.assertEqual(events[9]["species"], "Epsilon-Mega")
+        self.assertEqual(events[10]["other_slot"], "p1b")
+        self.assertNotIn("slot", events[11])  # incomplete boost reset event
+        self.assertIsNone(events[12]["hp_fraction"])
+        self.assertEqual(timeline.unknown_events["-activate"], 1)
+        self.assertEqual(turn["start"]["p1a"]["species"], "Alpha")
+        self.assertEqual(turn["end"]["p1b"]["species"], "Epsilon-Mega")
+        self.assertEqual(turn["end"]["p1b"]["status"], "brn")
+        self.assertIsNone(turn["end"]["p1a"]["hp_fraction"])
+        self.assertNotIn("Nick", json.dumps(turn))
 
     def test_downloaded_html_escaped_hp(self):
         log = example().replace("100/100", r"100\/100").replace("30/100 par", r"30\/100 par")

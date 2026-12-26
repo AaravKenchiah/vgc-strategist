@@ -21,7 +21,7 @@ function frontend(storage=new Map(), fetchMock=()=>new Promise(()=>{}), extraGlo
     assert.ok(html.includes('id="'+id+'"'), "missing HTML target: "+id);
     if (!nodes.has(id)) nodes.set(id, {
       ...node(), listeners:{}, addEventListener(event,fn){this.listeners[event]=fn;},
-      getBoundingClientRect(){return {width:500,height:250};}, getContext(){return context;}
+      getBoundingClientRect(){return {width:500,height:250};}, getContext(){return context;}, showModal(){this.open=true;},close(){this.open=false;this.listeners.close?.();}
     });
     return nodes.get(id);
   }
@@ -559,10 +559,19 @@ test("Pokédex-style disclosure displays only complete aligned species base stat
     ]}}, "p1");`);
   const disclosures=classes(el("boards"),"mon-dex");
   assert.equal(disclosures.length,1);
-  const meters=classes(disclosures[0],"stat-meter");
+  assert.equal(disclosures[0].tagName,"BUTTON");
+  assert.equal(disclosures[0].attributes["aria-haspopup"],"dialog");
+  assert.equal(classes(el("boards"),"stat-meter").length,0,"stats never expand the forest");
+  disclosures[0].listeners.click();
+  assert.equal(el("base-stats-dialog").open,true);
+  assert.equal(el("base-stats-title").textContent,"Salamence · Base stats");
+  const meters=classes(el("base-stats-bars"),"stat-meter");
   assert.deepEqual(meters.map(x=>x.value),[95,135,80,110,80,100]);
   assert.ok(meters.every(x=>x.max===255&&x.attributes["aria-label"].startsWith("Salamence base ")));
-  assert.match(boardText(disclosures[0]),/not current battle stats/);
+  assert.match(html,/Species base stats, not current battle stats/);
+  el("base-stats-close").listeners.click();
+  assert.equal(el("base-stats-dialog").open,false);
+  assert.equal(disclosures[0].focused,true);
 });
 
 test("workspace preserves stable replay, team, chart, event and analytical DOM targets",()=>{
@@ -996,59 +1005,127 @@ function forestFixture(n=3,available=false){
 function timerFrontend(fixture=forestFixture()){
   const active=new Map(), scheduled=[], cleared=[];
   let nextTimer=1;
-  const setInterval=(fn,delay)=>{const id=nextTimer++;active.set(id,fn);scheduled.push({id,delay});return id;};
-  const clearInterval=id=>{active.delete(id);cleared.push(id);};
-  const a=frontend(new Map(),()=>new Promise(()=>{}),{setInterval,clearInterval,forestReport:fixture});
+  const setTimeout=(fn,delay)=>{const id=nextTimer++;active.set(id,fn);scheduled.push({id,delay});return id;};
+  const clearTimeout=id=>{active.delete(id);cleared.push(id);};
+  const a=frontend(new Map(),()=>new Promise(()=>{}),{setTimeout,clearTimeout,forestReport:fixture});
   a.evaluate("report=forestReport;render(false)");
-  return {...a,active,scheduled,cleared,tick(){for(const [id,fn] of [...active])if(active.has(id))fn();}};
+  return {...a,active,scheduled,cleared,tick(){for(const [id,fn] of [...active])if(active.has(id)){active.delete(id);fn();}},drain(){for(let i=0;active.size&&i<100;i++)this.tick();assert.equal(active.size,0);}};
 }
 
-test("playback advances selected turns, stops at the last turn, and can replay from the beginning",()=>{
-  const a=timerFrontend(),{getElementById:el,evaluate:run}=a;
+test("playback animates recorded actions before advancing, including the final turn",()=>{
+  const fixture=forestFixture();
+  for(const t of fixture.turns)t.end=t.start;
+  const a=timerFrontend(fixture),{getElementById:el,evaluate:run}=a;
   const play=el("play-turns"),click=()=>play.listeners.click();
   assert.equal(run("selected"),0);
-  assert.equal(a.active.size,0,"must not autoplay on load");
-  assert.equal(play.attributes["aria-label"],"Play turns");
-  assert.equal(play.attributes["aria-pressed"],"false");
+  assert.equal(a.active.size,0,"must not autoplay");
   click();
-  assert.equal(a.active.size,1);
-  assert.ok(a.scheduled[0].delay>=500);
   assert.equal(play.attributes["aria-label"],"Pause turns");
-  assert.equal(play.attributes["aria-pressed"],"true");
+  assert.equal(a.active.size,1);
+  a.tick();
+  assert.equal(run("selected"),0);
+  assert.match(el("battle-action").textContent,/Protect/);
+  assert.equal(classes(el("boards"),"battle-move").length,1);
   a.tick();
   assert.equal(run("selected"),1);
-  assert.match(el("turn-position").textContent,/Turn 2/);
   assert.equal(el("coach-turn").textContent,"Turn 2");
-  a.tick();
+  a.drain();
   assert.equal(run("selected"),2);
-  assert.equal(a.active.size,0,"playback must end at final logged turn");
   assert.equal(play.attributes["aria-pressed"],"false");
-  assert.equal(play.attributes["aria-label"],"Play turns");
-  assert.equal(el("next").disabled,true);
-  a.tick();assert.equal(run("selected"),2);
-  click();assert.equal(run("selected"),0);
-  assert.equal(a.active.size,1);
-  click();assert.equal(a.active.size,0);
+  assert.match(el("battle-action").textContent,/Final result: Victory/);
+  assert.match(el("board-title").textContent,/After turn 3/);
+  click();
   assert.equal(run("selected"),0);
+  click();
+  assert.equal(a.active.size,0);
+  assert.equal(el("battle-action").hidden,true);
 });
 
-test("manual turn controls, new replay setup and replay replacement cancel playback",()=>{
+test("manual next plays a single turn; direct selection and pause cancel pending actions",()=>{
   const a=timerFrontend(),{getElementById:el,evaluate:run}=a;
+  el("next").listeners.click();a.tick();
+  assert.equal(run("selected"),0);
+  a.drain();
+  assert.equal(run("selected"),1);
+  assert.equal(el("battle-action").hidden,true);
   const play=el("play-turns"),click=()=>play.listeners.click();
-  click();a.tick();assert.equal(run("selected"),1);
-  el("prev").listeners.click();assert.equal(a.active.size,0);assert.equal(run("selected"),0);
-  click();el("turn-buttons").children[2].listeners.click();assert.equal(a.active.size,0);assert.equal(run("selected"),2);
+  click();a.tick();el("prev").listeners.click();
+  assert.equal(a.active.size,0);assert.equal(run("selected"),0);
+  click();el("turn-buttons").children[2].listeners.click();
+  assert.equal(a.active.size,0);assert.equal(run("selected"),2);
   click();el("new-replay").listeners.click();
+  assert.equal(a.active.size,0);assert.equal(el("setup-disclosure").open,true);
+  click();run("render(false)");
   assert.equal(a.active.size,0);
-  assert.equal(el("setup-disclosure").open,true);
-  assert.equal(el("file").focused,true);
-  click();assert.equal(a.active.size,1);
-  run("render(false)");
-  assert.equal(a.active.size,0,"new render stops stale playback");
   run("busy=true");click();assert.equal(a.active.size,0);run("busy=false");
   run("report.turns=report.turns.slice(0,1);render(false)");
-  assert.equal(play.disabled,true);
-  click();assert.equal(a.active.size,0);
+  assert.equal(play.disabled,false,"single-turn replay can animate its last turn");
+  click();a.drain();assert.match(el("battle-action").textContent,/Final result/);
+});
+
+test("ordered impacts, HP, entry, forms and fainting are observation-only",()=>{
+  const fixture=forestFixture(2);
+  fixture.turns[0].start={p1a:{species:"Heatran",hp_fraction:1,status:"par",boosts:{atk:2}},p2a:{species:"Primarina",hp_fraction:1}};
+  fixture.turns[0].events=[
+    {kind:"move",slot:"p1a",species:"Heatran",move:"Earth Power",target_slot:"p2a"},
+    {kind:"damage",slot:"p2a",species:"Primarina",previous_hp_fraction:1,hp_fraction:.4},
+    {kind:"heal",slot:"p2a",species:"Primarina",previous_hp_fraction:.4,hp_fraction:.6},
+    {kind:"damage",slot:"p2a",species:"Primarina",previous_hp_fraction:.6,hp_fraction:0},
+    {kind:"faint",slot:"p2a",species:"Primarina"},
+    {kind:"entry",slot:"p2a",species:"Salamence",hp_fraction:null},
+    {kind:"form_change",slot:"p2a",species:"Salamence-Mega"},
+    {kind:"damage",slot:"p2a",species:"Primarina",hp_fraction:.3}, // stale species
+    {kind:"signal",slot:"p2a",species:"Salamence-Mega",signal:"miss"}
+  ];
+  const a=timerFrontend(fixture),{getElementById:el,evaluate:run}=a;
+  el("play-turns").listeners.click();a.tick();
+  const board=el("boards");
+  assert.equal(classes(spriteCard(board,"Heatran"),"battle-attack").length,1);
+  assert.match(el("battle-action").textContent,/Earth Power.*Primarina/);
+  assert.match(boardText(spriteCard(board,"Primarina")),/100.0%/);
+  a.tick();assert.match(boardText(spriteCard(board,"Primarina")),/40.0%/);
+  assert.equal(classes(spriteCard(board,"Primarina"),"battle-hit").length,1);
+  a.tick();assert.match(boardText(spriteCard(board,"Primarina")),/60.0%/);
+  assert.equal(classes(spriteCard(board,"Primarina"),"battle-heal").length,1);
+  a.tick();a.tick();assert.equal(classes(spriteCard(board,"Primarina"),"battle-faint").length,1);
+  a.tick();assert.match(boardText(spriteCard(board,"Salamence")),/HP unknown/);
+  a.tick();assert.ok(spriteCard(board,"Salamence-Mega"));
+  a.tick();assert.match(boardText(spriteCard(board,"Salamence-Mega")),/HP unknown/);
+  a.tick();assert.equal(classes(board,"battle-hit").length,0);
+  assert.equal(run("report.turns[0].start.p2a.hp_fraction"),1);
+  assert.equal(run("report.turns[0].start.p1a.boosts.atk"),2);
+  el("play-turns").listeners.click();
+  assert.equal(el("battle-action").hidden,true);
+  assert.match(boardText(spriteCard(board,"Heatran")),/PAR/);
+  assert.match(boardText(spriteCard(board,"Primarina")),/100.0%/);
+});
+
+test("a stale playback callback cannot animate a newly selected turn",()=>{
+  const a=timerFrontend(),{getElementById:el,evaluate:run}=a;
+  el("play-turns").listeners.click();
+  const stale=[...a.active.values()][0];
+  el("turn-buttons").children[2].listeners.click();
+  stale();
+  assert.equal(run("selected"),2);
+  assert.equal(el("battle-action").hidden,true);
+  assert.equal(a.active.size,0);
+});
+
+test("opening the species stat inspector cancels animation without growing battlefield",()=>{
+  const fixture=forestFixture(2);
+  fixture.turns[0].mechanics={boards:[{slot:"p1a",species:"Heatran",base_stats:{hp:91,atk:90,def:106,spa:130,spd:106,spe:77}}]};
+  const a=timerFrontend(fixture),{getElementById:el}=a;
+  el("play-turns").listeners.click();a.tick();
+  const button=classes(el("boards"),"mon-dex")[0];
+  assert.ok(button);
+  button.listeners.click();
+  assert.equal(a.active.size,0);
+  assert.equal(el("base-stats-dialog").open,true);
+  assert.equal(classes(el("boards"),"stat-meter").length,0);
+  assert.equal(classes(el("base-stats-bars"),"stat-meter").length,6);
+  assert.match(el("board-title").textContent,/Before turn 1/);
+  el("base-stats-close").listeners.click();
+  assert.equal(el("base-stats-dialog").open,false);
 });
 
 test("coaching distinguishes observed faints, critical hits, recorded signals and model shifts",()=>{

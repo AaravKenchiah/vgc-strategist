@@ -364,3 +364,19 @@ updated: 2026-12-25
   live rendering could not run because the installed Chromium wrapper had
   no browser binary. Verify on developer desktop and narrow viewport next.
 - No new assets, cloud requests, dependencies or data/model changes.
+
+
+## 2026-12-25 | Recorded battle action playback
+
+- Added original attack/neutral-action, impact, heal, faint and entry/form
+  cues driven by ordered public replay events, with visible event captions,
+  observed HP changes and cancellable one-turn/continuous playback.
+- Final turn uses the recorded end snapshot and observed result; analysis
+  remains turn-start based. Unsupported intermediate mechanics are omitted.
+- Replaced inline base-stat disclosures with an accessible single inspector
+  dialog, addressing the developer's screenshot of stretched forest placement.
+- Validation: 52 frontend and 128 total JavaScript tests passed; 147 Python
+  discovered (140 passed, seven optional skips). Included cancellation,
+  stale callback, known-slot HP, event order and dialog regressions.
+- Browser visual verification pending (Chromium executable absent). No new
+  dependencies, remote assets, cloud requests, data or model changes.

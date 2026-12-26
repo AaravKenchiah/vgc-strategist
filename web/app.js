@@ -5,7 +5,11 @@ const percent = x => typeof x === "number" ? (x * 100).toFixed(1) + "%" : "—";
 const pp = x => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x * 100).toFixed(1) + " pp";
 const human = x => String(x).replaceAll("_", " ").replace(/^./, c => c.toUpperCase());
 let report = null, selected = 0, current = null, busy = false, pointsOnCanvas = [], largestDrop = null, roadmapButtons = new Map();
-let playbackTimer = null;
+let playbackTimer = null, playbackSession = null, playbackFrame = null, playbackFinished = false;
+let boardSlots = new Map();
+const PLAYBACK_SLOTS=new Set(["p1a","p1b","p2a","p2b"]);
+const PLAYBACK_EFFECTS=["battle-attack","battle-hit","battle-faint","battle-entry","battle-heal","battle-move"];
+const PLAYBACK_KINDS=new Set(["move","damage","heal","sethp","faint","entry","form_change","position_swap","status","signal","boost_change","weather","side_effect","field_effect"]);
 const resultLabel = result => result === "win" ? "Victory" : result === "loss" ? "Defeat" : "Tie";
 function setStatus(text, error = false) { $("status").textContent = text; $("status").classList.toggle("error", error); }
 function loading(flag, reviewing = false) {
@@ -57,26 +61,128 @@ $("demo").addEventListener("click",loadDemo);
 $("new-replay").addEventListener("click",()=>{
   stopPlayback();$("setup-disclosure").open=true;$("file").focus();
 });
-function stopPlayback(){
-  if(playbackTimer!==null){clearInterval(playbackTimer);playbackTimer=null;}
-  $("play-turns").setAttribute("aria-pressed","false");
-  $("play-turns").setAttribute("aria-label","Play turns");
-  $("play-turns").textContent="▶";
+// A separate, presentation-only frame. Never mutate the analysis report or
+// infer damage from a move target. Unsupported interim facts remain unknown.
+function copyPlaybackBoard(snapshot){
+  return Object.fromEntries(Object.entries(snapshot||{}).filter(([slot,m])=>PLAYBACK_SLOTS.has(slot)&&m&&typeof m.species==="string").map(([slot,m])=>[slot,{...m,boosts:{}}]));
 }
-$("play-turns").addEventListener("click",()=>{
-  if(!report||busy)return;
-  if(playbackTimer!==null){stopPlayback();return;}
-  if(selected===report.turns.length-1)selectTurn(0);
-  if(report.turns.length<2)return;
-  $("play-turns").setAttribute("aria-pressed","true");
-  $("play-turns").setAttribute("aria-label","Pause turns");
-  $("play-turns").textContent="Ⅱ";
-  playbackTimer=setInterval(()=>{
-    if(!report||selected>=report.turns.length-1){stopPlayback();return;}
+function playbackButton(playing){
+  $("play-turns").setAttribute("aria-pressed",String(playing));
+  $("play-turns").setAttribute("aria-label",playing?"Pause turns":"Play turns");
+  $("play-turns").textContent=playing?"Ⅱ":"▶";
+}
+function clearPlaybackEffects(){
+  for(const box of boardSlots.values())box.className=box.className.split(/\s+/).filter(c=>!PLAYBACK_EFFECTS.includes(c)).join(" ");
+}
+function stopPlayback(restore=true){
+  if(playbackTimer!==null){clearTimeout(playbackTimer);playbackTimer=null;}
+  const hadFrame=!!playbackFrame;
+  playbackSession=null;playbackFrame=null;playbackFinished=false;
+  clearPlaybackEffects();playbackButton(false);
+  $("battle-action").hidden=true;$("battle-action").textContent="";
+  if(restore&&hadFrame&&report?.turns?.[selected]){
+    const t=report.turns[selected];
+    $("board-title").textContent="Before turn "+t.turn;
+    $("turn-position").textContent="Turn "+t.turn+" · "+(selected+1)+" of "+report.turns.length;
+    renderBoard(t,report.perspective);
+  }
+}
+function playbackCaption(text){
+  $("battle-action").hidden=false;$("battle-action").textContent=text;
+}
+function matchPlaybackActor(e,frame){
+  return PLAYBACK_SLOTS.has(e.slot)&&frame[e.slot]&&frame[e.slot].species===e.species;
+}
+function validPlaybackHP(value){return typeof value==="number"&&Number.isFinite(value)&&value>=0&&value<=1?value:null;}
+function playbackFrameEvent(e,frame){
+  // All intermediate statuses/boosts are intentionally omitted: HP and entry
+  // events do not carry every change to status, boosts, or volatile effects.
+  const match=matchPlaybackActor(e,frame), slot=e.slot;
+  let changed=false,effect=null;
+  if(e.kind==="entry"&&PLAYBACK_SLOTS.has(slot)&&typeof e.species==="string"&&e.species){
+    const hp=validPlaybackHP(e.hp_fraction);
+    frame[slot]={species:e.species,hp_fraction:hp,fainted:hp===0,boosts:{}};
+    changed=true;effect="battle-entry";
+  }else if(e.kind==="form_change"&&PLAYBACK_SLOTS.has(slot)&&frame[slot]&&typeof e.species==="string"&&e.species){
+    frame[slot]={...frame[slot],species:e.species};changed=true;effect="battle-entry";
+  }else if(e.kind==="position_swap"&&PLAYBACK_SLOTS.has(slot)&&PLAYBACK_SLOTS.has(e.other_slot)&&slot!==e.other_slot&&frame[slot]&&frame[e.other_slot]){
+    [frame[slot],frame[e.other_slot]]=[frame[e.other_slot],frame[slot]];changed=true;
+  }else if(match){
+    if(e.kind==="move"){
+      effect=PLAYBACK_SLOTS.has(e.target_slot)&&frame[e.target_slot]&&e.target_slot.slice(0,2)!==slot.slice(0,2)?"battle-attack":"battle-move";
+    }else if(["damage","heal","sethp"].includes(e.kind)){
+      const hp=validPlaybackHP(e.hp_fraction),prior=validPlaybackHP(frame[slot].hp_fraction);
+      frame[slot]={...frame[slot],hp_fraction:hp,fainted:hp===null?frame[slot].fainted:hp===0};
+      changed=true;
+      if(hp!==null&&prior!==null&&hp<prior)effect="battle-hit";
+      else if(hp!==null&&prior!==null&&hp>prior)effect="battle-heal";
+    }else if(e.kind==="faint"){
+      frame[slot]={...frame[slot],hp_fraction:0,fainted:true};changed=true;effect="battle-faint";
+    }
+  }
+  return {changed,effect,slot};
+}
+function renderPlaybackFrame(){
+  const t=report?.turns?.[selected];
+  if(!t||!playbackFrame)return;
+  renderBoard({...t,start:playbackFrame.state,start_context:t.start_context},report.perspective,!playbackFrame.complete);
+  $("board-title").textContent=playbackFrame.complete?"After turn "+t.turn:"Recorded actions during turn "+t.turn;
+  $("turn-position").textContent=(playbackFrame.complete?"After turn ":"Playing turn ")+t.turn+" · "+(selected+1)+" of "+report.turns.length;
+}
+function schedulePlayback(session,fn,delay){
+  playbackTimer=setTimeout(()=>{
+    if(playbackSession!==session)return;
+    playbackTimer=null;fn();
+  },delay);
+}
+function finishPlaybackTurn(session,t){
+  if(playbackSession!==session)return;
+  clearPlaybackEffects();
+  if(selected<report.turns.length-1){
+    playbackFrame=null;
     selectTurn(selected+1,true);
-    if(selected===report.turns.length-1)stopPlayback();
-  },1500);
-});
+    if(session.continuous){playbackCaption("Before turn "+report.turns[selected].turn);schedulePlayback(session,()=>startPlaybackTurn(session),500);}
+    else stopPlayback(false);
+  }else{
+    playbackSession=null;playbackButton(false);playbackFinished=true;
+    if(t.end){playbackFrame={state:t.end,complete:true};renderPlaybackFrame();playbackCaption("Final result: "+resultLabel(report.result));}
+    else {playbackFrame=null;selectTurn(selected,true);playbackCaption("Final result: "+resultLabel(report.result));}
+  }
+}
+function startPlaybackTurn(session){
+  if(playbackSession!==session||!report)return;
+  const t=report.turns[selected];
+  playbackFrame={state:copyPlaybackBoard(t.start),complete:false};
+  renderPlaybackFrame();
+  const events=(t.events||[]).filter(e=>e&&PLAYBACK_KINDS.has(e.kind));
+  let index=0;
+  const step=()=>{
+    if(playbackSession!==session)return;
+    clearPlaybackEffects();
+    if(index>=events.length){finishPlaybackTurn(session,t);return;}
+    const event=events[index++],result=playbackFrameEvent(event,playbackFrame.state);
+    if(result.changed)renderPlaybackFrame();
+    const card=boardSlots.get(result.slot);
+    if(card&&result.effect){void card.offsetWidth;card.className+=" "+result.effect;}
+    const target=event.kind==="move"&&PLAYBACK_SLOTS.has(event.target_slot)?playbackFrame.state[event.target_slot]?.species:null;
+    const description=event.kind==="move"&&target?event.species+" used "+event.move+" → "+target:describe(event);
+    playbackCaption(description);
+    schedulePlayback(session,step,event.kind==="move"?850:result.effect?650:450);
+  };
+  playbackCaption("Turn "+t.turn+" · recorded action playback");
+  schedulePlayback(session,step,500);
+}
+function beginPlayback(continuous){
+  if(!report||busy||!report.turns.length)return;
+  if(playbackSession){stopPlayback();return;}
+  const restart=playbackFinished&&continuous;
+  stopPlayback();
+  if(restart)selectTurn(0);
+  const session={continuous};playbackSession=session;
+  playbackButton(true);
+  startPlaybackTurn(session);
+}
+$("play-turns").addEventListener("click",()=>beginPlayback(true));
 for(const id of ["coach-details","coach-alternatives"]){
   $(id).addEventListener("click",()=>{$("deep-review").open=true;});
 }
@@ -86,7 +192,11 @@ document.querySelectorAll("#workspace-nav [data-target]").forEach(link=>{
 $("probability-details").addEventListener("toggle",draw);
 document.querySelectorAll('input[name="side"]').forEach(n=>n.addEventListener("change",()=>{if(current)submitReplay(current);}));
 $("prev").addEventListener("click",()=>selectTurn(selected-1));
-$("next").addEventListener("click",()=>selectTurn(selected+1));
+$("next").addEventListener("click",()=>{
+  if(!report||busy||selected>=report.turns.length-1)return;
+  if(playbackSession){selectTurn(selected+1);return;}
+  beginPlayback(false);
+});
 $("jump-drop").addEventListener("click",()=>{if(largestDrop!==null)jumpToTurn(largestDrop);});
 $("turn-buttons").addEventListener("keydown",e=>{
   if(!report||!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
@@ -97,6 +207,7 @@ $("turn-buttons").addEventListener("keydown",e=>{
   selectTurn(i);$("turn-buttons").children[i]?.focus();
 });
 function render(demo) {
+  stopPlayback(false);
   $("results").hidden = false;
   $("deep-review").open=false;$("probability-details").open=false;
   renderRoster();
@@ -137,8 +248,8 @@ function render(demo) {
   selectTurn(changes.length ? changes[0].i : 0);
 }
 function selectTurn(i,fromPlayback=false){
-  if(!fromPlayback)stopPlayback();
   if(!report || i<0 || i>=report.turns.length)return;
+  if(!fromPlayback)stopPlayback(false);
   selected=i;
   updateRoadmapSelection(i);
   const t=report.turns[i];
@@ -157,7 +268,7 @@ function selectTurn(i,fromPlayback=false){
   [...$("chart-data-rows").children].forEach((row,j)=>{
     row.classList.toggle("is-selected",i===j);row.setAttribute("aria-current",String(i===j));
   });
-  $("prev").disabled=i===0;$("next").disabled=i===report.turns.length-1;$("play-turns").disabled=report.turns.length<2;
+  $("prev").disabled=i===0;$("next").disabled=i===report.turns.length-1;$("play-turns").disabled=report.turns.length===0;
   $("board-title").textContent="Before turn "+t.turn;
   $("events-title").textContent="Turn "+t.turn+" events";
   $("event-count").textContent=t.events.length+" events";
@@ -279,7 +390,7 @@ async function validSpriteHeader(file,extension){
   }catch{return false;}
 }
 function refreshSpriteBoard(){
-  if(report?.turns?.[selected]){renderBoard(report.turns[selected],report.perspective);renderRoster();}
+  if(report?.turns?.[selected]){if(playbackFrame)renderPlaybackFrame();else renderBoard(report.turns[selected],report.perspective);renderRoster();}
 }
 function renderRoster(){
   const other=report?.perspective==="p1"?"p2":"p1";
@@ -354,8 +465,9 @@ $("sprite-files").addEventListener("change",()=>loadLocalSprites($("sprite-files
 $("sprite-clear").addEventListener("click",clearLocalSprites);
 // The profile is a display of the public turn-start state, not a reconstructed
 // game scene. The optional mechanics catalog supplies species types/stat data.
-function renderBoard(t,perspective){
-  const boards=$("boards");boards.replaceChildren();
+function renderBoard(t,perspective,partial=false){
+  const boards=$("boards");boards.replaceChildren();boardSlots=new Map();
+  boards.setAttribute("aria-label",partial?"Recorded intermediate species and HP; other mechanics may be unavailable":"Active battle roster; observed state");
   const other=perspective==="p1"?"p2":"p1";
   const typeNames=new Set(Object.keys(TYPE_MARKS));
   for(const side of [other,perspective]){
@@ -368,6 +480,7 @@ function renderBoard(t,perspective){
     for(const slot of [side+"a",side+"b"]){
       const m=t.start?.[slot], seen=m&&typeof m.species==="string"&&m.species.trim();
       const box=el("article",undefined,"mon"+(!seen?" is-unknown":m.fainted?" is-fainted":""));
+      box.setAttribute("data-slot",slot);boardSlots.set(slot,box);
       const identity=el("div",undefined,"mon-identity"), label=el("div",undefined,"mon-text");
       const initials=seen?Array.from(m.species).filter(c=>/[A-Za-z0-9]/.test(c)).slice(0,2).join("").toUpperCase():"";
       const emblem=el("span",initials||"—","mon-emblem");emblem.setAttribute("aria-hidden","true");
@@ -392,38 +505,60 @@ function renderBoard(t,perspective){
       }
       const hp=typeof m.hp_fraction==="number"&&Number.isFinite(m.hp_fraction)&&m.hp_fraction>=0&&m.hp_fraction<=1?m.hp_fraction:null;
       const meta=el("div",undefined,"mon-meta");
-      meta.append(el("span",m.fainted?"Fainted":m.status?m.status.toUpperCase():"No status"),
+      meta.append(el("span",m.fainted?"Fainted":partial?"Status —":m.status?m.status.toUpperCase():"No status"),
         el("span",hp===null?"HP unknown":percent(hp)));
       box.append(meta);
       if(hp!==null){
         const bar=el("progress",undefined,"hp"+(hp<.35?" low":""));
         bar.max=1;bar.value=hp;bar.setAttribute("aria-label",m.species+" reported HP");box.append(bar);
       }
-      const boosts=Object.entries(m.boosts||{}).filter(([,n])=>n!==0).map(([stat,n])=>stat.toUpperCase()+" "+(n===null?"?":n>0?"+"+n:n));
+      const boosts=Object.entries(partial?{}:m.boosts||{}).filter(([,n])=>n!==0).map(([stat,n])=>stat.toUpperCase()+" "+(n===null?"?":n>0?"+"+n:n));
       if(boosts.length)box.append(el("div",boosts.join(" · "),"boosts"));
       const statLabels=[["hp","HP"],["atk","Attack"],["def","Defense"],["spa","Sp. Atk"],["spd","Sp. Def"],["spe","Speed"]];
       const stats=catalog?.base_stats;
       if(stats&&statLabels.every(([key])=>Number.isInteger(stats[key])&&stats[key]>0&&stats[key]<=255)){
-        const details=el("details",undefined,"mon-dex");
-        details.append(el("summary","Base stats"));
-        const bars=el("div",undefined,"mon-stat-list");
-        for(const [key,name] of statLabels){
-          const row=el("div",undefined,"mon-stat-row"),bar=el("progress",undefined,"stat-meter");
-          bar.max=255;bar.value=stats[key];bar.setAttribute("aria-label",m.species+" base "+name);
-          row.append(el("span",name),bar,el("strong",String(stats[key])));bars.append(row);
-        }
-        details.append(bars,el("p","Species base stats, not current battle stats.","hint"));box.append(details);
+        const button=el("button","Base stats","mon-dex");
+        button.type="button";
+        button.setAttribute("aria-haspopup","dialog");
+        button.setAttribute("aria-controls","base-stats-dialog");
+        button.setAttribute("aria-label","View "+m.species+" base stats");
+        button.addEventListener("click",()=>openSpeciesStats(m.species,statLabels,stats,button));
+        box.append(button);
       }
       grid.append(box);
     }
     group.append(grid);boards.append(group);
   }
+  if(partial)return;
   const ctx=t.start_context||{}, effects=ctx.side_effects||{};
   const list=x=>Array.isArray(x)&&x.length?x.join(" · "):"None recorded";
   $("conditions").replaceChildren(el("div","Weather: "+(ctx.weather||"Not recorded")),
     el("div","Field: "+list(ctx.field_effects)),el("div","Your side: "+list(effects[perspective])),
     el("div","Opponent: "+list(effects[other])));
 }
+// A single top-layer inspector keeps stat details out of the forest's layout.
+let baseStatsOpener=null;
+function openSpeciesStats(species,labels,stats,opener){
+  const dialog=$("base-stats-dialog");
+  if(dialog.open)return;
+  // Freeze the replay while the user reads this observed form's catalog stats.
+  stopPlayback();
+  baseStatsOpener=opener;
+  $("base-stats-title").textContent=species+" · Base stats";
+  $("base-stats-bars").replaceChildren(...labels.map(([key,name])=>{
+    const row=el("div",undefined,"mon-stat-row"),bar=el("progress",undefined,"stat-meter");
+    bar.max=255;bar.value=stats[key];bar.setAttribute("aria-label",species+" base "+name);
+    row.append(el("span",name),bar,el("strong",String(stats[key])));return row;
+  }));
+  dialog.showModal();
+  $("base-stats-close").focus();
+}
+$("base-stats-close").addEventListener("click",()=>$("base-stats-dialog").close());
+$("base-stats-dialog").addEventListener("close",()=>{
+  const opener=baseStatsOpener;baseStatsOpener=null;
+  if(opener&&opener.isConnected!==false)opener.focus();
+  else $("play-turns").focus();
+});
 // Parser flags are evidence categories. These prompts are review questions, not
 // inferred causal mistakes, legal actions, or labels produced by the model.
 const REVIEW_GROUPS={

@@ -84,6 +84,8 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [x] Implement the approved original forest arena, minimal coaching, playback and preview roster with details on demand.
 - [x] Support automatic exact-form sprite lookup from an opt-in local Smogon checkout.
 - [x] Make sprite scaling arena-relative and adjust woodland placement.
+- [x] Animate logged action sequences and keep base-stat inspection out of arena layout.
+- [ ] Verify animation pacing, inspector behavior and layout in desktop/mobile browsers.
 - [ ] Verify updated grass placement and page fit on desktop and narrow browser viewports.
 - [ ] Verify redesigned UI in a real desktop and mobile browser.
 - [ ] Validate legal replay actions and damage inputs before ranking paired alternatives or coaching ratings.

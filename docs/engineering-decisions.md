@@ -328,3 +328,14 @@ Inset each formation from the forest trunks and compact HUD rows where space
 permits. Preserve natural content flow for base-stat disclosures and narrow
 viewports rather than hiding overflow. Grounding depends on the source art
 and transparent margins; visual QA remains required.
+
+
+### Recorded event playback, not battle simulation
+
+Use original CSS sprite cues and a cancellable sequence of recorded public
+events; model and mechanics calculations never consume the presentation-only
+frame. Update only observed slot/species/HP fields, omit unsupported interim
+status/boost assumptions, and reconcile at the next observed snapshot. A
+logged target does not establish a hit or explain later damage. Native dialog
+for one species' base stats avoids arena reflow, retains keyboard dismissal and
+focus management, and pauses playback. No new external assets or dependencies.

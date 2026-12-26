@@ -81,6 +81,7 @@
             <div class="arena-label"><h2 id="board-title" class="sr-only">Turn state</h2><span id="turn-position">Turn selection</span></div>
             <div id="boards" class="battle-board" aria-label="Active battle roster; publicly observed turn-start state"></div>
           </section>
+          <p id="battle-action" class="battle-action" role="status" aria-live="polite" aria-atomic="true" hidden></p>
           <div class="turn-nav" aria-label="Replay playback">
             <div class="turn-controls">
               <button class="secondary playback-control" id="prev" aria-label="Previous turn" type="button"><span aria-hidden="true">|◀</span></button>
@@ -108,7 +109,7 @@
           <p id="no-model" class="notice" hidden></p>
           <a id="coach-alternatives" class="primary coach-action" href="#alternative-panel" hidden>Explore alternatives</a>
           <a id="coach-details" class="review-link coach-link" href="#turn-evidence">Inspect battle details</a>
-          <p class="hint scene-scope">Battlefield is an illustration; positions and state reflect the recorded turn start.</p>
+          <p class="hint scene-scope">Illustrative action playback. Analysis uses observed turn starts; intermediate mechanics may be incomplete.</p>
         </section>
       </div>
       <div id="roster-strips" class="roster-strips" hidden>
@@ -249,6 +250,14 @@
   </section>
     <footer>Independent educational project · Completed battles only · Replays stay on this computer</footer>
   </main>
+  <dialog id="base-stats-dialog" class="base-stats-dialog" aria-labelledby="base-stats-title" aria-describedby="base-stats-note">
+    <div class="stats-dialog-header">
+      <h2 id="base-stats-title">Species base stats</h2>
+      <button id="base-stats-close" class="secondary" type="button" autofocus>Close</button>
+    </div>
+    <p id="base-stats-note" class="hint">Species base stats, not current battle stats.</p>
+    <div id="base-stats-bars" class="mon-stat-list"></div>
+  </dialog>
 </div>
 </body>
 </html>

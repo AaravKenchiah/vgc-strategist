@@ -108,8 +108,8 @@ field conditions, event evidence, conditional alternatives and mechanics are
 available under native disclosures. Preview rosters use only the recorded
 preview; they do not imply who was selected or in reserve. Eligible local
 sprite images apply to both active slots and preview strips, with exact-form
-matching and monogram fallback. Playback advances through observed turn starts
-on a timer, never inventing move animations or intermediate battle states.
+matching and monogram fallback. Playback originally advanced through observed turn starts on a timer. See the
+recorded-action playback update below.
 
 A free/noncommercial purpose alone does not establish permission to redistribute
 artwork. The Smogon sprite repository differentiates its MIT code license and
@@ -152,3 +152,31 @@ when base stats are expanded. This is decorative positioning of observed
 slots, not recovered game coordinates. Original sprite transparency may leave
 small bottom margins. The CSS and 125 JavaScript tests passed; a missing browser
 binary prevented live desktop/mobile rendering checks.
+
+
+## Recorded-action playback and fixed base-stat inspector
+
+Play walks the selected turn's recorded action events and automatically
+advances to the next observed turn start; Next plays only the selected turn.
+Pause cancels pending playback and restores its pre-turn board. Direct turn
+selection is immediate, and the last turn can be played through the observed
+final outcome. Original CSS motion cues distinguish targeted actions,
+neutral/self/unknown-target moves, reported HP loss or gain, fainting and
+entry/form changes. Reduced-motion users get static cues and the live text
+caption. The action is not an animation copied from a game or a simulation.
+
+A separate presentation-only frame tracks species/HP on known slots; damage,
+healing, entry, fainting, form changes and swaps use observed event fields.
+Some non-motion events appear as captions. Unsupported intermediate statuses,
+boosts, effects and hidden information are not reconstructed. An opposing
+target is not evidence of a hit; damage can be residual or otherwise
+unattributed. Analysis and probability estimates remain based on immutable
+turn-start report data. The actual terminal end snapshot is displayed when
+available.
+
+Base-stat buttons now open one native dialog outside the arena, preventing
+the forest from stretching when a user opens stats. Opening it stops playback;
+Escape/Close dismiss and focus returns to the opener or playback control.
+Validation: 52 frontend tests, 128 JavaScript tests overall; 147 Python tests
+(140 passed, seven optional skips). Live visual validation remains pending:
+the local Chromium wrapper lacks a browser binary.
