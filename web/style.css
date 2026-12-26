@@ -341,3 +341,5 @@ footer { max-width: var(--content-width); margin: 0 auto; padding: 12px 20px 25p
  .joint-choice-body,.joint-response-body { padding: 9px; }
  .joint-counts,.joint-exchanges,.joint-side-metrics { grid-template-columns: minmax(0,1fr); }
 }
+.joint-evidence-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(260px,100%),1fr)); gap: 8px; margin: 8px 0; }
+.joint-evidence-actor { min-width: 0; overflow-wrap: anywhere; }

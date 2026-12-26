@@ -405,3 +405,32 @@ test("joint scenarios clear stale comparisons on unsupported, unavailable and ol
   assert.equal(el("joint-choices").children.length,0);
   assert.equal(el("joint-assumption-list").children.length,0);
 });
+
+test("unavailable joint scenarios expose only labeled pre-turn candidate evidence",()=>{
+  const {evaluate,getElementById:el}=frontend();
+  evaluate(`report={perspective:"p2"};renderJointScenarios({turn:9,mechanics:{
+    joint_scenarios:{available:false,mode:"replay-neutral-joint-v1",reason:"No paired response"},
+    action_evidence:{mode:"preturn-conditional-evidence",available:true,assumptions:["No current-turn reveals"],
+      actors:[{slot:"p2a",species:"Sneasler",ability_source:"imported",item_source:"unknown",
+        actions:[{kind:"attack",move:"Close Combat",target_slot:"p1a",source:"imported team",status:"conditional",reasons:["PP unknown"]},
+          {kind:"protect",move:"Protect",source:"team sheet",status:"blocked",reasons:["Assault Vest restriction"]},
+          {kind:"switch",entrant_species:"Primarina",source:"earlier observed reserve",status:"unsupported",reasons:["Trapping unknown"]}],
+        unsupported_moves:[{move:"Fake Out",source:"earlier observed",reason:"Outside allowlist"}],
+        reserve_evidence:[{species:"Primarina",hp_fraction:.8,switched_out_turn:3}]},
+        {slot:"p1a",species:"Heatran",actions:[],reserve_reason:"No reserve evidence"}]}}});`);
+  const flatten=n=>[n.textContent,...n.children.flatMap(flatten)].join(" ");
+  assert.equal(el("joint-evidence").hidden,false);
+  assert.equal(el("joint-choices").children.length,0);
+  const text=flatten(el("joint-evidence-list"));
+  assert.match(text,/Your Sneasler/);
+  assert.match(text,/Close Combat → Heatran/);
+  assert.match(text,/Conditional candidate · imported team/);
+  assert.match(text,/Conditionally blocked · team sheet/);
+  assert.match(text,/Unsupported candidate · earlier observed reserve/);
+  assert.match(text,/Unsupported move · earlier observed/);
+  assert.match(text,/Previously observed reserve: Primarina.*no switch outcome inferred/);
+  assert.match(flatten(el("joint-evidence-assumptions")),/No current-turn reveals/);
+  evaluate("renderJointScenarios({turn:10})");
+  assert.equal(el("joint-evidence").hidden,true);
+  assert.equal(el("joint-evidence-list").children.length,0);
+});

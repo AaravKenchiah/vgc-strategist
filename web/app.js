@@ -380,6 +380,42 @@ function jointRange(r,unit="",signed=false){
   const number=n=>signed&&n>0?"+"+n:n<0?"−"+Math.abs(n):String(n);
   return (r.min===r.max?number(r.min):number(r.min)+" to "+number(r.max))+(unit?" "+unit:"");
 }
+function renderJointEvidence(evidence,hasJoint,perspective){
+  const detail=$("joint-evidence"),list=$("joint-evidence-list"), assumptions=$("joint-evidence-assumptions");
+  detail.hidden=true;detail.open=false;list.replaceChildren();assumptions.replaceChildren();
+  $("joint-evidence-status").textContent="";
+  if(!hasJoint||evidence?.mode!=="preturn-conditional-evidence")return;
+  detail.hidden=false;
+  $("joint-evidence-status").textContent=(evidence.reason?evidence.reason+" ":"")+
+    "These are reported or earlier-observed candidates, not confirmed selectable actions. Conditional candidates may still be omitted from joint scenarios; reserve observations are not simulated.";
+  assumptions.replaceChildren(...(evidence.assumptions||[]).map(x=>el("li",x)));
+  const actors=evidence.actors||[];
+  const bySlot=new Map(actors.map(a=>[a.slot,a.species]));
+  const label={conditional:"Conditional candidate",blocked:"Conditionally blocked",unsupported:"Unsupported candidate"};
+  for(const actor of actors){
+    const card=el("article",undefined,"mechanics-card joint-evidence-actor");
+    card.append(el("strong",(actor.slot?.startsWith(perspective)?"Your ":"Opponent ")+actor.species));
+    card.append(el("p","Ability evidence: "+(actor.ability_source||"unknown")+" · Item evidence: "+(actor.item_source||"unknown"),"hint"));
+    for(const action of actor.actions||[]){
+      const box=el("div",undefined,"move-option");
+      const name=action.kind==="switch"?"Switch to "+action.entrant_species:action.move||human(action.kind);
+      const target=action.kind==="attack"&&action.target_slot?" → "+(bySlot.get(action.target_slot)||action.target_slot):"";
+      box.append(el("strong",name+target),el("p",(label[action.status]||"Unresolved candidate")+" · "+action.source,"hint"));
+      for(const reason of action.reasons||[])box.append(el("p",reason,"hint"));
+      card.append(box);
+    }
+    for(const move of actor.unsupported_moves||[]){
+      const box=el("div",undefined,"move-option");
+      box.append(el("strong",move.move),el("p","Unsupported move · "+move.source,"hint"),el("p",move.reason,"hint"));card.append(box);
+    }
+    if(!(actor.actions||[]).length&&!(actor.unsupported_moves||[]).length)
+      card.append(el("p","No supported pre-turn move or switch candidates identified.","hint"));
+    if(actor.reserve_reason)card.append(el("p",actor.reserve_reason,"hint"));
+    for(const r of actor.reserve_evidence||[])
+      card.append(el("p","Previously observed reserve: "+r.species+" · previous HP "+percent(r.hp_fraction)+" · switched out turn "+r.switched_out_turn+"; no switch outcome inferred.","hint"));
+    list.append(card);
+  }
+}
 function renderJointScenarios(t){
   const scenario=t.mechanics?.joint_scenarios, choices=$("joint-choices"), rosterList=$("joint-roster-list");
   $("joint-panel").hidden=!scenario;
@@ -389,6 +425,7 @@ function renderJointScenarios(t){
   $("joint-enumeration").hidden=true;$("joint-enumeration").replaceChildren();
   choices.replaceChildren();rosterList.replaceChildren();$("joint-roster").hidden=true;$("joint-roster").open=false;
   $("joint-assumptions").hidden=true;$("joint-assumptions").open=false;$("joint-assumption-list").replaceChildren();
+  renderJointEvidence(t.mechanics?.action_evidence,!!scenario,report?.perspective||scenario?.perspective);
   if(!scenario)return; // Older payloads don't show a nonfunctional panel.
   if(scenario.mode!=="replay-neutral-joint-v1"){
     $("joint-badge").textContent="Unsupported format";

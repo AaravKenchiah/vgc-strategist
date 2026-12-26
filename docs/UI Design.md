@@ -32,4 +32,6 @@ Own paired choices retain the backend order without sorting by outcome metrics. 
 
 Targeted UI UX Pro Max searches favored responsive table/card handling and readable numbers. The progressive-disclosure search failed to return a specific relevant match, so that decision follows the skill's built-in UX guideline instead. The existing visible focus style, 44px disclosure targets, and responsive layout are retained. No external dependencies or assets introduced.
 
-Validation: 19 frontend tests pass, including synthetic paired choices, distinct response envelopes, omission and assumption labels, stale-state clearing and unavailable/unsupported/legacy payloads. JS syntax and diff whitespace checks passed. Real-browser visual verification remains pending.
+The optional pre-turn candidate evidence disclosure keeps conditional, conditionally blocked and unsupported candidates distinct, preserving source and reason labels for each. Earlier reserve evidence is shown separately and never treated as a simulated switch.
+
+Validation: 20 frontend tests pass, including synthetic paired choices, distinct response envelopes, omission and assumption labels, pre-turn action evidence, stale-state clearing and unavailable/unsupported/legacy payloads. JS syntax and diff whitespace checks passed. Real-browser visual verification remains pending.
