@@ -300,3 +300,44 @@ test("turn coaching uses questions and preserves exact evidence, not move grades
   assert.equal(el("points").children.length,1);
   assert.match(el("points").children[0].textContent,/Unflagged turns can still/);
 });
+
+test("conditional priority evidence distinguishes effective brackets, prevention and speed assumptions",()=>{
+  const {evaluate,getElementById:el}=frontend();
+  evaluate(`report={perspective:"p1",mechanics:{available:true}};
+    const priority={base:0,effective:1,modifiers:[{name:"Prankster",delta:1}],
+      notes:["Rounded HP not used"],basis:"turn start",ability_source:"imported",assumption:"Not guaranteed action order or legality."};
+    const block={status:"blocked",reasons:["Opposing Dark type"],assumption:"Conditional interaction only."};
+    const unresolved={status:"uncertain",reasons:["Grounding uncertain"]};
+    renderMechanics({turn:1,mechanics:{
+      boards:[{slot:"p1a",species:"Ludicolo",types:["Water","Grass"],base_stats:{spe:70},
+        speed:{min:140,max:244},speed_condition:{multiplier:2,reason:"Conditional Swift Swim with recorded weather."}}],
+      pairs:[],observed_move_order:[{slot:"p1a",species:"Whimsicott",move:"Taunt",base_priority:0,priority_detail:priority}],
+      incoming:[{attacker:"Sneasler",move:"Fake Out",defender:"Ludicolo",priority_detail:{base:3,effective:null,notes:["Unresolved suppression"]},priority_prevention:unresolved,unavailable:"No damage estimate."}],
+      choices:[{species:"Whimsicott",options:[
+        {name:"Taunt",source:"imported team",type:"Dark",category:"Status",power:0,priority:0,priority_detail:priority,
+          targets:[],priority_targets:[{slot:"p2a",species:"Tyranitar",priority_prevention:block}],
+          priority_comparisons:[{opponent:"Sneasler",move:"Fake Out",priority:3,comparison:"lower",effective_priority:3,effective_comparison:"lower",scope:"Retrospective conditional bracket."}]},
+        {name:"Fake Out",source:"earlier observed",type:"Normal",category:"Physical",power:40,priority:3,mega_priority_detail:{base:3,effective:3},
+          targets:[{slot:"p2a",species:"Tyranitar",type_multiplier:1,damage:null,priority_prevention:unresolved,mega_species:"Example-Mega",mega_damage:null,mega_priority_prevention:block}],
+          priority_targets:[{slot:"p2a",species:"Tyranitar",priority_prevention:unresolved}]}
+      ]}]
+    }});`);
+  const flatten=n=>[n.textContent,...n.children.flatMap(flatten)].join(" ");
+  assert.match(flatten(el("mechanics-stats")),/Weather\/terrain speed factor: 2× · Conditional Swift Swim/);
+  assert.match(flatten(el("mechanics-order")),/Base priority 0 · Conditional effective priority \+1/);
+  assert.match(flatten(el("mechanics-order")),/Prankster \+1/);
+  assert.match(flatten(el("mechanics-incoming")),/Conditional effective priority unresolved/);
+  assert.match(flatten(el("mechanics-incoming")),/Priority prevention unresolved/);
+  const [taunt,fakeOut]=el("mechanics-choices").children[0].children.slice(1);
+  assert.match(flatten(taunt),/Tyranitar · Priority prevention conditionally indicated/);
+  assert.match(flatten(taunt),/Opposing Dark type/);
+  assert.match(flatten(taunt),/lower base priority/);
+  assert.match(flatten(taunt),/lower conditional effective priority/);
+  assert.match(flatten(taunt),/Retrospective conditional bracket/);
+  assert.deepEqual(flatten(fakeOut).match(/Priority prevention unresolved/g),["Priority prevention unresolved"]);
+  assert.match(flatten(fakeOut),/damage unavailable/);
+  assert.match(flatten(fakeOut),/If Mega evolves · Base priority \+3/);
+  assert.match(flatten(fakeOut),/If Example-Mega vs Tyranitar · Priority prevention conditionally indicated/);
+  evaluate(`const p=el("div");renderPriorityPrevention(p,{status:"not_identified"},"Target");$("mechanics-order").replaceChildren(p);`);
+  assert.match(flatten(el("mechanics-order")),/No prevention identified by supported checks/);
+});

@@ -303,3 +303,12 @@ footer { max-width: var(--content-width); margin: 0 auto; padding: 12px 20px 25p
 @media (prefers-reduced-motion: reduce) {
   .roadmap-card { transition: none; }
 }
+
+/* Conditional priority evidence remains subordinate to the move and damage labels. */
+.priority-evidence, .priority-prevention {
+  margin: 6px 0; padding: 7px 9px; border-left: 2px solid var(--edge);
+  background: var(--raised); border-radius: 0 5px 5px 0; overflow-wrap: anywhere;
+}
+.priority-bracket { font-size: .8125rem; font-weight: 650; }
+.priority-prevention.priority-blocked { border-color: var(--orange); }
+.priority-prevention.priority-uncertain { border-color: var(--muted); }

@@ -5,12 +5,13 @@ const {gen}=require("./champions.cjs");
 const {parseTeam,matchTeam,TeamError}=require("./team.cjs");
 const {calculateWithOffenseItem,CHOICE_ITEMS}=require("./offense.cjs");
 const {buildReplayAlternatives}=require("./replay_alternatives.cjs");
+const {basePriority,category,priorityDetail,priorityPrevention,weatherSpeedDetail,DIRECT_STATUS}=require("./priority.cjs");
 const WEATHER = {SunnyDay:"Sun",RainDance:"Rain",Sandstorm:"Sand",Snowscape:"Snow",Hail:"Hail",
   DesolateLand:"Harsh Sunshine",PrimordialSea:"Heavy Rain",DeltaStream:"Strong Winds"};
 const TERRAIN = {"Electric Terrain":"Electric","Grassy Terrain":"Grassy","Psychic Terrain":"Psychic","Misty Terrain":"Misty"};
 // Conservative subset of fixed-power, single-target, ordinary direct attacks.
 // Unsupported moves still get a type/category label, not a fabricated damage estimate.
-const FIXED = new Set("moonblast headsmash closecombat drainpunch icebeam flamethrower thunderbolt shadowball playrough gigadrain flashcannon earthpower psychic crunch dracometeor dragonclaw woodhammer bravebird airslash energyball sludgebomb ironhead poisonjab direclaw waterfall liquidation leafblade focusblast wildcharge thunderpunch icepunch firepunch darkpulse dazzlinggleam rockslide earthquake fakeout flareblitz hydropump uturn voltswitch extremespeed magmastorm hypervoice".split(" "));
+const FIXED = new Set("moonblast headsmash closecombat drainpunch icebeam flamethrower thunderbolt shadowball playrough gigadrain flashcannon earthpower psychic crunch dracometeor dragonclaw woodhammer grassyglide bravebird airslash energyball sludgebomb ironhead poisonjab direclaw waterfall liquidation leafblade focusblast wildcharge thunderpunch icepunch firepunch darkpulse dazzlinggleam rockslide earthquake fakeout flareblitz hydropump uturn voltswitch extremespeed magmastorm hypervoice".split(" "));
 const SPREAD = new Set(["rockslide","earthquake","dazzlinggleam","hypervoice"]);
 const species = name => gen.species.get(toID(name));
 const moveData = name => gen.moves.get(toID(name));
@@ -54,7 +55,7 @@ function megaPreview(mon,dex,context,side,imported,state){
   if(!resolved.set)return null;
   return {mon:projected,dex:mega,state:resolved};
 }
-function speedRange(mon, dex, context, side, set=null, state=null) {
+function speedRange(mon, dex, context, side, set=null, state=null, evidence=[]) {
   const stage=stages(mon,"spe");
   if(stage===null)return null;
   const mod = stage>=0?(2+stage)/2:2/(2-stage);
@@ -62,6 +63,7 @@ function speedRange(mon, dex, context, side, set=null, state=null) {
     let s=Math.floor(Stats.calcStat(gen,"spe",dex.baseStats.spe,31,sp,50,nature)*mod);
     if(context.side_effects[side].includes("Tailwind"))s*=2;
     if(state?.unburden)s*=2;
+    s*=weatherSpeedDetail(state,context,evidence).multiplier;
     if(mon.status==="par")s=Math.floor(s/2);
     return Math.max(1,s);
   };
@@ -147,6 +149,26 @@ function incomingState(mon,dex,sheet,imported){
   }
   return state;
 }
+function stateEvidence(snapshot,sheets,imported,side){
+  return Object.entries(snapshot).filter(([,mon])=>!mon.fainted).map(([slot,mon])=>{
+    const dex=species(mon.species),state=dex?incomingState(mon,dex,sheets[slot.slice(0,2)],slot.startsWith(side)?imported:null):null;
+    return {slot,mon,dex,state};
+  });
+}
+function recordedPriority(e,t,sheets,imported,side){
+  const move=moveData(e.move);
+  const snapshot=e.move_start&&e.move_context?e.move_start:t.start;
+  const context=e.move_start&&e.move_context?e.move_context:t.start_context;
+  const evidence=stateEvidence(snapshot,sheets,imported,side);
+  const actor=evidence.find(a=>a.slot===e.slot&&toID(a.mon.species)===toID(e.species));
+  const basis=snapshot===t.start?"turn-start fallback":"before observed move";
+  if(!actor)return {base:basePriority(move),effective:null,modifiers:[],notes:["Actor state could not be aligned."],basis,
+    ability_source:"unknown",assumption:"Observed move log; not reconstructed action order."};
+  return priorityDetail(move,actor.mon,actor.dex,actor.state,context,evidence,basis);
+}
+function withheldPriority(prevention){
+  return ["blocked","uncertain"].includes(prevention.status);
+}
 function withKO(range,hp){
   if(!range)return null;
   const ko=hp==null?"unknown":range.max<hp*100?"below":range.min>=hp*100?"at_or_above":"overlap";
@@ -192,6 +214,15 @@ function incomingThreats(t,side,opp,sheets,imported){
       row.unavailable="Only supported fixed-power single-target moves are compared.";rows.push(row);continue;
     }
     Object.assign(row,observedHit(t.events,index,e,d));
+    const evidence=stateEvidence(snapshot,sheets,imported,side);
+    const attackerEvidence=evidence.find(x=>x.slot===e.slot),defenderEvidence=evidence.find(x=>x.slot===e.target_slot);
+    const detail=priorityDetail(move,a,ad,attacker,context,evidence,row.state_basis);
+    row.priority_detail=detail;
+    row.priority_prevention=priorityPrevention(move,detail,attackerEvidence,defenderEvidence,context,evidence,true);
+    if(withheldPriority(row.priority_prevention)){
+      row.unavailable="Priority prevention under the recorded assumptions is unresolved or indicated; no counterfactual damage estimate.";
+      rows.push(row);continue;
+    }
     const attackStat=move.category==="Physical"?"atk":"spa",statLabel=attackStat==="atk"?"Atk":"SpA";
     for(const [nature,sp,label] of [["Serious",0,"Neutral 0 "+statLabel+" SP"],
       [attackStat==="atk"?"Adamant":"Modest",32,"Boosting 32 "+statLabel+" SP"]]){
@@ -221,18 +252,21 @@ function analyze(input) {
   const result=[];
   for(const t of input.turns){
     const active=Object.entries(t.start).filter(([,m])=>!m.fainted);
+    const evidence=stateEvidence(t.start,input.sheets,imported,side);
+    const actionPriority=t.events.filter(e=>e.kind==="move").map(e=>({event:e,detail:recordedPriority(e,t,input.sheets,imported,side)}));
     const boards=active.map(([slot,m])=>{
       const dex=species(m.species);
       const state=dex?battleSet(m,dex,slot.startsWith(side)?imported:new Map()):null;
       const set=state?.set;
       const sheetState=dex?incomingState(m,dex,input.sheets[slot.slice(0,2)],slot.startsWith(side)?imported:null):null;
-      const boardState=CHOICE_ITEMS.has(sheetState?.item)?sheetState:state;
+      const boardState=sheetState||state;
       const mega=set?megaPreview(m,dex,t.start_context,side,imported,state):null;
       return {slot,species:m.species,types:dex?.types??null,base_stats:dex?.baseStats??null,
-        speed:dex?speedRange(m,dex,t.start_context,slot.slice(0,2),set,state):null,
+        speed:dex?speedRange(m,dex,t.start_context,slot.slice(0,2),set,boardState,evidence):null,
+        speed_condition:weatherSpeedDetail(boardState,t.start_context,evidence),
         ...(boardState?{battle_state:{ability:boardState.ability,item:boardState.item,unburden:boardState.unburden,item_source:boardState.item_source,ability_source:boardState.ability_source}}:{}),
         ...(mega?{mega_preview:{species:mega.dex.name,types:mega.dex.types,base_stats:mega.dex.baseStats,
-          stats:mega.state.set.stats??null,ability:mega.state.ability,speed:speedRange(mega.mon,mega.dex,t.start_context,side,mega.state.set,mega.state)}}:{}),
+          stats:mega.state.set.stats??null,ability:mega.state.ability,speed:speedRange(mega.mon,mega.dex,t.start_context,side,mega.state.set,mega.state,evidence)}}:{}),
         ...(set?{imported_set:{nature:set.nature,sp:set.sp,stats:set.stats??null,ability:set.ability,item:set.item}}:{})};
     });
     const pairs=[];
@@ -269,36 +303,54 @@ function analyze(input) {
       for(const k of known.values()){
         const md=moveData(k.name);
         if(!md){options.push({name:k.name,source:k.source,used:!!k.used,unavailable:"Move not in pinned Champions data",targets:[]});continue;}
-        const status=!md.basePower&&!md.category || md.category==="Status";
+        const status=category(md)==="Status";
+        const actor=evidence.find(x=>x.slot===slot);
+        const detail=priorityDetail(md,m,dex,sheetState,t.start_context,evidence);
+        const megaActor=mega?{slot,mon:mega.mon,dex:mega.dex,state:mega.state}:null;
+        const megaEvidence=mega?evidence.map(x=>x.slot===slot?megaActor:x):null;
+        const megaDetail=mega?priorityDetail(md,mega.mon,mega.dex,mega.state,t.start_context,megaEvidence,"conditional Mega preview"):null;
+        const priorityTargets=evidence.filter(x=>x.slot.startsWith(opp)).map(target=>({
+          slot:target.slot,species:target.mon.species,priority_prevention:priorityPrevention(md,detail,actor,target,t.start_context,evidence,FIXED.has(md.id)&&!SPREAD.has(md.id))
+        })).filter(x=>x.priority_prevention.status!=="not_applicable");
         const targets=[];
         if(!status){
           for(const [ds,dm] of active.filter(([s])=>s.startsWith(opp))){
             const dd=species(dm.species);
             if(!dd)continue;
+            const prevention=priorityTargets.find(x=>x.slot===ds)?.priority_prevention;
+            // Neutral defender damage scenarios cannot accurately substitute actual
+            // target grounding/ability in Psychic Terrain. Keep the rule evidence,
+            // but withhold inconsistent damage ranges rather than guessing.
+            const blocked=prevention&&withheldPriority(prevention);
+            const terrainRisk=t.start_context.field_effects.includes("Psychic Terrain")&&detail.effective>0;
+            const megaPrevention=mega?priorityPrevention(md,megaDetail,megaActor,evidence.find(x=>x.slot===ds),t.start_context,megaEvidence,FIXED.has(md.id)&&!SPREAD.has(md.id)):null;
+            const megaBlocked=megaPrevention&&(withheldPriority(megaPrevention)||
+              t.start_context.field_effects.includes("Psychic Terrain")&&megaDetail.effective>0);
             targets.push({slot:ds,species:dm.species,type_multiplier:effectiveness(md.type,dd.types),
-              damage:damageScenario(m,dm,md,t.start_context,side,opp,active,set,damageState),
-              ...(mega?{mega_damage:damageScenario(mega.mon,dm,md,t.start_context,side,opp,active,mega.state.set,mega.state),mega_species:mega.dex.name}:{})});
+              ...(prevention?{priority_prevention:prevention}:{}),
+              damage:blocked||terrainRisk?null:damageScenario(m,dm,md,t.start_context,side,opp,active,set,damageState),
+              ...(mega?{mega_damage:megaBlocked?null:damageScenario(mega.mon,dm,md,t.start_context,side,opp,active,mega.state.set,mega.state),mega_species:mega.dex.name,mega_priority_prevention:megaPrevention}:{})});
           }
         }
         options.push({name:md.name,source:k.source,used:!!k.used,type:md.type,category:md.category||"Status",
-          power:md.basePower,priority:md.priority||0,
+          power:md.basePower,priority:detail.base,priority_detail:detail,priority_targets:priorityTargets,
+          ...(megaDetail?{mega_priority_detail:megaDetail}:{}),
           ...(CHOICE_ITEMS.has(damageState.item)&&damageState.ability!=="Klutz"&&!t.start_context.field_effects.includes("Magic Room")?{restriction:"Choice item conditionally locks the holder into one move while active; the currently locked move is not reconstructed."}:{}),
           ...(status&&state.item==="Assault Vest"?{restriction:"Assault Vest prevents selecting status moves while held (conditional on the reported item state)."}:{}),
           ...(md.id==="fakeout"&&m.observed?.entry_turn===1&&t.turn>1?{restriction:"Fake Out normally fails outside the first turn of the current entry (opening entrant still active); legality not simulated."}:{}),
-          priority_comparisons:t.events.filter(e=>e.kind==="move"&&e.slot.startsWith(opp)).flatMap(e=>{
-            const enemy=moveData(e.move);
-            if(!enemy)return [];
-            const difference=(md.priority||0)-(enemy.priority||0);
-            return [{opponent:e.species,move:e.move,priority:enemy.priority||0,
-              comparison:difference>0?"higher":difference<0?"lower":"same"}];
+          priority_comparisons:actionPriority.filter(({event:e})=>e.slot.startsWith(opp)).map(({event:e,detail:enemy})=>{
+            const compare=(a,b)=>a===null||b===null?"unknown":a>b?"higher":a<b?"lower":"same";
+            return {opponent:e.species,move:e.move,priority:enemy.base,
+              comparison:compare(detail.base,enemy.base),effective_priority:enemy.effective,
+              effective_comparison:compare(detail.effective,enemy.effective),scope:"Retrospective opposing action compared with conditional turn-start bracket."};
           }),spread:SPREAD.has(md.id),ally_risk:md.target==="allAdjacent",targets});
       }
       const offSet=moveset?options.filter(o=>o.source!=="imported team").map(o=>o.name):[];
       choices.push({species:m.species,slot,options,...(offSet.length?{off_set_moves:offSet}:{})});
     }
     const row={turn:t.turn,boards,pairs,choices,incoming:incomingThreats(t,side,opp,input.sheets,imported),
-      observed_move_order:t.events.filter(e=>e.kind==="move").map(e=>({slot:e.slot,species:e.species,move:e.move,
-        base_priority:moveData(e.move)?moveData(e.move).priority||0:null})),
+      observed_move_order:actionPriority.map(({event:e,detail})=>({slot:e.slot,species:e.species,move:e.move,
+        base_priority:detail.base,priority_detail:detail})),
       trick_room:t.start_context.field_effects.includes("Trick Room")};
     row.alternatives=buildReplayAlternatives(t,row,side);
     result.push(row);

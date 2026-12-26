@@ -367,6 +367,37 @@ function renderAlternatives(t){
     groups.append(card);
   }
 }
+function formatPriority(value){
+  return Number.isFinite(value)?(value>0?"+":"")+value:"unresolved";
+}
+function renderPriorityDetail(container,d,prefix=""){
+  if(!d)return;
+  const label=prefix+"Base priority "+formatPriority(d.base)+" · Conditional effective priority "+formatPriority(d.effective);
+  const details=el("div",undefined,"priority-evidence");
+  details.append(el("p",label,"priority-bracket"));
+  if(d.modifiers?.length)
+    details.append(el("p",d.modifiers.map(m=>m.name+" "+formatPriority(m.delta)).join(" · "),"hint"));
+  if(d.basis||d.ability_source)
+    details.append(el("p",["State: "+(d.basis||"unknown"),"Ability evidence: "+(d.ability_source||"unknown")].join(" · "),"hint"));
+  for(const note of d.notes||[])details.append(el("p",note,"hint"));
+  if(d.assumption)details.append(el("p",d.assumption,"hint"));
+  container.append(details);
+}
+function renderPriorityPrevention(container,p,target){
+  if(!p||p.status==="not_applicable")return;
+  const message={
+    blocked:"Priority prevention conditionally indicated",
+    uncertain:"Priority prevention unresolved",
+    not_identified:"No prevention identified by supported checks"
+  }[p.status];
+  if(!message)return;
+  // No "safe"/"legal" badge: not_identified does not establish eligibility.
+  const details=el("div",undefined,"priority-prevention "+(p.status==="blocked"?"priority-blocked":p.status==="uncertain"?"priority-uncertain":""));
+  details.append(el("p",(target?target+" · ":"")+message,"priority-bracket"));
+  for(const reason of p.reasons||[])details.append(el("p",reason,"hint"));
+  if(p.assumption)details.append(el("p",p.assumption,"hint"));
+  container.append(details);
+}
 function renderMechanics(t){
   const meta=report.mechanics,m=t.mechanics;
   $("mechanics-panel").hidden=!meta;
@@ -384,6 +415,7 @@ function renderMechanics(t){
     if(x.base_stats){
       card.append(el("p",Object.entries(x.base_stats).map(([k,v])=>k.toUpperCase()+" "+v).join(" · "),"hint"));
       card.append(el("p",x.speed?"Conditional speed: "+(x.speed.min===x.speed.max?x.speed.min:x.speed.min+"–"+x.speed.max):"Speed unavailable"));
+      if(x.speed_condition?.reason)card.append(el("p","Weather/terrain speed factor: "+(Number.isFinite(x.speed_condition.multiplier)?x.speed_condition.multiplier+"×":"unresolved")+" · "+x.speed_condition.reason,"hint"));
       if(x.imported_set){const set=x.imported_set;card.append(el("p","Imported: "+set.ability+" · "+(set.item||"No item")+" · "+(set.nature||"Nature unknown"),"hint"));if(set.stats)card.append(el("p","Set stats: "+Object.entries(set.stats).map(([k,v])=>k.toUpperCase()+" "+v).join(" · "),"hint"));else card.append(el("p","Incomplete stat allocation; damage assumes zero SP if missing.","hint"));}
       if(x.mega_preview){const m=x.mega_preview;
         card.append(el("p","If Mega evolves: "+m.species+" · "+m.types.join(" / ")+" · "+m.ability,"hint"));
@@ -406,6 +438,7 @@ function renderMechanics(t){
   if(!m.pairs.length)pairs.append(el("p","No supported active matchup.","hint"));
   for(const [i,a] of (m.observed_move_order||[]).entries()){
     order.append(el("p",(i+1)+". "+(a.slot.startsWith(report.perspective)?"Your ":"Opponent ")+a.species+" · "+a.move+" · base priority "+(a.base_priority??"?"),"hint"));
+    renderPriorityDetail(order,a.priority_detail);
   }
   if(!m.observed_move_order?.length)order.append(el("p","No logged moves in this turn.","hint"));
   for(const attack of m.incoming||[]){
@@ -419,6 +452,8 @@ function renderMechanics(t){
       card.append(el("p","Attacker scenario: "+(attack.attacker_ability||"no ability modifier")+" · "+(attack.attacker_item||"no item modifier"),"hint"));
     }
     if(attack.defender_assumption)card.append(el("p",attack.defender_assumption,"hint"));
+    renderPriorityDetail(card,attack.priority_detail);
+    renderPriorityPrevention(card,attack.priority_prevention,attack.defender);
     if(attack.unavailable)card.append(el("p",attack.unavailable,"hint"));
     for(const scenario of attack.scenarios||[]){
       const line=el("div",undefined,"move-option");
@@ -442,19 +477,33 @@ function renderMechanics(t){
     if(!x.options.length)card.append(el("p","No move known before this turn or observed in it. Upload a replay with an open team sheet for more options.","hint"));
     for(const o of x.options){
       const line=el("div",undefined,"move-option");
-      line.append(el("strong",o.name+(o.used?" · used this turn":"")),el("p",o.source+(o.type?" · "+o.type+" · "+o.category+" · BP "+o.power+" · priority "+o.priority:""),"hint"));
+      line.append(el("strong",o.name+(o.used?" · used this turn":"")),el("p",o.source+(o.type?" · "+o.type+" · "+o.category+" · BP "+o.power+" · base priority "+(o.priority??"?"):""),"hint"));
+      renderPriorityDetail(line,o.priority_detail);
+      renderPriorityDetail(line,o.mega_priority_detail,"If Mega evolves · ");
       if(o.restriction)line.append(el("p",o.restriction,"hint"));
       if(o.unavailable)line.append(el("p",o.unavailable,"hint"));
       if(o.ally_risk)line.append(el("p","May also hit your partner; ally damage not calculated.","hint"));
+      const shownPriorityTargets=new Set();
       for(const target of o.targets){
         const d=target.damage;
         line.append(el("p",target.species+" · base type ×"+(target.type_multiplier??"?")+" · "+(d?d.min.toFixed(1)+"–"+d.max.toFixed(1)+"% scenario damage"+(d.effective_type&&d.effective_type!==o.type?" · effective type "+d.effective_type:"")+(d.scenario?" ("+d.scenario+")":""):"damage unavailable")));
+        if(target.priority_prevention){renderPriorityPrevention(line,target.priority_prevention,target.species);shownPriorityTargets.add(target.slot);}
         if(target.mega_species){const md=target.mega_damage;
           line.append(el("p","If "+target.mega_species+" · "+target.species+" · "+(md?md.min.toFixed(1)+"–"+md.max.toFixed(1)+"% scenario damage · "+md.effective_type:"damage unavailable"),"hint"));
+          renderPriorityPrevention(line,target.mega_priority_prevention,"If "+target.mega_species+" vs "+target.species);
         }
       }
+      for(const target of o.priority_targets||[]){
+        if(!shownPriorityTargets.has(target.slot))renderPriorityPrevention(line,target.priority_prevention,target.species);
+      }
       if(!o.targets.length&&!o.unavailable)line.append(el("p","No direct damage estimate for this move.","hint"));
-      for(const c of o.priority_comparisons||[])line.append(el("p","Vs observed "+c.opponent+" "+c.move+" ("+c.priority+"): "+c.comparison+" base priority.","hint"));
+      for(const c of o.priority_comparisons||[]){
+        line.append(el("p","Vs observed "+c.opponent+" "+c.move+" ("+(c.priority??"?")+"): "+c.comparison+" base priority.","hint"));
+        if("effective_comparison" in c){
+          const comparison=c.effective_comparison==="unknown"?"unresolved":c.effective_comparison+" conditional effective priority";
+          line.append(el("p","Vs observed "+c.move+" ("+formatPriority(c.effective_priority)+"): "+comparison+". "+(c.scope||"Not a prediction of action order."),"hint"));
+        }
+      }
       card.append(line);
     }
     choices.append(card);

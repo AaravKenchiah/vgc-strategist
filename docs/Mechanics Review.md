@@ -41,3 +41,26 @@ For explicitly targeted observed attacks, an opt-in action-time snapshot records
 ## Conditional Choice item offense
 
 The pinned Champions engine omitted the Choice Band and Choice Specs attack-stat modifiers. The narrow adapter applies the relevant 1.5 multiplier once to stage-adjusted Attack or Special Attack, with matching reference-engine rounding, critical and Unaware behavior for covered fixed-power attacks. The selected item/ability state is conditional on available team-sheet, import or observed evidence. Magic Room, Klutz and logged item loss disable the modifier. An unknown or uncertain ability prevents a Choice modifier scenario; stacked attack modifiers, Wonder Room and simultaneous active Choice Specs/Assault Vest are withheld. A known Choice item adds a conditional lock warning, not a reconstruction of the currently locked move. Cross-calculator tests are not live-game validation. See the Champions item documentation: [Choice Band](https://www.smogon.com/dex/champions/items/choice-band/) and [Choice Specs](https://www.smogon.com/dex/champions/items/choice-specs/).
+
+## Conditional effective priority and speed context
+
+The optional mechanics response adds per-move base/effective bracket details,
+with source and state basis, and per-directed-target prevention status. Supported
+conditional modifiers include Prankster, Gale Wings on reported full HP and
+grounded Grassy Glide in recorded Grassy Terrain. Recorded Psychic Terrain,
+opposing listed Dark typing for Prankster status moves and known opposing
+Armor Tail/Queenly Majesty can conditionally prevent supported direct
+opposing-target actions. Unknown grounding or suppression, potential alternate
+typing, and unverified move data are explicitly unresolved; prevention can
+withhold a scenario damage estimate. No priority legality is certified.
+Trick Room's base priority is corrected to -7; omitted unverified negative
+priorities remain unavailable. Triage is not in the pinned Champions data.
+
+Weather/terrain speed is conditional on supported known abilities
+(Chlorophyll, Swift Swim, Sand Rush, Slush Rush, Surge Surfer), with known
+weather suppressors considered. Turn-start and action-time observations are
+separate, and compatible Mega scenarios have separate priority assessments.
+Other speed/ordering effects, ability/type changes, field duration, exact
+HP, switches and legal move availability remain incomplete. Reference and
+synthetic parity tests are not live Champions validation. No model feature
+or serving artifact changes.
