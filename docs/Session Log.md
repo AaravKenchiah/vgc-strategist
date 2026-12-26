@@ -282,3 +282,14 @@ updated: 2026-12-25
 - ML: sealed research-only baseline and candidate before prospective December 27–January 10 UTC window. Historical refits used 88 BO1 games and 411 BO3 games. No unseen eligible sample yet; evaluation correctly refuses historical inputs. Keep the seal and matching code for future evaluation; do not report fresh accuracy or change serving model now. See [[Fresh Holdout]].
 - Public-repo safeguards and team-role workflow added; staged-content scan checks private paths and high-confidence credential patterns, not an exhaustive secret audit. No AWS changes or paid services.
 - Final integrated regression: 53 JavaScript tests passed; 123 Python tests discovered, 116 passed, seven optional skips. The private prospective seal was saved and verified separately.
+
+
+## 2026-12-25 | Evidence-led coaching and paired-action sprint
+
+- Four specialist workstreams completed bounded conditional mechanics, paired-action simulation, prospective collection readiness, and UI coaching/priority integration. Existing deployed BO1/BO3 model predictions and prospective seal remain unchanged.
+- Mechanics: conditional Prankster, Gale Wings, Grassy Glide, directed priority prevention, separate Mega/state basis, supported weather and terrain speed; unknown inputs withheld. Private uploaded replay smoke returned ten turns and exactly unchanged original probabilities/events, with 23 observed-order and 32 board annotations when analyzed without team input. No private contents committed. No live game validation.
+- Paired-action sandbox: 12 synthetic tests covering explicit pairs, opponent choices, switches, Protect, discrete outcomes, speed/priority/Trick Room order, KO and HP/KO envelopes. Not a replay-derived legal-action or win-probability model.
+- UI: interactive flags, distinct decision-review/critical/uncertain and modeled-shift context, conditional priority and speed details; all 17 frontend tests pass. Real desktop/mobile rendering remains unverified.
+- ML: dedicated private day-by-day bounded collector and resumable source receipts, no outcome scoring or training. Before-window CLI refuses requests. Both formats, 20 candidates per format per day at most, adjacent context; complete sources no earlier than January 12 UTC. No new games collected or accuracy claims.
+- Local Airflow opt-in turn lake branch: real DAG synthetic run succeeded (five local tasks, two cloud tasks skipped; 12 feature and 12 label rows), then full private 350-replay checkpoint succeeded (4,948 turn-perspective rows per table, 40 feature columns, 3,222 train/1,398 exploratory holdout/328 excluded rows). Independent PyArrow/source verification passed. No cloud publication.
+- Final regression: 75 JavaScript tests passed, 134 Python tests discovered (127 passed, seven optional skips), plus the two Airflow DAG smokes. No new paid resources. Private files excluded; pre-publication index scan is limited, not a guarantee.

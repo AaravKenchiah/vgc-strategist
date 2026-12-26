@@ -58,7 +58,7 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [ ] Verify updated explanations and mobile UI in a real browser.
 - [x] Repair escaped HP in downloaded HTML; train separate BO1 pilot with temporal game holdout, and verify format routing.
 - [x] Persist versioned richer public turn features and outcomes in separate private Parquet tables with native Spark transformations and Python round-trip parity.
-- [ ] Integrate the turn lake into local orchestration.
+- [x] Integrate an opt-in, independently verified private turn lake into local Airflow orchestration.
 - [x] Compare logistic regression, random forest and XGBoost using the new pre-turn dataset and series-aware evaluation.
 - [ ] Expand the private dataset toward 1,000 accepted BO3; reserve an untouched later test window, assess calibration and sample bias.
 - [x] Add optional pinned Champions calculator, conditional speed/type checks and known-move damage scenarios.
@@ -66,10 +66,12 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [x] Repair reported M-D imports with a verified targeted catalog supplement and whitespace-tolerant parsing.
 - [x] Add a separate observed item/ability timeline, entry-scoped Unburden, compatible Mega previews, and base-priority retrospective comparisons.
 - [x] Add bounded incoming normal/critical damage and Assault Vest defense scenarios with parity tests.
-- [ ] Validate against live Champions results; expand remaining dynamic item/ability effects, effective priority, and type changes.
+- [x] Add supported conditional priority modifiers/prevention, weather/terrain speed and Mega-specific context.
+- [ ] Validate against live Champions results; expand remaining dynamic item/ability effects, turn order, and type changes.
 - [x] Run initial matchup-aware ablation on previously explored temporal holdouts; see [[Matchup Model]].
 - [x] Freeze baseline and matchup candidate before an untouched prospective window (Dec 27–Jan 10 UTC); see [[Fresh Holdout]].
-- [ ] Evaluate the frozen models after the window closes, with sufficient independently grouped samples in both formats.
+- [x] Prepare bounded, resumable prospective collection, with a date guard and adjacent-day context ([[Prospective Collection]]).
+- [ ] Collect the prospective sample after the opening date; evaluate the frozen models only after the complete collection closes, with sufficient independently grouped samples in both formats.
 - [ ] Validate richer battle-state semantics, legal actions, damage calculations, hidden information and random effects.
 - [x] Implement bounded standalone fixed-damage action comparison; see [[Alternative Simulation]].
 - [x] Integrate bounded same-target conditional damage comparisons and retrospective Protect scenarios into replay review.
@@ -77,7 +79,9 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [x] Improve replay UI with selected-turn navigation, progressive disclosure, and accessible chart data ([[UI Design]]).
 - [ ] Verify redesigned UI in a real desktop and mobile browser.
 - [ ] Validate legal replay actions and damage inputs before ranking paired alternatives or coaching ratings.
-- [ ] Generate legal paired moves, switches, targets and plausible opponent responses; separate bad luck from strategic mistakes in coaching.
+- [x] Build bounded standalone paired-action scenarios with explicit switches, conditional Protect, discrete damage and response-specific HP/KO envelopes ([[Joint Action Scenarios]]).
+- [x] Add a retrospective coaching overview with evidence-guided questions, category labels and turn navigation.
+- [ ] Generate replay-validated legal paired moves, switches, targets and plausible opponent responses; separate bad luck from strategic mistakes in coaching.
 
 The January 18 target is a usable retrospective review MVP with transparent evidence and exploratory probability estimates. Full counterfactual move grading is a stretch goal, not a prerequisite for delivery.
 

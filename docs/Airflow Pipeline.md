@@ -111,3 +111,10 @@ games: five local tasks succeeded, both cloud tasks skipped, 12 turn-side
 feature rows and 12 matching label rows independently checked (six in each
 time partition). The additional branch was not enabled in the original cloud
 publication and remains disabled by default.
+
+
+The full existing private 350-replay source also passed the opt-in DAG run
+in approximately 70 seconds: five local tasks succeeded; both AWS tasks
+skipped. Independently verified 4,948 feature and 4,948 label rows, with
+3,222 train, 1,398 exploratory holdout and 328 excluded rows. No new
+collection, cloud registration or query.
