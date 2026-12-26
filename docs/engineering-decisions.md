@@ -346,3 +346,10 @@ Do not treat the last turn's start as the end of playback. Allow a final
 one-turn action sequence, render the observed end snapshot and label the
 actual result separately from estimates. Use a question mark for absent or
 failed exact-form artwork, not an unrelated species or a remote lookup.
+
+### Nonmodal contextual stat inspector
+
+The developer rejected the modal overlay as visually separate from the battle.
+Use a compact anchored popover with no page dimming or layout reflow instead.
+Preserve stat provenance, dismissal, and keyboard access; invalidate the
+popover on board replacement rather than displaying stale species details.

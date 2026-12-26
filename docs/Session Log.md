@@ -394,3 +394,12 @@ updated: 2026-12-25
 
 - Full regression: 129 JavaScript tests passed; 149 Python tests discovered
   (142 passed, seven optional skips).
+
+## 2026-12-25 | Nonmodal base-stat popup
+
+- Replaced modal stat inspection with a compact contextual popover that
+  preserves arena layout and playback navigation.
+- No model, data, dependencies, assets or cloud changes. Live browser visual
+  verification remains pending because the Chromium binary is missing.
+
+- Regression results: 131 JavaScript passed; 149 Python discovered (142 passed, seven optional skips).

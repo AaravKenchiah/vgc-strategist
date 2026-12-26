@@ -20,6 +20,7 @@ function loading(flag, reviewing = false) {
 const getSide = () => document.querySelector('input[name="side"]:checked').value;
 async function submitReplay(input) {
   if (busy) return;
+  closeSpeciesStats();
   stopPlayback();
   loading(true,true); setStatus("Analyzing completed replay…");
   try {
@@ -59,6 +60,7 @@ async function loadDemo(){
 }
 $("demo").addEventListener("click",loadDemo);
 $("new-replay").addEventListener("click",()=>{
+  closeSpeciesStats();
   stopPlayback();$("setup-disclosure").open=true;$("file").focus();
 });
 // A separate, presentation-only frame. Never mutate the analysis report or
@@ -184,6 +186,7 @@ function startPlaybackTurn(session){
 }
 function beginPlayback(continuous){
   if(!report||busy||!report.turns.length)return;
+  closeSpeciesStats();
   if(playbackSession){stopPlayback();return;}
   const restart=playbackFinished&&continuous;
   stopPlayback();
@@ -476,6 +479,7 @@ $("sprite-clear").addEventListener("click",clearLocalSprites);
 // The profile is a display of the public turn-start state, not a reconstructed
 // game scene. The optional mechanics catalog supplies species types/stat data.
 function renderBoard(t,perspective,partial=false){
+  closeSpeciesStats();
   const boards=$("boards");boards.replaceChildren();boardSlots=new Map();
   boards.setAttribute("aria-label",partial?"Recorded intermediate species and HP; other mechanics may be unavailable":"Active battle roster; observed state");
   const other=perspective==="p1"?"p2":"p1";
@@ -530,8 +534,10 @@ function renderBoard(t,perspective,partial=false){
         button.type="button";
         button.setAttribute("aria-haspopup","dialog");
         button.setAttribute("aria-controls","base-stats-dialog");
+        button.setAttribute("aria-expanded","false");
+        button.setAttribute("data-species",m.species);
         button.setAttribute("aria-label","View "+m.species+" base stats");
-        button.addEventListener("click",()=>openSpeciesStats(m.species,statLabels,stats,button));
+        button.addEventListener("click",()=>openSpeciesStats(m.species,statLabels,stats,button,slot));
         box.append(button);
       }
       grid.append(box);
@@ -545,29 +551,73 @@ function renderBoard(t,perspective,partial=false){
     el("div","Field: "+list(ctx.field_effects)),el("div","Your side: "+list(effects[perspective])),
     el("div","Opponent: "+list(effects[other])));
 }
-// A single top-layer inspector keeps stat details out of the forest's layout.
+// The nonmodal top-layer inspector is positioned beside the observed species.
 let baseStatsOpener=null;
-function openSpeciesStats(species,labels,stats,opener){
-  const dialog=$("base-stats-dialog");
-  if(dialog.open)return;
-  // Freeze the replay while the user reads this observed form's catalog stats.
-  stopPlayback();
+function closeSpeciesStats(restoreFocus=false){
+  const opener=baseStatsOpener;
+  if(!opener)return;
+  baseStatsOpener=null;
+  opener.setAttribute("aria-expanded","false");
+  $("base-stats-dialog").hidePopover();
+  if(restoreFocus)(opener.isConnected!==false?opener:$("play-turns")).focus();
+}
+function positionSpeciesStats(){
+  if(!baseStatsOpener)return;
+  if(baseStatsOpener.isConnected===false){closeSpeciesStats();return;}
+  const popover=$("base-stats-dialog"),viewport=window.visualViewport;
+  const width=viewport?.width||window.innerWidth||document.documentElement?.clientWidth||1024;
+  const height=viewport?.height||window.innerHeight||document.documentElement?.clientHeight||768;
+  const x0=viewport?.offsetLeft||0,y0=viewport?.offsetTop||0,pad=8,gap=8;
+  const left=x0+pad,top=y0+pad,right=x0+width-pad,bottom=y0+height-pad;
+  const anchor=baseStatsOpener.getBoundingClientRect();
+  if(anchor.right<x0||anchor.left>x0+width||anchor.bottom<y0||anchor.top>y0+height){closeSpeciesStats();return;}
+  popover.style.maxWidth=Math.max(0,width-pad*2)+"px";
+  popover.style.maxHeight=Math.max(0,height-pad*2)+"px";
+  const {width:w,height:h}=popover.getBoundingClientRect();
+  let x=anchor.right+gap,y=anchor.top;
+  if(x+w>right){
+    if(anchor.left-gap-w>=left)x=anchor.left-gap-w;
+    else {x=anchor.left;y=anchor.bottom+gap;if(y+h>bottom)y=anchor.top-gap-h;}
+  }
+  const clamp=(n,min,max)=>Math.min(Math.max(n,min),Math.max(min,max));
+  popover.style.left=clamp(x,left,right-w)+"px";
+  popover.style.top=clamp(y,top,bottom-h)+"px";
+}
+function openSpeciesStats(species,labels,stats,opener,slot){
+  if(baseStatsOpener===opener){closeSpeciesStats(true);return;}
+  // Freeze active playback without resetting an already displayed final board.
+  if(playbackSession)stopPlayback();
+  if(opener.isConnected===false){
+    const replacement=boardSlots.get(slot)?.querySelector(".mon-dex");
+    if(!replacement||replacement.getAttribute("data-species")!==species){$("play-turns").focus();return;}
+    opener=replacement;
+  }
+  const wasOpen=!!baseStatsOpener;
+  if(baseStatsOpener)baseStatsOpener.setAttribute("aria-expanded","false");
   baseStatsOpener=opener;
+  opener.setAttribute("aria-expanded","true");
   $("base-stats-title").textContent=species+" · Base stats";
   $("base-stats-bars").replaceChildren(...labels.map(([key,name])=>{
     const row=el("div",undefined,"mon-stat-row"),bar=el("progress",undefined,"stat-meter");
     bar.max=255;bar.value=stats[key];bar.setAttribute("aria-label",species+" base "+name);
     row.append(el("span",name),bar,el("strong",String(stats[key])));return row;
   }));
-  dialog.showModal();
-  $("base-stats-close").focus();
+  if(!wasOpen)$("base-stats-dialog").showPopover();
+  positionSpeciesStats();
+  if(baseStatsOpener)$("base-stats-close").focus();
 }
-$("base-stats-close").addEventListener("click",()=>$("base-stats-dialog").close());
-$("base-stats-dialog").addEventListener("close",()=>{
-  const opener=baseStatsOpener;baseStatsOpener=null;
-  if(opener&&opener.isConnected!==false)opener.focus();
-  else $("play-turns").focus();
+$("base-stats-close").addEventListener("click",()=>closeSpeciesStats(true));
+document.addEventListener?.("keydown",e=>{
+  if(baseStatsOpener&&e.key==="Escape"){e.preventDefault();closeSpeciesStats(true);}
 });
+document.addEventListener?.("click",e=>{
+  if(!baseStatsOpener||$("base-stats-dialog").contains?.(e.target)||baseStatsOpener.contains?.(e.target)||e.target?.closest?.(".mon-dex"))return;
+  closeSpeciesStats();
+});
+window.addEventListener("resize",positionSpeciesStats);
+window.addEventListener("scroll",positionSpeciesStats,true);
+window.visualViewport?.addEventListener("resize",positionSpeciesStats);
+window.visualViewport?.addEventListener("scroll",positionSpeciesStats);
 // Parser flags are evidence categories. These prompts are review questions, not
 // inferred causal mistakes, legal actions, or labels produced by the model.
 const REVIEW_GROUPS={

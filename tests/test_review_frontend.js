@@ -15,13 +15,13 @@ function frontend(storage=new Map(), fetchMock=()=>new Promise(()=>{}), extraGlo
     calls.push([key,...args]);
     if (key==="createLinearGradient") return {addColorStop(){}};
   }});
-  function node(tag){return {tagName:typeof tag==="string"?tag.toUpperCase():undefined,textContent:"",className:"",value:"",hidden:false,classList:{toggle(){}},children:[],attributes:{},setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;},scrollIntoView(options){this.scrolledIntoView=options||true;},getBoundingClientRect(){return {left:10,right:60,width:50,height:44};},listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},append(...items){for(const item of items){if(item&&typeof item==="object")item.parentNode=this;}this.children.push(...items)},replaceChildren(...items){for(const item of this.children){if(item&&typeof item==="object")item.parentNode=null;}this.children=[];this.append(...items);},replaceWith(...items){if(!this.parentNode)return;const p=this.parentNode,i=p.children.indexOf(this);if(i<0)return;p.children.splice(i,1,...items);for(const item of items){if(item&&typeof item==="object")item.parentNode=p;}this.parentNode=null;},remove(){this.replaceWith();}};}
+  function node(tag){return {tagName:typeof tag==="string"?tag.toUpperCase():undefined,textContent:"",className:"",value:"",hidden:false,style:{},classList:{toggle(){}},children:[],attributes:{},setAttribute(name,value){this.attributes[name]=value;},getAttribute(name){return this.attributes[name]??null;},focus(){this.focused=true;},scrollIntoView(options){this.scrolledIntoView=options||true;},getBoundingClientRect(){return {left:10,right:60,top:100,bottom:144,width:50,height:44};},contains(target){return target===this||this.children.some(n=>n?.contains?.(target));},listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},append(...items){for(const item of items){if(item&&typeof item==="object")item.parentNode=this;}this.children.push(...items)},replaceChildren(...items){for(const item of this.children){if(item&&typeof item==="object")item.parentNode=null;}this.children=[];this.append(...items);},replaceWith(...items){if(!this.parentNode)return;const p=this.parentNode,i=p.children.indexOf(this);if(i<0)return;p.children.splice(i,1,...items);for(const item of items){if(item&&typeof item==="object")item.parentNode=p;}this.parentNode=null;},remove(){this.replaceWith();}};}
   function getElementById(id) {
     if(missingIds.has(id))return null;
     assert.ok(html.includes('id="'+id+'"'), "missing HTML target: "+id);
     if (!nodes.has(id)) nodes.set(id, {
       ...node(), listeners:{}, addEventListener(event,fn){this.listeners[event]=fn;},
-      getBoundingClientRect(){return {width:500,height:250};}, getContext(){return context;}, showModal(){this.open=true;},close(){this.open=false;this.listeners.close?.();}
+      getBoundingClientRect(){return {left:0,top:0,right:260,bottom:232,width:260,height:232};}, getContext(){return context;}, showPopover(){this.open=true;},hidePopover(){this.open=false;},matches(selector){return selector===":popover-open"&&!!this.open;}
     });
     return nodes.get(id);
   }
@@ -29,14 +29,14 @@ function frontend(storage=new Map(), fetchMock=()=>new Promise(()=>{}), extraGlo
   const navLinks=[...html.matchAll(/<a\b[^>]*data-target="([^"]+)"[^>]*>/g)]
     .map(([,target])=>({...node("a"),dataset:{target}}));
   const sandbox=vm.createContext({
-    document:{getElementById,querySelectorAll:selector=>selector==="#workspace-nav [data-target]"?navLinks:[],createElement:node},
-    ResizeObserver:class{observe(){}}, window:{devicePixelRatio:1,listeners:{},addEventListener(event,fn){this.listeners[event]=fn;}},
+    document:{getElementById,listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},documentElement:{clientWidth:1024,clientHeight:768},querySelectorAll:selector=>selector==="#workspace-nav [data-target]"?navLinks:[],createElement:node},
+    ResizeObserver:class{observe(){}}, window:{innerWidth:1024,innerHeight:768,devicePixelRatio:1,listeners:{},addEventListener(event,fn){this.listeners[event]=fn;}},
     fetch:fetchMock,localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)},
     ...extraGlobals
   });
   vm.runInContext(source,sandbox);
   const evaluate=script=>vm.runInContext(script,sandbox);
-  return {getElementById,evaluate,calls,navLinks,missingIds};
+  return {getElementById,evaluate,calls,navLinks,missingIds,document:sandbox.document,window:sandbox.window};
 }
 
 test("selected turn displays before, after, and signed net change",()=>{
@@ -560,10 +560,11 @@ test("Pokédex-style disclosure displays only complete aligned species base stat
   const disclosures=classes(el("boards"),"mon-dex");
   assert.equal(disclosures.length,1);
   assert.equal(disclosures[0].tagName,"BUTTON");
-  assert.equal(disclosures[0].attributes["aria-haspopup"],"dialog");
+  assert.equal(disclosures[0].attributes["aria-expanded"],"false");
   assert.equal(classes(el("boards"),"stat-meter").length,0,"stats never expand the forest");
   disclosures[0].listeners.click();
   assert.equal(el("base-stats-dialog").open,true);
+  assert.equal(disclosures[0].attributes["aria-expanded"],"true");
   assert.equal(el("base-stats-title").textContent,"Salamence · Base stats");
   const meters=classes(el("base-stats-bars"),"stat-meter");
   assert.deepEqual(meters.map(x=>x.value),[95,135,80,110,80,100]);
@@ -572,8 +573,61 @@ test("Pokédex-style disclosure displays only complete aligned species base stat
   el("base-stats-close").listeners.click();
   assert.equal(el("base-stats-dialog").open,false);
   assert.equal(disclosures[0].focused,true);
+  assert.equal(disclosures[0].attributes["aria-expanded"],"false");
 });
 
+test("base stats switch species in place and dismiss on turn changes",()=>{
+  const fixture=forestFixture(2);
+  for(const t of fixture.turns){
+    t.start.p1b={species:"Primarina",hp_fraction:1};
+    t.mechanics={boards:[
+      {slot:"p1a",species:"Heatran",base_stats:{hp:91,atk:90,def:106,spa:130,spd:106,spe:77}},
+      {slot:"p1b",species:"Primarina",base_stats:{hp:80,atk:74,def:74,spa:126,spd:116,spe:60}}
+    ]};
+  }
+  const a=timerFrontend(fixture),{getElementById:el}=a;
+  const board=el("boards"),buttons=classes(board,"mon-dex"),panel=el("base-stats-dialog");
+  assert.equal(buttons.length,2);
+  buttons[0].listeners.click();
+  assert.equal(panel.open,true);
+  assert.equal(classes(board,"mon-dex")[0],buttons[0],"opening must preserve the original battle nodes");
+  buttons[1].listeners.click();
+  assert.equal(panel.open,true);
+  assert.match(el("base-stats-title").textContent,/Primarina/);
+  assert.equal(buttons[0].attributes["aria-expanded"],"false");
+  assert.equal(buttons[1].attributes["aria-expanded"],"true");
+  el("turn-buttons").children[1].listeners.click();
+  assert.equal(panel.open,false);
+  assert.equal(buttons[1].attributes["aria-expanded"],"false");
+  assert.equal(classes(board,"stat-meter").length,0);
+  assert.match(html,/<section[^>]+id="base-stats-dialog"[^>]+popover="manual"/);
+  assert.doesNotMatch(html,/<dialog[^>]+id="base-stats-dialog"/);
+});
+
+test("nonmodal stats position within a narrow viewport and dismiss without blocking review controls",()=>{
+  const a=frontend(),{evaluate:run,getElementById:el,document,window}=a;
+  run(`renderBoard({turn:1,start:{p1a:{species:"Heatran",hp_fraction:1}},
+    mechanics:{boards:[{slot:"p1a",species:"Heatran",base_stats:{hp:91,atk:90,def:106,spa:130,spd:106,spe:77}}]}},"p1")`);
+  const button=classes(el("boards"),"mon-dex")[0],panel=el("base-stats-dialog");
+  window.innerWidth=320;window.innerHeight=480;
+  button.getBoundingClientRect=()=>({left:200,right:290,top:400,bottom:444,width:90,height:44});
+  button.listeners.click();
+  assert.equal(panel.open,true);
+  assert.equal(panel.style.maxWidth,"304px");
+  assert.equal(panel.style.maxHeight,"464px");
+  assert.ok(parseFloat(panel.style.left)>=8&&parseFloat(panel.style.left)+260<=312);
+  assert.ok(parseFloat(panel.style.top)>=8&&parseFloat(panel.style.top)+232<=472);
+  let prevented=false;
+  document.listeners.keydown({key:"Escape",preventDefault(){prevented=true;}});
+  assert.equal(prevented,true);assert.equal(panel.open,false);assert.equal(button.focused,true);
+  button.focused=false;button.listeners.click();
+  document.listeners.click({target:el("next")});
+  assert.equal(panel.open,false);assert.equal(button.focused,false,"outside dismissal must not steal focus");
+  button.listeners.click();button.listeners.click();assert.equal(panel.open,false);
+  button.listeners.click();
+  button.getBoundingClientRect=()=>({left:200,right:290,top:-80,bottom:-36,width:90,height:44});
+  window.listeners.scroll();assert.equal(panel.open,false,"offscreen anchor closes the popup");
+});
 test("workspace preserves stable replay, team, chart, event and analytical DOM targets",()=>{
   const originalIds=`
     main-content demo upload file analyze analyze-label team-panel team-heading team-badge

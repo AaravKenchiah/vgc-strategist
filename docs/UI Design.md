@@ -188,3 +188,13 @@ terminal outcome is shown, Next is disabled and Play starts from the beginning.
 The timeline has no ten-turn display cap. Missing or failed local sprites use
 a question mark on the board and roster, with the observed species name
 retained. No substitute form or external asset is requested.
+
+## Contextual stats popup
+
+Replace the modal inspector with a single compact, nonmodal popover anchored to
+the selected Pokémon's base-stat button. The forest and other controls remain
+visible and interactive; the popover is outside arena layout and does not
+change sprite positions. Keep species base stats distinct from battle stats.
+Opening pauses the recorded action playback, while turn changes and new
+replays dismiss the old popup. Close/Escape return focus appropriately. Keep
+the panel within viewport bounds; do not use a dimming backdrop.
