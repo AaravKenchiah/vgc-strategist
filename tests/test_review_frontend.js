@@ -163,3 +163,22 @@ test("mechanics shows item evidence, observed order and base priority comparison
   assert.match(el("mechanics-order").children[0].textContent,/Extreme Speed · base priority 2/);
   assert.match(el("mechanics-choices").children[0].children[1].children.at(-1).textContent,/higher base priority/);
 });
+
+test("incoming scenarios distinguish normal, critical and missing estimates",()=>{
+  const {evaluate,getElementById:el}=frontend();
+  evaluate(`report={perspective:"p1",mechanics:{available:true}};
+    renderMechanics({turn:2,mechanics:{boards:[],pairs:[],choices:[],incoming:[
+      {attacker:"Arcanine-Hisui",move:"Extreme Speed",defender:"Sneasler",state_basis:"Before logged move",hp_fraction:.65,
+      observed_critical:true,observed_damage:{before:.65,after:0},
+      scenarios:[{label:"Neutral attacker",normal:{min:41,max:48,ko:"below"},critical:{min:61,max:72,ko:"overlap"},assumptions:"unknown item omitted"}]}
+    ]}});`);
+  const card=el("mechanics-incoming").children[0];
+  assert.match(card.children[0].textContent,/Extreme Speed/);
+  assert.match(card.children[2].textContent,/Critical hit recorded/);
+  assert.match(card.children[3].textContent,/65.0% → 0.0%/);
+  assert.match(card.children[4].children[1].textContent,/Normal hit: 41.0–48.0%/);
+  assert.match(card.children[4].children[2].textContent,/Critical hit: 61.0–72.0%/);
+  evaluate(`renderMechanics({turn:3,mechanics:{boards:[],pairs:[],choices:[],incoming:[]}})`);
+  assert.equal(el("mechanics-incoming").children.length,1);
+  assert.match(el("mechanics-incoming").children[0].textContent,/No supported/);
+});

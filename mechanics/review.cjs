@@ -1,8 +1,9 @@
 "use strict";
 // Local analytical adapter, not a battle simulator. Champions generation 0.
-const {Pokemon, Move, Field, calculate, toID, Stats} = require("@smogon/calc");
+const {Pokemon, Move, Field, toID, Stats} = require("@smogon/calc");
 const {gen}=require("./champions.cjs");
 const {parseTeam,matchTeam,TeamError}=require("./team.cjs");
+const {calculateWithDefenseItem}=require("./defense.cjs");
 const WEATHER = {SunnyDay:"Sun",RainDance:"Rain",Sandstorm:"Sand",Snowscape:"Snow",Hail:"Hail",
   DesolateLand:"Harsh Sunshine",PrimordialSea:"Heavy Rain",DeltaStream:"Strong Winds"};
 const TERRAIN = {"Electric Terrain":"Electric","Grassy Terrain":"Grassy","Psychic Terrain":"Psychic","Misty Terrain":"Misty"};
@@ -85,7 +86,9 @@ function scenarioMon(mon,dex,set=null,state=null){
   return new Pokemon(gen,dex.name,{level:50,nature:set?.nature||"Serious",evs:set?.sp||{hp:0,atk:0,def:0,spa:0,spd:0,spe:0},
     ability:set?(state?state.ability||"No Ability":set.ability):"No Ability",item:set?(state?state.item||"":set.item):"",gender:set?.gender||undefined,boosts,status:mon.status||""});
 }
-function damageScenario(attacker,defender,move,ctx,attackerSide,defenderSide,active,set=null,state=null) {
+function damageScenario(attacker,defender,move,ctx,attackerSide,defenderSide,active,set=null,state=null,options={}) {
+  const {defenderSet=null,defenderState=null,critical=false}=options;
+  if(defenderState?.ability_source==="uncertain"||(defenderState?.ability&&!gen.abilities.get(toID(defenderState.ability)))||(defenderState?.item&&!gen.items.get(toID(defenderState.item))))return null;
   if(state?.ability_source==="uncertain"||(set&&state?.ability&&!gen.abilities.get(toID(state.ability)))||(set&&state?.item&&!gen.items.get(toID(state.item))))return null;
   if(!FIXED.has(move.id)||!move.basePower||!["Physical","Special"].includes(move.category))return null;
   // The pinned Champions damage engine does not implement the M-D Choice modifiers.
@@ -100,17 +103,101 @@ function damageScenario(attacker,defender,move,ctx,attackerSide,defenderSide,act
   }
   if(ctx.weather&&!WEATHER[ctx.weather])return null;
   if(ctx.field_effects.includes("Gravity"))return null; // affects some ordinary type immunities
-  const a=scenarioMon(attacker, species(attacker.species),set,state),d=scenarioMon(defender,species(defender.species));
+  const ad=species(attacker.species),dd=species(defender.species);
+  if(!ad||!dd)return null;
+  const a=scenarioMon(attacker,ad,set,state),d=scenarioMon(defender,dd,defenderSet,defenderState);
   if(!a||!d)return null;
   const field=new Field({gameType:"Doubles",weather:WEATHER[ctx.weather],
     terrain:ctx.field_effects.map(e=>TERRAIN[e]).find(Boolean),
     isWonderRoom:ctx.field_effects.includes("Wonder Room"),isMagicRoom:ctx.field_effects.includes("Magic Room"),
     attackerSide:sideField(ctx.side_effects[attackerSide]),defenderSide:sideField(ctx.side_effects[defenderSide])});
   try {
-    const result=calculate(gen,a,d,new Move(gen,move.name,singleTarget?{overrides:{target:"any"}}:{}),field),[lo,hi]=result.range();
+    const result=calculateWithDefenseItem(gen,a,d,new Move(gen,move.name,{isCrit:critical,...(singleTarget?{overrides:{target:"any"}}:{})}),field);
+    if(!result || (options.incoming && !!result.rawDesc.isCritical!==critical))return null;
+    const [lo,hi]=result.range();
     if(!Number.isFinite(lo)||!Number.isFinite(hi)||lo<0||hi<lo||!d.maxHP())return null;
-    return {min:lo/d.maxHP()*100,max:hi/d.maxHP()*100, min_hp:lo,max_hp:hi,target_max_hp:d.maxHP(),effective_type:result.move.type, ...(set?{scenario:set.sp&&set.nature?"Imported stats, conditional item/ability vs neutral opponent":"Incomplete set: zero SP if missing, neutral nature if missing; conditional item/ability vs neutral opponent"}:{})};
+    return {min:lo/d.maxHP()*100,max:hi/d.maxHP()*100, min_hp:lo,max_hp:hi,target_max_hp:d.maxHP(),effective_type:result.move.type, ...(!options.incoming&&set?{scenario:set.sp&&set.nature?"Imported stats, conditional item/ability vs neutral opponent":"Incomplete set: zero SP if missing, neutral nature if missing; conditional item/ability vs neutral opponent"}:{})};
   }catch{return null;}
+}
+// Conditional item/ability selection from an open sheet (if recognized), the
+// user import, and explicit action-time state. No future reveals or set priors.
+function incomingState(mon,dex,sheet,imported){
+  const bySpecies=new Map();
+  for(const p of sheet||[]){
+    if(!species(p.species))continue;
+    const item=p.item&&gen.items.get(toID(p.item));
+    const ability=p.ability&&gen.abilities.get(toID(p.ability));
+    bySpecies.set(toID(p.species),{species:p.species,item:item?.name??null,ability:ability?.name??null,
+      nature:null,sp:null});
+  }
+  for(const [id,value] of imported||[])bySpecies.set(id,value);
+  const state=battleSet(mon,dex,bySpecies);
+  const own=imported&&(imported.has(dex.id)||imported.has(toID(dex.baseSpecies??"")));
+  if(!own&&state.set){
+    if(state.item_source==="imported assumption")state.item_source=state.item==null?"unknown":"sheet/form assumption";
+    if(state.ability_source==="imported/form assumption")state.ability_source=state.ability==null?"unknown":"sheet/form assumption";
+  }
+  return state;
+}
+function withKO(range,hp){
+  if(!range)return null;
+  const ko=hp==null?"unknown":range.max<hp*100?"below":range.min>=hp*100?"at_or_above":"overlap";
+  return {...range,ko};
+}
+function observedHit(events,index,move,defender){
+  // Attribution limited to one direct damage event on the explicitly targeted
+  // slot before the next move. Tagged residual/recoil/ability damage is excluded.
+  const following=[];
+  for(let j=index+1;j<events.length&&events[j].kind!=="move";j++)following.push(events[j]);
+  const hits=following.filter(e=>e.kind==="damage"&&e.direct===true&&e.slot===move.target_slot&&e.species===defender.species);
+  if(hits.length!==1)return {observed_critical:null};
+  const hit=hits[0],before=following.slice(0,following.indexOf(hit));
+  // Stop attribution after a replacement or form change on the target.
+  if(before.some(e=>(e.slot===move.target_slot&&["entry","switch","drag","form_change","faint"].includes(e.kind))||
+    (e.kind==="position_swap"&&(e.slot===move.target_slot||e.other_slot===move.target_slot))))return {observed_critical:null};
+  const crit=before.filter(e=>e.kind==="signal"&&e.signal==="crit"&&e.slot===move.target_slot&&e.species===defender.species);
+  if(crit.length>1)return {observed_critical:null};
+  return {observed_critical:crit.length===1,observed_damage:{before:hit.previous_hp_fraction,after:hit.hp_fraction}};
+}
+function incomingThreats(t,side,opp,sheets,imported){
+  const rows=[];
+  for(const [index,e] of t.events.entries()){
+    if(e.kind!=="move"||!e.slot?.startsWith(opp)||!e.target_slot?.startsWith(side))continue;
+    const snapshot=e.move_start&&e.move_context?e.move_start:t.start,context=e.move_start&&e.move_context?e.move_context:t.start_context;
+    const a=snapshot[e.slot],d=snapshot[e.target_slot],move=moveData(e.move);
+    const ad=a&&species(a.species),dd=d&&species(d.species);
+    if(!ad||!dd||a.fainted||d.fainted||toID(a.species)!==toID(e.species))continue;
+    if(move?.category==="Status")continue;
+    const attacker=incomingState(a,ad,sheets[opp]),defender=incomingState(d,dd,sheets[side],imported);
+    const active=Object.entries(snapshot).filter(([,m])=>!m.fainted);
+    const hp=typeof d.hp_fraction==="number"&&Number.isFinite(d.hp_fraction)&&d.hp_fraction>=0&&d.hp_fraction<=1?d.hp_fraction:null;
+    const defenderAssumption=defender.set?.sp&&defender.set.nature?"Supplied SP and nature":
+      "Use supplied SP/nature when present; zero SP and neutral nature otherwise";
+    const row={attacker:a.species,defender:d.species,move:e.move,attacker_slot:e.slot,defender_slot:e.target_slot,
+      state_basis:snapshot===t.start?"turn start":"before observed move",hp_fraction:hp,
+      attacker_item:attacker.item,attacker_ability:attacker.ability,defender_item:defender.item,defender_ability:defender.ability,
+      attacker_item_source:attacker.item_source,attacker_ability_source:attacker.ability_source,
+      defender_item_source:defender.item_source,defender_ability_source:defender.ability_source,
+      defender_assumption:defenderAssumption,scenarios:[],observed_critical:null};
+    // Spread targeting is not established by the single logged target.
+    if(!move||!FIXED.has(move.id)||SPREAD.has(move.id)){
+      row.unavailable="Only supported fixed-power single-target moves are compared.";rows.push(row);continue;
+    }
+    Object.assign(row,observedHit(t.events,index,e,d));
+    const attackStat=move.category==="Physical"?"atk":"spa",statLabel=attackStat==="atk"?"Atk":"SpA";
+    for(const [nature,sp,label] of [["Serious",0,"Neutral 0 "+statLabel+" SP"],
+      [attackStat==="atk"?"Adamant":"Modest",32,"Boosting 32 "+statLabel+" SP"]]){
+      const set={species:a.species,item:attacker.item||"",ability:attacker.ability||"No Ability",nature,sp:{[attackStat]:sp}};
+      const defSet={...(defender.set||{}),item:defender.item||"",ability:defender.ability||"No Ability"};
+      const simulate=critical=>damageScenario(a,d,move,context,opp,side,active,set,attacker,
+        {defenderSet:defSet,defenderState:defender,critical,incoming:true});
+      row.scenarios.push({label,normal:withKO(simulate(false),hp),critical:withKO(simulate(true),hp)});
+    }
+    if(row.scenarios.every(s=>!s.normal&&!s.critical))row.unavailable=
+      "Unsupported item, ability or battle-state interaction; no damage estimate.";
+    rows.push(row);
+  }
+  return rows;
 }
 function sheetMoves(sheets,side,dex){
   const exact=sheets[side].filter(m=>toID(m.species)===dex.id);
@@ -182,6 +269,7 @@ function analyze(input) {
         options.push({name:md.name,source:k.source,used:!!k.used,type:md.type,category:md.category||"Status",
           power:md.basePower,priority:md.priority||0,
           ...(status&&state.item==="Assault Vest"?{restriction:"Assault Vest prevents selecting status moves while held (conditional on the reported item state)."}:{}),
+          ...(md.id==="fakeout"&&m.observed?.entry_turn===1&&t.turn>1?{restriction:"Fake Out normally fails outside the first turn of the current entry (opening entrant still active); legality not simulated."}:{}),
           priority_comparisons:t.events.filter(e=>e.kind==="move"&&e.slot.startsWith(opp)).flatMap(e=>{
             const enemy=moveData(e.move);
             if(!enemy)return [];
@@ -193,7 +281,7 @@ function analyze(input) {
       const offSet=moveset?options.filter(o=>o.source!=="imported team").map(o=>o.name):[];
       choices.push({species:m.species,slot,options,...(offSet.length?{off_set_moves:offSet}:{})});
     }
-    result.push({turn:t.turn,boards,pairs,choices,
+    result.push({turn:t.turn,boards,pairs,choices,incoming:incomingThreats(t,side,opp,input.sheets,imported),
       observed_move_order:t.events.filter(e=>e.kind==="move").map(e=>({slot:e.slot,species:e.species,move:e.move,
         base_priority:moveData(e.move)?moveData(e.move).priority||0:null})),
       trick_room:t.start_context.field_effects.includes("Trick Room")});
@@ -210,4 +298,4 @@ if(require.main===module){
   process.stdin.on("end",()=>{try{const input=JSON.parse(s);process.stdout.write(JSON.stringify(input.operation==="team"?{team:parseTeam(input.team)}:analyze(input)));}
     catch(e){if(e instanceof TeamError){process.stdout.write(JSON.stringify({team_error:e.message}));return;}process.stderr.write("Mechanics analysis unavailable\n");process.exitCode=1;}});
 }
-module.exports={analyze,battleSet,megaPreview,effectiveness,speedRange,speedOrder,damageScenario,gen,species,moveData};
+module.exports={analyze,incomingThreats,battleSet,megaPreview,effectiveness,speedRange,speedOrder,damageScenario,gen,species,moveData};

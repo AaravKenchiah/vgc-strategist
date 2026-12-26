@@ -101,6 +101,7 @@ class Timeline:
         self.side = perspective
         self.mechanics = mechanics
         self.held_items = {}
+        self.mechanics_move_count = 0
         self.active = {}
         self.turns = []
         self.turn = None
@@ -183,6 +184,7 @@ class Timeline:
     def event_line(self, kind, a):
         if kind == "turn":
             self.close_turn()
+            self.mechanics_move_count = 0
             self.turn = {"turn": int(a[0]), "start": self.snapshot(), "start_context": self.context(), "events": [],
                          "review_points": []}
         elif kind in ("switch", "drag"):
@@ -194,7 +196,8 @@ class Timeline:
             if self.mechanics:
                 pokemon.observed = {"item": self.held_items.get((s[:2], pokemon.species)),
                                     "item_lost_this_entry": False, "ability": None,
-                                    "ability_uncertain": False}
+                                    "ability_uncertain": False,
+                                    "entry_turn": 1 if self.turn is None else None}
             self.active[s] = pokemon
             self.event("entry", slot=s, species=pokemon.species, forced_drag=kind == "drag",
                        hp_fraction=pokemon.hp_fraction)
@@ -335,8 +338,11 @@ class Timeline:
                 s, mon = self.actor(target)
                 before = mon.hp_fraction
                 mon.hp(condition)
+                # Untagged damage is only a candidate for direct attribution;
+                # consumers must still verify a uniquely matching move/target.
+                evidence = {"direct": kind == "-damage" and len(a) == 2} if self.mechanics else {}
                 self.event(kind[1:], slot=s, species=mon.species, previous_hp_fraction=before,
-                           hp_fraction=mon.hp_fraction)
+                           hp_fraction=mon.hp_fraction, **evidence)
         elif kind in ("-status", "-curestatus"):
             s, mon = self.actor(a[0])
             if a[1] not in STATUSES:
@@ -352,9 +358,16 @@ class Timeline:
             # A target can be absent, a side, or a specific slot. Never infer all targets.
             target = SLOT.fullmatch(a[2]) if len(a) > 2 else None
             move = label(a[1])
+            # Optional calculator gets the state just before the logged action,
+            # never the subsequent damage, crit, reveal or outcome.
+            if self.mechanics:
+                self.mechanics_move_count += 1
+                if self.mechanics_move_count > 24:
+                    raise ParseError("mechanics action snapshot limit")
+            evidence = {"move_start": self.snapshot(), "move_context": self.context()} if self.mechanics else {}
             self.prior_moves[s[:2]][move] += 1
             self.event("move", slot=s, species=mon.species, move=move,
-                       target_slot=target[1] if target else None)
+                       target_slot=target[1] if target else None, **evidence)
         elif kind in ("-miss", "-fail", "-immune", "cant", "-crit", "-block"):
             # These reference different roles by event type. Do not assign a missed
             # target or crit to a specific prior action without reliable causality.

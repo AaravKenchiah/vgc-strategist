@@ -265,3 +265,10 @@ updated: 2026-12-25
 - Separate optional current-item/ability timeline preserves observed item state across switching and resets entry-scoped Unburden. Known nature narrows speed even without SP. Observed Mega forms and pre-turn compatible-stone previews use Mega stats, nature/SP and Mega ability. Hyper Voice now has single-target or spread scenarios and calculated effective type. Base priority comparisons are explicitly retrospective; Assault Vest restricts status selections conditionally while held, but its defense modifier is still missing.
 - Private uploaded replay smoke: turn 7 Sneasler's logged White Herb loss plus imported Unburden and paralysis gave 140–172 conditional speed; the observed Extreme Speed has base priority +2 versus Close Combat 0. BO1 probabilities exactly unchanged. No private team/replay contents committed and no AWS resources or costs added.
 - Tests: 98 Python discovered, 91 passed, seven optional skips; 15 calculator and nine frontend JavaScript tests passed. Real browser rendering remains unverified here. Next implement opponent stat scenarios, validate Assault Vest defense and other dynamic priority/ability modifiers; then train matchup-aware win probabilities on temporally separated data before evaluating legal alternative actions and coaching.
+
+
+### Parallel analyzer development
+
+- Incoming normal/critical damage comparisons, narrow Assault Vest defense adapter and action-time observations; private uploaded replay verified with conditional attacker builds. No private replay or team committed.
+- Offline matchup ablation: BO1 Brier 0.17807 to 0.16897, BO3 0.18137 to 0.18335. Neither grouped interval excludes zero. Keep current serving models.
+- Standalone bounded alternative-action simulator and synthetic example; real replay integration deferred until legal-action and damage contracts can be validated. No AWS changes or spending.

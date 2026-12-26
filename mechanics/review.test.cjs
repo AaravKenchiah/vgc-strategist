@@ -109,3 +109,80 @@ test("Mega preview is a pre-turn stone-conditioned scenario, not a future reveal
   assert.equal(megaPreview(m,dex,ctx({mega_observed:{p1:true,p2:false}}),"p1",team,state),null);
   assert.equal(megaPreview(m,dex,c,"p1",team,{...state,item:""}),null);
 });
+
+test("incoming uses action-time board, observed crit and direct hit; compares conditional offensive builds",()=>{
+  const {incomingThreats}=require("./review.cjs");
+  const own=mon("Sneasler",{hp_fraction:1}),foe=mon("Arcanine-Hisui",{boosts:{atk:0,def:0,spa:0,spd:0,spe:0}});
+  const action={p1a:mon("Sneasler",{hp_fraction:.65,boosts:{atk:0,def:-2,spa:0,spd:0,spe:0}}),
+    p2a:mon("Arcanine-Hisui",{boosts:{atk:-1,def:0,spa:0,spd:0,spe:0}})};
+  const move={kind:"move",slot:"p2a",species:"Arcanine-Hisui",move:"Extreme Speed",target_slot:"p1a",move_start:action,move_context:ctx()};
+  const damage={kind:"damage",slot:"p1a",species:"Sneasler",direct:true,previous_hp_fraction:.65,hp_fraction:0};
+  const events=[move,{kind:"signal",signal:"crit",slot:"p1a",species:"Sneasler"},damage];
+  const t={turn:3,start:{p1a:own,p2a:foe},start_context:ctx(),events};
+  const set={species:"Sneasler",ability:"Unburden",item:"",nature:"Adamant",sp:{hp:2,def:32,spe:32}};
+  const [r]=incomingThreats(t,"p1","p2",{p1:[],p2:[]},new Map([["sneasler",set]]));
+  assert.equal(r.state_basis,"before observed move");
+  assert.equal(r.hp_fraction,.65);
+  assert.deepEqual(r.observed_damage,{before:.65,after:0});
+  assert.equal(r.observed_critical,true);
+  assert.equal(r.defender_assumption,"Supplied SP and nature");
+  assert.equal(r.scenarios.length,2);
+  assert.equal(r.scenarios[0].label,"Neutral 0 Atk SP");
+  assert.ok(r.scenarios[0].critical.min_hp>r.scenarios[0].normal.min_hp);
+  assert.ok(r.scenarios[1].normal.max_hp>r.scenarios[0].normal.max_hp);
+  assert.ok(["below","overlap","at_or_above"].includes(r.scenarios[0].critical.ko));
+  const [ambiguous]=incomingThreats({...t,events:[...events,damage]},"p1","p2",{p1:[],p2:[]},new Map());
+  assert.equal(ambiguous.observed_critical,null);
+  assert.equal(ambiguous.observed_damage,undefined);
+  const [tagged]=incomingThreats({...t,events:[move,{...damage,direct:false}]},"p1","p2",{p1:[],p2:[]},new Map());
+  assert.equal(tagged.observed_damage,undefined);
+  const [reentered]=incomingThreats({...t,events:[move,{kind:"entry",slot:"p1a",species:"Sneasler"},damage]},"p1","p2",{p1:[],p2:[]},new Map());
+  assert.equal(reentered.observed_damage,undefined);
+});
+test("Assault Vest adapter matches reference defense modifier on audited cases, preserves physical and disabled item behavior",()=>{
+  const {Pokemon,Move,Field,calculate}=require("@smogon/calc");
+  const {calculateDefenseSMSSSV}=require("@smogon/calc/dist/mechanics/gen789");
+  const {calculateWithDefenseItem}=require("./defense.cjs");
+  const {gen}=require("./champions.cjs");
+  const a=new Pokemon(gen,"Heatran",{nature:"Modest",evs:{spa:32},ability:"No Ability"});
+  for(const spd of [-6,-2,0,1,2,6]){
+    const d=new Pokemon(gen,"Rillaboom",{nature:"Careful",evs:{hp:32,spd:32},ability:"No Ability",item:"Assault Vest",boosts:{spd}});
+    const original=d.rawStats.spd;
+    const f=new Field({gameType:"Doubles"});
+    for(const isCrit of [false,true]){
+      const m=new Move(gen,"Flamethrower",{isCrit});
+      const result=calculateWithDefenseItem(gen,a,d,m,f);
+      assert.equal(result.defender.rawStats.spd,calculateDefenseSMSSSV(gen,a,d,m,f,{},isCrit));
+      assert.ok(result.range()[1]<calculate(gen,a,d,m,f).range()[1]);
+      assert.equal(d.rawStats.spd,original,"adapter must not mutate caller stats");
+    }
+    const physical=new Move(gen,"Close Combat");
+    assert.deepEqual(calculateWithDefenseItem(gen,a,d,physical,f).range(),calculate(gen,a,d,physical,f).range());
+    const room=new Field({isMagicRoom:true});
+    assert.deepEqual(calculateWithDefenseItem(gen,a,d,new Move(gen,"Flamethrower"),room).range(),calculate(gen,a,d,new Move(gen,"Flamethrower"),room).range());
+    assert.equal(calculateWithDefenseItem(gen,a,d,new Move(gen,"Flamethrower"),new Field({isWonderRoom:true})),null);
+  }
+  const rock=new Pokemon(gen,"Tyranitar",{item:"Assault Vest",ability:"No Ability"});
+  assert.equal(calculateWithDefenseItem(gen,a,rock,new Move(gen,"Flamethrower"),new Field({weather:"Sand"})),null);
+});
+test("observed Assault Vest and item loss affect incoming special scenario only",()=>{
+  const {incomingThreats}=require("./review.cjs");
+  const start={p1a:mon("Rillaboom",{hp_fraction:1}),p2a:mon("Heatran")};
+  const t={turn:1,start,start_context:ctx(),events:[{kind:"move",slot:"p2a",species:"Heatran",move:"Flamethrower",target_slot:"p1a"}]};
+  const imported=new Map([["rillaboom",{species:"Rillaboom",ability:"Grassy Surge",item:"Assault Vest",nature:"Careful",sp:{hp:32,spd:32}}]]);
+  const simulate=turn=>incomingThreats(turn,"p1","p2",{p1:[],p2:[]},imported)[0];
+  const vest=simulate(t);
+  assert.equal(vest.defender_item,"Assault Vest");
+  const lost=simulate({...t,start:{...start,p1a:{...start.p1a,observed:{item:""}}}});
+  assert.equal(lost.defender_item,"");
+  assert.ok(vest.scenarios[0].normal.max_hp<lost.scenarios[0].normal.max_hp);
+  assert.ok(vest.scenarios[0].critical.max_hp<lost.scenarios[0].critical.max_hp);
+});
+test("opening entrant Fake Out is flagged after opening turn without claiming later switch-in age",()=>{
+  const make=(turn,entry_turn)=>({turn,start:{p1a:mon("Sneasler",{observed:{entry_turn}}),p2a:mon("Arcanine-Hisui")},events:[],start_context:ctx()});
+  const result=analyze({perspective:"p1",sheets:{p1:[{species:"Sneasler",moves:["Fake Out"]}],p2:[]},
+    turns:[make(1,1),make(2,1),make(3,null)]});
+  assert.equal(result[0].choices[0].options[0].restriction,undefined);
+  assert.match(result[1].choices[0].options[0].restriction,/first turn/);
+  assert.equal(result[2].choices[0].options[0].restriction,undefined);
+});

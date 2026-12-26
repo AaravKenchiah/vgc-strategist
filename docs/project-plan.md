@@ -65,10 +65,13 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [x] Import Showdown team exports, save named browser-local profiles, match replay preview and calculate supplied-set scenarios.
 - [x] Repair reported M-D imports with a verified targeted catalog supplement and whitespace-tolerant parsing.
 - [x] Add a separate observed item/ability timeline, entry-scoped Unburden, compatible Mega previews, and base-priority retrospective comparisons.
-- [ ] Validate remaining dynamic item/ability effects (including Assault Vest defense), enemy-set damage uncertainty, effective priority, and type changes.
-- [ ] Train and evaluate matchup-aware win features (species, typing, speed, threats) using a separate temporal holdout.
+- [x] Add bounded incoming normal/critical damage and Assault Vest defense scenarios with parity tests.
+- [ ] Validate against live Champions results; expand remaining dynamic item/ability effects, effective priority, and type changes.
+- [x] Run initial matchup-aware ablation on previously explored temporal holdouts; see [[Matchup Model]].
+- [ ] Evaluate candidate with improved dex coverage on a fresh untouched holdout.
 - [ ] Validate richer battle-state semantics, legal actions, damage calculations, hidden information and random effects.
-- [ ] Compare alternative decisions with uncertainty before introducing mistake/blunder ratings or coaching recommendations.
+- [x] Implement bounded standalone fixed-damage action comparison; see [[Alternative Simulation]].
+- [ ] Validate legal replay actions and damage inputs before integrating alternative decision comparisons or coaching ratings.
 - [ ] Generate legal paired moves, switches, targets and plausible opponent responses; separate bad luck from strategic mistakes in coaching.
 
 The January 18 target is a usable retrospective review MVP with transparent evidence and exploratory probability estimates. Full counterfactual move grading is a stretch goal, not a prerequisite for delivery.

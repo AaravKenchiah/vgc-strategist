@@ -186,8 +186,8 @@ function renderMechanics(t){
   $("mechanics-title").textContent="Turn "+t.turn+" matchup and move analysis";
   $("mechanics-status").textContent=meta.available?(meta.team_matched?"Imported roster matched · opponent set unknown · separate from win model":"Champions calculator · separate from the win-probability model"):meta.reason;
   if(!m)return;
-  const stats=$("mechanics-stats"),pairs=$("mechanics-pairs"),choices=$("mechanics-choices"),order=$("mechanics-order");
-  stats.replaceChildren();pairs.replaceChildren();choices.replaceChildren();order.replaceChildren();
+  const stats=$("mechanics-stats"),pairs=$("mechanics-pairs"),choices=$("mechanics-choices"),order=$("mechanics-order"),incoming=$("mechanics-incoming");
+  stats.replaceChildren();pairs.replaceChildren();choices.replaceChildren();order.replaceChildren();incoming.replaceChildren();
   for(const x of m.boards){
     const card=el("div",undefined,"mechanics-card");
     card.append(el("strong",(x.slot.startsWith(report.perspective)?"Your ":"Opponent ")+x.species));
@@ -219,6 +219,33 @@ function renderMechanics(t){
     order.append(el("p",(i+1)+". "+(a.slot.startsWith(report.perspective)?"Your ":"Opponent ")+a.species+" · "+a.move+" · base priority "+(a.base_priority??"?"),"hint"));
   }
   if(!m.observed_move_order?.length)order.append(el("p","No logged moves in this turn.","hint"));
+  for(const attack of m.incoming||[]){
+    const card=el("div",undefined,"mechanics-card");
+    card.append(el("strong",attack.attacker+" · "+attack.move+" → "+attack.defender));
+    card.append(el("p",(attack.state_basis||"Turn-start scenario")+(Number.isFinite(attack.hp_fraction)?" · Defender HP: "+(attack.hp_fraction*100).toFixed(1)+"%":""),"hint"));
+    if(attack.observed_critical===true)card.append(el("p","Critical hit recorded in the associated damage evidence.","hint"));
+    if(attack.observed_damage&&Number.isFinite(attack.observed_damage.before)&&Number.isFinite(attack.observed_damage.after))
+      card.append(el("p","Recorded HP: "+(attack.observed_damage.before*100).toFixed(1)+"% → "+(attack.observed_damage.after*100).toFixed(1)+"%","hint"));
+    if(attack.attacker_item!==undefined||attack.attacker_ability!==undefined){
+      card.append(el("p","Attacker scenario: "+(attack.attacker_ability||"no ability modifier")+" · "+(attack.attacker_item||"no item modifier"),"hint"));
+    }
+    if(attack.defender_assumption)card.append(el("p",attack.defender_assumption,"hint"));
+    if(attack.unavailable)card.append(el("p",attack.unavailable,"hint"));
+    for(const scenario of attack.scenarios||[]){
+      const line=el("div",undefined,"move-option");
+      line.append(el("strong",scenario.label));
+      const comparison={below:"range below displayed HP",overlap:"range overlaps displayed HP",at_or_above:"range reaches displayed HP",unknown:"HP comparison unavailable"};
+      const range=(label,d)=>{
+        if(!d)return label+": unavailable";
+        return label+": "+d.min.toFixed(1)+"–"+d.max.toFixed(1)+"% of full HP"+(comparison[d.ko]?" · "+comparison[d.ko]:"");
+      };
+      line.append(el("p",range("Normal hit",scenario.normal)),el("p",range("Critical hit",scenario.critical)));
+      if(scenario.assumptions)line.append(el("p",scenario.assumptions,"hint"));
+      card.append(line);
+    }
+    incoming.append(card);
+  }
+  if(!m.incoming?.length)incoming.append(el("p","No supported explicitly targeted opponent attack recorded in this turn.","hint"));
   for(const x of m.choices){
     const card=el("div",undefined,"mechanics-card mechanics-option");
     card.append(el("strong",x.species));

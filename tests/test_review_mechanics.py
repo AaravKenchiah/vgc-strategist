@@ -134,3 +134,47 @@ class DynamicMechanicsTests(unittest.TestCase):
                                          for slot, mon in b[key].items()})
             self.assertEqual(a["start_context"], b["start_context"])
         self.assertNotIn("Private nickname", json.dumps(mechanics.turns))
+
+    def test_move_snapshot_is_pre_action_and_damage_tags_remain_separate(self):
+        from src.replay_review import Timeline
+        timeline = Timeline("p1", mechanics=True)
+        baseline = Timeline("p1")
+        logs = [
+            "|start|", "|switch|p1a: Player|Sneasler, L50|100/100",
+            "|switch|p2a: Opponent|Arcanine-Hisui, L50|100/100",
+            "|turn|1", "|-boost|p2a: Opponent|atk|1",
+            "|move|p2a: Opponent|Extreme Speed|p1a: Player",
+            "|-crit|p1a: Player", "|-damage|p1a: Player|35/100",
+            "|-damage|p2a: Opponent|90/100|[from] item: Life Orb",
+            "|turn|2", "|win|A",
+        ]
+        for line in logs:
+            timeline.feed(line)
+            baseline.feed(line)
+        events = timeline.turns[0]["events"]
+        move = next(e for e in events if e["kind"] == "move")
+        self.assertEqual(move["target_slot"], "p1a")
+        self.assertEqual(move["move_start"]["p1a"]["hp_fraction"], 1)
+        self.assertEqual(move["move_start"]["p2a"]["boosts"]["atk"], 1)
+        self.assertEqual(timeline.turns[0]["start"]["p2a"]["boosts"]["atk"], 0)
+        self.assertEqual(move["move_start"]["p1a"]["observed"]["entry_turn"], 1)
+        self.assertEqual(move["move_context"]["prior_move_counts"]["p2"], {})
+        self.assertEqual([e["direct"] for e in events if e["kind"] == "damage"], [True, False])
+        self.assertNotIn("move_start", next(e for e in baseline.turns[0]["events"] if e["kind"] == "move"))
+
+    def test_mechanics_action_snapshot_limit_is_opt_in(self):
+        from src.replay_review import Timeline
+        from src.replay_parser import ParseError
+        base, mechanics = Timeline("p1"), Timeline("p1", mechanics=True)
+        lines = ["|start|", "|switch|p1a: A|Sneasler, L50|100/100",
+                 "|switch|p2a: B|Arcanine-Hisui, L50|100/100", "|turn|1"]
+        for line in lines:
+            base.feed(line)
+            mechanics.feed(line)
+        for _ in range(24):
+            line = "|move|p2a: B|Extreme Speed|p1a: A"
+            base.feed(line)
+            mechanics.feed(line)
+        base.feed(line)
+        with self.assertRaisesRegex(ParseError, "snapshot limit"):
+            mechanics.feed(line)
