@@ -1,0 +1,44 @@
+"use strict";
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const {analyze}=require("./review.cjs");
+const mon=(species,ability)=>({species,hp_fraction:1,fainted:false,status:null,
+  boosts:{atk:0,def:0,spa:0,spd:0,spe:0,accuracy:0,evasion:0},
+  observed:{ability,item:"",item_lost_this_entry:false,ability_uncertain:false,entry_turn:1}});
+const start={p1a:mon("Salamence","Intimidate"),p1b:mon("Garchomp","Rough Skin"),
+  p2a:mon("Dragonite","Multiscale"),p2b:mon("Talonflame","Flame Body")};
+const context={weather:null,field_effects:[],side_effects:{p1:[],p2:[]},mega_observed:{p1:false,p2:false}};
+const sheets={p1:[{species:"Salamence",ability:"Intimidate",item:"",moves:["Dragon Claw","Protect"]},
+  {species:"Garchomp",ability:"Rough Skin",item:"",moves:["Dragon Claw","Protect"]}],
+  p2:[{species:"Dragonite",ability:"Multiscale",item:"",moves:["Extreme Speed","Protect"]},
+    {species:"Talonflame",ability:"Flame Body",item:"",moves:["Aerial Ace","Protect"]}]};
+const t=(turn,events=[])=>({turn,start,start_context:context,events});
+const move=(slot,species,name,target_slot)=>({kind:"move",slot,species,move:name,target_slot});
+const input=turns=>({perspective:"p1",sheets,turns});
+test("integrated decision results are invariant to selected-turn and future actions",()=>{
+  const a=analyze(input([t(1,[move("p2a","Dragonite","Extreme Speed","p1a")]),t(2)]));
+  const b=analyze(input([t(1,[move("p2a","Dragonite","Hydro Pump","p1b")]),t(2,[move("p1a","Salamence","Earthquake","p2a")]),t(3)]));
+  for(const key of ["action_evidence","joint_scenarios"]){
+    assert.ok(a[0][key]);
+    assert.deepEqual(a[0][key],b[0][key]);
+  }
+  assert.ok(a[0].action_evidence.actors.length>=2);
+  assert.notEqual(b[0].observed_move_order[0].move,a[0].observed_move_order[0].move);
+});
+test("closed-sheet current-turn moves do not become candidates until a later turn",()=>{
+  const r=analyze({...input([t(1,[move("p2a","Dragonite","Extreme Speed","p1a")]),t(2)]),
+    sheets:{p1:sheets.p1,p2:[{species:"Dragonite",moves:[]},{species:"Talonflame",moves:[]}]}});
+  const opponentMoves=i=>r[i].action_evidence.actors.find(a=>a.slot==="p2a")?.actions||[];
+  assert.ok(!opponentMoves(0).some(a=>a.move==="Extreme Speed"));
+  assert.ok(opponentMoves(1).some(a=>a.move==="Extreme Speed"&&a.source==="earlier observed"));
+  assert.equal(r[0].joint_scenarios.available,false);
+});
+test("supported decision board offers bounded paired profiles through review integration",()=>{
+  const only={p1a:mon("Dragonite","Inner Focus"),p2a:mon("Salamence","Intimidate")};
+  const known={p1:[{species:"Dragonite",moves:["Extreme Speed","Protect"]}],
+    p2:[{species:"Salamence",moves:["Dragon Claw","Protect"]}]};
+  const [r]=analyze({perspective:"p1",sheets:known,turns:[{turn:1,start:only,start_context:context,events:[]}]});
+  assert.equal(r.joint_scenarios.available,true,r.joint_scenarios.reason);
+  assert.equal(r.joint_scenarios.choices.length,2);
+  assert.ok(r.joint_scenarios.choices.every(c=>c.responses.length===2));
+});

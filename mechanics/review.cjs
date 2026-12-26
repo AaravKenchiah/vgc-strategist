@@ -5,6 +5,8 @@ const {gen}=require("./champions.cjs");
 const {parseTeam,matchTeam,TeamError}=require("./team.cjs");
 const {calculateWithOffenseItem,CHOICE_ITEMS}=require("./offense.cjs");
 const {buildReplayAlternatives}=require("./replay_alternatives.cjs");
+const {buildActionEvidence}=require("./action_evidence.cjs");
+const {buildReplayJoint}=require("./replay_joint.cjs");
 const {basePriority,category,priorityDetail,priorityPrevention,weatherSpeedDetail,DIRECT_STATUS}=require("./priority.cjs");
 const WEATHER = {SunnyDay:"Sun",RainDance:"Rain",Sandstorm:"Sand",Snowscape:"Snow",Hail:"Hail",
   DesolateLand:"Harsh Sunshine",PrimordialSea:"Heavy Rain",DeltaStream:"Strong Winds"};
@@ -249,7 +251,7 @@ function sheetMoves(sheets,side,dex){
 function analyze(input) {
   const side=input.perspective,opp=side==="p1"?"p2":"p1",seen={p1:new Map(),p2:new Map()};
   const imported=input.team?matchTeam(parseTeam(input.team),input.sheets[side]):new Map();
-  const result=[];
+  const result=[],priorTurns=[];
   for(const t of input.turns){
     const active=Object.entries(t.start).filter(([,m])=>!m.fainted);
     const evidence=stateEvidence(t.start,input.sheets,imported,side);
@@ -353,7 +355,14 @@ function analyze(input) {
         base_priority:detail.base,priority_detail:detail})),
       trick_room:t.start_context.field_effects.includes("Trick Room")};
     row.alternatives=buildReplayAlternatives(t,row,side);
+    // The counterfactual adapter receives only the start snapshot and earlier
+    // turns. Do not pass current events, incoming/threat observations, outcome,
+    // or retrospective options from this turn to either new component.
+    const decisionTurn={turn:t.turn,start:t.start,start_context:t.start_context};
+    row.action_evidence=buildActionEvidence(decisionTurn,input.sheets,imported,side,priorTurns);
+    row.joint_scenarios=buildReplayJoint(decisionTurn,row.action_evidence,side);
     result.push(row);
+    priorTurns.push({turn:t.turn,start:t.start,start_context:t.start_context,events:t.events});
     for(const e of t.events.filter(e=>e.kind==="move")){
       const map=seen[e.slot.slice(0,2)],id=toID(e.species);
       if(!map.has(id))map.set(id,new Set());

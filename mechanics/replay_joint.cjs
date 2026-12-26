@@ -1,0 +1,184 @@
+"use strict";
+// Bounded, pre-turn-only neutral replay scenarios; not actual legal decisions.
+const {Pokemon,Move,Field,calculate,toID}=require("@smogon/calc");
+const {gen}=require("./champions.cjs");
+const {DIRECT}=require("./alternatives.cjs");
+const {compareJointActions,MODE:ENGINE_MODE,LIMITS}=require("./joint_actions.cjs");
+const MODE="replay-neutral-joint-v1";
+const PROFILE_CAP=4;
+const TRANSITION_CAP=20000; // conservative upper bound, per replay turn
+const SOURCES=new Set(["imported team","team sheet","earlier observed"]);
+const STATS=["atk","def","spa","spd","spe"];
+const ZERO={hp:0,atk:0,def:0,spa:0,spd:0,spe:0};
+const WEATHER={SunnyDay:"Sun",RainDance:"Rain",Sandstorm:"Sand",Snowscape:"Snow",Hail:"Hail"};
+const SIDE=new Set(["Tailwind","Reflect","Light Screen","Aurora Veil"]);
+const STATUS=new Set(["","brn","psn","tox"]);
+const ASSUMPTIONS=Object.freeze([
+  "Hypothetical neutral builds on both sides: level 50, Serious nature, zero Stat Points, no held items or abilities, in the observed current species/form. Actual sets (even imported or revealed ones), ability/item effects, including redirection and activation, are deliberately NOT used.",
+  "Each observed HP fraction is rounded to hypothetical maximum HP (minimum one HP for a living actor). These are assumed integers, not exact replay HP or actual set calculations.",
+  "Only supported attacks and Protect from conditional pre-turn evidence are included; PP, move legality, switches, reserves and new Mega Evolution choices are not reconstructed.",
+  "Uses observed standard stat stages, ordinary weather, supported screens, Tailwind and Trick Room. Other recorded field effects and action-disrupting status conditions are withheld. Hidden effects remain unknown.",
+  "Single-target direct damage uses discrete normal and critical rolls. Hydro Pump includes a no-damage miss branch; other attacks assume connection. Protect may succeed or fail. No likelihood is supplied.",
+  "No recoil, healing, redirection, retargeting, forced replacement, item/ability triggers, or end-of-turn effects. Future damage rolls remain fixed; these are not predictions of the actual next turn.",
+  "At most four deterministically sampled paired choices per side, possibly fewer for the computation bound. Omitted choices and all unknown/unsupported actions are unexamined, not ranked; no opponent response is inferred from this turn's events."
+]);
+const emptyEnumeration=()=>({own_total:0,opponent_total:0,own_included:0,opponent_included:0,omitted_own:0,omitted_opponent:0});
+const isInt=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+const slot=s=>typeof s==="string"&&/^p[12][ab]$/.test(s);
+const id=s=>typeof s==="string"?toID(s):"";
+const arrayOfStrings=x=>Array.isArray(x)&&x.every(e=>typeof e==="string");
+const validBoosts=m=>STATS.every(k=>isInt(m.boosts?.[k],-6,6))&&
+  ["evasion","accuracy"].every(k=>m.boosts?.[k]===0);
+function contextOf(turn){
+  const c=turn?.start_context;
+  if(!c||!(c.weather===null||c.weather===" "||c.weather===""||
+    (typeof c.weather==="string"&&Object.hasOwn(WEATHER,c.weather)))||
+    !arrayOfStrings(c.field_effects)||c.field_effects.some(e=>e!=="Trick Room")||
+    !["p1","p2"].every(s=>arrayOfStrings(c.side_effects?.[s])&&c.side_effects[s].every(e=>SIDE.has(e))))return null;
+  return c;
+}
+function makeMon(actor){
+  return new Pokemon(gen,actor.species,{level:50,nature:"Serious",evs:{...ZERO},
+    ability:"No Ability",item:"",boosts:{...actor.boosts},status:actor.status});
+}
+function sideField(effects){
+  return {isReflect:effects.includes("Reflect"),isLightScreen:effects.includes("Light Screen"),
+    isAuroraVeil:effects.includes("Aurora Veil"),isTailwind:effects.includes("Tailwind")};
+}
+function outcomes(attacker,defender,move,context){
+  const rolls=[];
+  for(const critical of [false,true]){
+    const a=makeMon(attacker),d=makeMon(defender);
+    const result=calculate(gen,a,d,new Move(gen,move,{isCrit:critical}),
+      new Field({gameType:"Doubles",weather:WEATHER[context.weather],
+        attackerSide:sideField(context.side_effects[attacker.side]),defenderSide:sideField(context.side_effects[defender.side])}));
+    const values=Array.isArray(result.damage)?result.damage:[result.damage];
+    if(!values.length||!values.every(v=>isInt(v,0,LIMITS.damage)))return null;
+    // A type immunity is zero in either case. For nonzero outcomes verify the
+    // calculator actually honored the requested critical-hit branch.
+    if(values.some(x=>x>0)&&!!result.rawDesc?.isCritical!==critical)return null;
+    rolls.push(...values);
+  }
+  if(id(move)==="hydropump")rolls.push(0);
+  const distinct=[...new Set(rolls)].sort((a,b)=>a-b);
+  return distinct.length<=LIMITS.rolls?distinct:null;
+}
+function* product(lists,i=0,prefix=[]){
+  if(i===lists.length){yield prefix;return;}
+  for(const a of lists[i])yield* product(lists,i+1,[...prefix,a]);
+}
+function sampled(profiles,n){
+  if(n===1)return [profiles[0]];
+  return Array.from({length:n},(_,i)=>profiles[Math.floor(i*(profiles.length-1)/(n-1))]);
+}
+function profileBound(p,q,board){
+  // Exact neutral effective speeds: order uncertainty only comes from ties.
+  // Each prefix of a feasible order has no more states than its branch product.
+  const actions=[...p.actions,...q.actions],ties=new Map();
+  for(const a of actions){
+    const k=a.effective_priority+":"+board.get(a.slot).speed.min;
+    ties.set(k,(ties.get(k)||0)+1);
+  }
+  let orders=1;for(const n of ties.values())for(let i=2;i<=n;i++)orders*=i;
+  const branches=actions.map(a=>a.kind==="protect"?a.success_outcomes.length:
+    new Set(a.damage_by_target[a.target_slot].map(x=>Math.max(0,board.get(a.target_slot).hp-x))).size)
+    .sort((a,b)=>b-a);
+  let product=1,prefixSum=0;
+  for(const n of branches){product*=n;prefixSum+=product;}
+  return orders*(prefixSum+product);
+}
+function workBound(own,opp,board){
+  let n=0;for(const p of own)for(const q of opp){n+=profileBound(p,q,board);if(n>TRANSITION_CAP)return n;}
+  return n;
+}
+function buildReplayJoint(turn,actionEvidence,perspective){
+  let enumeration=emptyEnumeration();
+  const unavailable=reason=>({available:false,mode:MODE,reason,assumptions:[...ASSUMPTIONS],
+    roster:[],choices:[],enumeration});
+  try{
+    if(!["p1","p2"].includes(perspective)||!turn?.start||!actionEvidence?.available||
+      actionEvidence.mode!=="preturn-conditional-evidence"||!Array.isArray(actionEvidence.actors))
+      return unavailable("No aligned conditional pre-turn action evidence.");
+    const context=contextOf(turn);
+    if(!context)return unavailable("Unknown or unsupported recorded weather, field or side effect in this turn.");
+    const board=new Map();
+    for(const [s,m] of Object.entries(turn.start)){
+      if(!slot(s)||!m)return unavailable("Incomplete active board.");
+      if(m.fainted===true||m.hp_fraction===0)continue;
+      if(typeof m.hp_fraction!=="number"||!(m.hp_fraction>0&&m.hp_fraction<=1))
+        return unavailable("Missing active Pokémon HP fraction.");
+      if(!validBoosts(m))return unavailable("Missing or unsupported stat, accuracy or evasion stages.");
+      if(!STATUS.has(m.status??""))return unavailable("A recorded status condition can interrupt actions or alter speed; unsupported.");
+      const dex=gen.species.get(id(m.species));
+      if(!dex)return unavailable("An active species or form is absent from the Champions catalog.");
+      const side=s.slice(0,2),actor={id:s,slot:s,side,species:dex.name,hp_fraction:m.hp_fraction,
+        boosts:Object.fromEntries(STATS.map(k=>[k,m.boosts[k]])),status:m.status??""};
+      const neutral=makeMon(actor),max_hp=neutral.maxHP();
+      const hp=Math.max(1,Math.round(max_hp*m.hp_fraction));
+      const b=actor.boosts.spe;
+      const effective=Math.max(1,Math.floor(neutral.rawStats.spe*(b>=0?(2+b)/2:2/(2-b))))*
+        (context.side_effects[side].includes("Tailwind")?2:1);
+      if(!isInt(max_hp,1,LIMITS.hp)||!isInt(hp,1,max_hp)||!isInt(effective,1,LIMITS.speed))
+        return unavailable("Neutral HP or speed could not be constructed.");
+      board.set(s,{...actor,hp,max_hp,speed:{min:effective,max:effective}});
+    }
+    if(!["p1","p2"].every(s=>[...board.keys()].some(k=>k.startsWith(s))))
+      return unavailable("Both sides require a living active Pokémon.");
+    const lists=new Map();
+    for(const a of [...board.values()].sort((a,b)=>a.slot.localeCompare(b.slot))){
+      const aligned=actionEvidence.actors.filter(e=>e.slot===a.slot&&id(e.species)===id(a.species));
+      if(aligned.length!==1||!Array.isArray(aligned[0].actions)||aligned[0].actions.length>128)
+        return unavailable("Missing or oversized action evidence for an active Pokémon.");
+      const seen=new Set(),actions=[];
+      for(const e of aligned[0].actions){
+        if(e?.status!=="conditional"||!SOURCES.has(e.source))continue;
+        const mid=id(e.move),m=gen.moves.get(mid);
+        if(!m||((e.kind!=="protect"||mid!=="protect")&&(e.kind!=="attack"||!DIRECT.has(mid))))continue;
+        if(e.kind==="attack"&&(!board.has(e.target_slot)||e.target_slot.startsWith(a.side)))continue;
+        if(e.kind==="protect"&&e.target_slot!=null&&e.target_slot!==a.slot)continue;
+        const key=mid+":"+(e.kind==="attack"?e.target_slot:a.slot);
+        if(seen.has(key))continue;
+        seen.add(key);
+        const priority=m.priority??0;
+        if(!isInt(priority,-7,7))continue;
+        const action={slot:a.slot,eligible:true,kind:e.kind,move:m.name,effective_priority:priority};
+        if(e.kind==="protect"){
+          actions.push({...action,success_outcomes:[true,false]});continue;
+        }
+        const damage=outcomes(a,board.get(e.target_slot),m.name,context);
+        if(!damage)continue;
+        actions.push({...action,target_slot:e.target_slot,damage_by_target:{[e.target_slot]:damage}});
+      }
+      actions.sort((x,y)=>(id(x.move)+":"+(x.target_slot??"")).localeCompare(id(y.move)+":"+(y.target_slot??"")));
+      if(!actions.length)return unavailable("At least one living active Pokémon has no supported conditional direct attack or Protect.");
+      lists.set(a.slot,actions);
+    }
+    const opp=perspective==="p1"?"p2":"p1";
+    const profiles=s=>[...product([...lists].filter(([k])=>k.startsWith(s)).map(([,a])=>a))]
+      .map((actions,i)=>({id:s+"-choice-"+(i+1),actions}));
+    const allOwn=profiles(perspective),allOpp=profiles(opp);
+    enumeration={...enumeration,own_total:allOwn.length,opponent_total:allOpp.length,
+      omitted_own:allOwn.length,omitted_opponent:allOpp.length};
+    if(allOwn.length<2)return unavailable("Fewer than two supported paired choices are known for the selected side.");
+    if(!allOpp.length)return unavailable("No supported paired opponent response is known before the turn.");
+    let n=Math.min(PROFILE_CAP,allOwn.length),m=Math.min(PROFILE_CAP,allOpp.length);
+    let own,other;
+    for(;;){
+      own=sampled(allOwn,n);other=sampled(allOpp,m);
+      if(workBound(own,other,board)<=TRANSITION_CAP)break;
+      if(m>1&&(m>=n||n===2))m--;
+      else if(n>2)n--;
+      else return unavailable("Conditional damage branches exceed the bounded per-turn scenario budget; no partial result.");
+    }
+    const roster=[...board.values()].sort((a,b)=>a.slot.localeCompare(b.slot))
+      .map(({boosts,status,...a})=>a);
+    const compared=compareJointActions({mode:ENGINE_MODE,fixed_effects_confirmed:true,
+      perspective,trick_room:context.field_effects.includes("Trick Room"),roster,
+      own_choices:own,opponent_choices:other});
+    if(!compared.available)return unavailable(compared.reason||"Joint engine declined these scenarios.");
+    enumeration={...enumeration,own_included:n,opponent_included:m,
+      omitted_own:allOwn.length-n,omitted_opponent:allOpp.length-m};
+    return {...compared,mode:MODE,assumptions:[...ASSUMPTIONS,...compared.assumptions],roster,enumeration};
+  }catch{return unavailable("Conditional scenario construction or calculation failed; no result inferred.");}
+}
+module.exports={buildReplayJoint,MODE,PROFILE_CAP,TRANSITION_CAP};

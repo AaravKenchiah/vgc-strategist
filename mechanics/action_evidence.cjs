@@ -1,0 +1,238 @@
+"use strict";
+// Preturn evidence only, never a reconstructed legal action list or simulation.
+const {toID}=require("@smogon/calc");
+const {gen}=require("./champions.cjs");
+const {DIRECT}=require("./alternatives.cjs");
+const {priorityDetail,priorityPrevention}=require("./priority.cjs");
+
+const MODE="preturn-conditional-evidence";
+const LIMITS={prior_turns:500,prior_events:24000,moves_per_actor:24,team_members:6};
+const SIDES=["p1","p2"],CHOICE=new Set(["choiceband","choicespecs","choicescarf"]);
+const LOCKS=new Set(["encore","disable","torment"]);
+const TRAPS=new Set(["meanlook","block","spiderweb","jawlock","fairylock","wrap","bind",
+  "clamp","firespin","sandtomb","whirlpool","infestation","magmastorm"]);
+const ASSUMPTIONS=Object.freeze([
+  "Candidates use only pre-turn imported, sheet or earlier public move evidence. Earlier executed moves are not proof that they are currently selectable.",
+  "No candidate is certified legal. Unknown PP, move locks, effects, trapping, random action failure and hidden battle state are not reconstructed.",
+  "Unknown items and abilities are explicitly treated as absent or neutral in a hypothetical scenario, not as confirmed absent. Known and suspected restrictions are withheld.",
+  "Previously revealed reserves require a prior observed entry and subsequent living switch-out with stable identity. Preview-only members are not assumed brought.",
+  "Only the narrow fixed-damage direct attack allowlist and Protect are enumerated; other moves are not modeled. Switch evidence is for review, not an inferred joint action.",
+  "The current turn's events, later turns and the completed battle outcome are not consulted."
+]);
+const id=x=>typeof x==="string"?toID(x):"";
+const validSlot=x=>typeof x==="string"&&/^p[12][ab]$/.test(x);
+const validHp=x=>typeof x==="number"&&Number.isFinite(x)&&x>=0&&x<=1;
+const activeLiving=m=>m&&id(m.species)&&m.fainted!==true&&m.hp_fraction!==0;
+const knownLiving=m=>activeLiving(m)&&validHp(m.hp_fraction)&&m.hp_fraction>0;
+const identity=(side,s)=>side+":"+id(s);
+const members=(sheets,side)=>Array.isArray(sheets?.[side])?sheets[side]:[];
+const actorOrder=(a,b)=>a.slot.localeCompare(b.slot);
+function uniqueMember(sheets,side,species){
+  const rows=members(sheets,side).filter(x=>id(x?.species)===id(species));
+  return rows.length===1?rows[0]:null;
+}
+function setEvidence(m,side,sheets,imported,perspective){
+  const own=side===perspective?imported?.get(id(m.species)):null;
+  const sheet=uniqueMember(sheets,side,m.species);
+  const exact=own&&id(own.species)===id(m.species)?own:null;
+  const observed=m.observed||{};
+  const item=observed.item!=null?observed.item:exact?.item??sheet?.item??null;
+  const sheetAbility=gen.abilities.get(id(sheet?.ability))?.name||null;
+  const ability=observed.ability_uncertain?null:observed.ability||exact?.ability||sheetAbility;
+  return {set:exact,sheet,item,ability,
+    item_source:observed.item_uncertain?"uncertain":observed.item!=null?"observed":exact?.item!=null?"imported assumption":sheet?.item!=null?"sheet/form assumption":"unknown",
+    ability_source:observed.ability_uncertain?"uncertain":observed.ability?"observed":exact?.ability?"imported/form assumption":sheetAbility?"sheet/form assumption":"unknown"};
+}
+function buildHistory(priorTurns,turnNo){
+  const moves=new Map(),roster=new Map(),slots=new Map(),unsafeSides=new Set();
+  const unstable=new Set();
+  const earlier=[];
+  if(!Array.isArray(priorTurns))return {error:"Prior-turn evidence is not an array."};
+  // Inspect only turn numbers until strictly-earlier membership is established.
+  for(const p of priorTurns)if(Number.isInteger(p?.turn)&&p.turn>0&&p.turn<turnNo)earlier.push(p);
+  if(earlier.length>LIMITS.prior_turns)return {error:"Prior-turn evidence exceeds the bounded history limit."};
+  earlier.sort((a,b)=>a.turn-b.turn);
+  if(earlier.some((p,i)=>i>0&&p.turn===earlier[i-1].turn))
+    return {error:"Prior-turn identity is ambiguous (duplicate turn numbers)."};
+  let eventCount=0,fairyLockAttempt=-1;
+  const record=(slot,species)=>roster.get(identity(slot.slice(0,2),species));
+  function establish(slot,species,hp,fainted,turn){
+    const key=identity(slot.slice(0,2),species),old=roster.get(key);
+    if(old?.fainted&&knownLiving({species,hp_fraction:hp,fainted}))unstable.add(key);
+    if([...slots].some(([other,s])=>other!==slot&&other.slice(0,2)===slot.slice(0,2)&&id(s)===id(species))){
+      unstable.add(key);unsafeSides.add(slot.slice(0,2));
+    }
+    const r={species,hp_fraction:validHp(hp)?hp:null,fainted:fainted===true||hp===0,
+      last_seen_turn:turn,benched:false,switched_out_turn:null,
+      suspects:old?.suspects||new Set(),entry_restrictions:old?.entry_restrictions||new Set()};
+    roster.set(key,r);slots.set(slot,species);
+    return r;
+  }
+  for(const t of earlier){
+    // Earlier snapshots establish observed entry/health, but a snapshot mismatch
+    // alone is not proof of a living switch-out. Only explicit entry events do.
+    const snap=Object.entries(t.start||{}).filter(([s,m])=>validSlot(s)&&id(m?.species));
+    const previous=new Map(slots);slots.clear();
+    for(const [slot,m] of snap){
+      const old=previous.get(slot);
+      if(old&&id(old)!==id(m.species)){
+        const r=record(slot,old);if(r){r.benched=false;unstable.add(identity(slot.slice(0,2),old));}
+      }
+      establish(slot,m.species,m.hp_fraction,m.fainted,t.turn);
+    }
+    if(!Array.isArray(t.events))continue;
+    eventCount+=t.events.length;
+    if(eventCount>LIMITS.prior_events)return {error:"Prior-turn evidence exceeds the bounded event limit."};
+    for(const e of t.events){
+      if(!validSlot(e?.slot))continue;
+      const s=e.slot,side=s.slice(0,2),name=e.species,key=identity(side,name);
+      if(e.kind==="entry"&&id(name)){
+        const prev=slots.get(s);
+        if(prev&&id(prev)!==id(name)){
+          const old=record(s,prev);
+          if(old&&knownLiving(old)&&!unstable.has(identity(side,prev))){
+            old.benched=true;old.switched_out_turn=t.turn;old.suspects.clear();old.entry_restrictions.clear();
+          }
+        }
+        const r=establish(s,name,e.hp_fraction,e.hp_fraction===0,t.turn);
+        r.suspects.clear();r.entry_restrictions.clear();
+      }else if(e.kind==="form_change"&&id(name)){
+        const prev=slots.get(s);
+        if(prev)unstable.add(identity(side,prev));else unsafeSides.add(side);
+        unstable.add(key);
+        const old=prev&&record(s,prev);if(old)old.benched=false;
+        establish(s,name,old?.hp_fraction,old?.fainted,t.turn);
+      }else if(e.kind==="position_swap"){
+        const other=e.other_slot;
+        if(!validSlot(other)||other.slice(0,2)!==side||!slots.has(s)||!slots.has(other))unsafeSides.add(side);
+        else {const x=slots.get(s);slots.set(s,slots.get(other));slots.set(other,x);}
+      }else if(id(name)&&["damage","heal","sethp","faint"].includes(e.kind)){
+        const r=record(s,name);
+        if(r&&id(slots.get(s))===id(name)){
+          r.hp_fraction=e.kind==="faint"?0:validHp(e.hp_fraction)?e.hp_fraction:null;
+          r.fainted=e.kind==="faint"||r.hp_fraction===0;
+          r.last_seen_turn=t.turn;if(r.fainted)r.benched=false;
+        }
+      }else if(e.kind==="move"&&id(name)&&id(e.move)){
+        // The explicit earlier actor/species log is evidence of execution,
+        // even if missing snapshot evidence precludes tracking restrictions.
+        if(!moves.has(key))moves.set(key,new Map());
+        moves.get(key).set(id(e.move),e.move);
+        const r=record(s,name),mid=id(e.move);
+        if(r&&id(slots.get(s))===id(name)){
+          if(mid==="imprison")r.entry_restrictions.add("Imprison");
+          if(mid==="ingrain")r.entry_restrictions.add("Ingrain");
+          if(mid==="fairylock")fairyLockAttempt=t.turn;
+        }
+        if(validSlot(e.target_slot)&&e.target_slot.slice(0,2)!==side){
+          const tn=slots.get(e.target_slot),target=tn&&record(e.target_slot,tn);
+          if(target&&(LOCKS.has(mid)||mid==="taunt"||TRAPS.has(mid)))target.suspects.add(mid);
+        }
+      }
+    }
+  }
+  const completePrefix=earlier.length===turnNo-1&&earlier.every((p,i)=>p.turn===i+1);
+  return {moves,roster,slots,unstable,unsafeSides,earlier_count:earlier.length,completePrefix,fairyLockAttempt};
+}
+function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
+  const unavailable=reason=>({available:false,mode:MODE,assumptions:ASSUMPTIONS,actors:[],reason});
+  if(!SIDES.includes(perspective)||!Number.isInteger(turn?.turn)||turn.turn<1||
+    !turn?.start||typeof turn.start!=="object"||!turn.start_context)return unavailable("No aligned turn-start evidence.");
+  if(!(imported instanceof Map)||SIDES.some(s=>members(sheets,s).length>LIMITS.team_members))
+    return unavailable("Roster evidence outside the bounded team shape.");
+  const history=buildHistory(priorTurns,turn.turn);
+  if(history.error)return unavailable(history.error);
+  const start=Object.entries(turn.start).filter(([s,m])=>validSlot(s)&&activeLiving(m));
+  const context=turn.start_context;
+  const evidence=start.map(([slot,mon])=>({slot,mon,dex:gen.species.get(id(mon.species)),
+    state:setEvidence(mon,slot.slice(0,2),sheets,imported,perspective)})).sort(actorOrder);
+  const activeIds=new Set(Object.entries(turn.start).filter(([s,m])=>validSlot(s)&&id(m?.species))
+    .map(([s,m])=>identity(s.slice(0,2),m.species)));
+  const actors=[];
+  for(const a of evidence){
+    const {slot,mon,state}=a,side=slot.slice(0,2),key=identity(side,mon.species),opposing=evidence.filter(x=>!x.slot.startsWith(side));
+    const seen=history.moves.get(key)||new Map(),record=history.roster.get(key);
+    const ambiguous=history.unstable.has(key)||evidence.filter(x=>x.slot.startsWith(side)&&id(x.mon.species)===id(mon.species)).length!==1||
+      members(sheets,side).filter(x=>id(x?.species)===id(mon.species)).length>1;
+    const known=new Map();
+    for(const [items,source] of [[state.set?.moves,"imported team"],[state.sheet?.moves,"team sheet"],[[...seen.values()],"earlier observed"]]){
+      for(const name of Array.isArray(items)?items:[])if(id(name)&&!known.has(id(name)))known.set(id(name),{name,source});
+      // Four validated imported/sheet moves are the authoritative reported set.
+      if(known.size===4&&source!=="earlier observed")break;
+    }
+    const actions=[],unsupported_moves=[],reserve_evidence=[];
+    const ownItem=id(state.item),ownAbility=id(state.ability);
+    const magic=context.field_effects?.includes("Magic Room");
+    const itemDisabled=magic||ownAbility==="klutz";
+    const actorReasons=[];
+    if(!a.dex||ambiguous)actorReasons.push("Actor identity or pinned species data is uncertain.");
+    if(known.size>4)actorReasons.push("More than four distinct move candidates indicate possible copied or changed moves.");
+    if(state.item_source==="uncertain"||state.ability_source==="uncertain")actorReasons.push("Current held-item or ability evidence is uncertain.");
+    if(ownItem&& !gen.items.get(ownItem))actorReasons.push("Reported current item is not recognized.");
+    if(ownAbility&& !gen.abilities.get(ownAbility))actorReasons.push("Reported current ability is not recognized.");
+    if(CHOICE.has(ownItem))actorReasons.push("A reported Choice item may lock the holder into another move; current lock and reset state are not reconstructed.");
+    if(["slp","frz"].includes(mon.status))actorReasons.push("Recorded sleep/freeze may prevent execution; wake/thaw timing is unknown.");
+    if(record&&[...record.suspects].some(m=>LOCKS.has(m)))
+      actorReasons.push("Earlier directed Encore/Disable/Torment attempt may restrict moves; duration and success are unknown.");
+    if(opposing.some(x=>history.roster.get(identity(x.slot.slice(0,2),x.mon.species))?.entry_restrictions.has("Imprison")))
+      actorReasons.push("Earlier Imprison attempt by an active opponent may restrict moves.");
+    const general=["PP and current selectable move list are not reconstructed."];
+    if(state.item==null)general.push("Unknown held item is treated as absent for this hypothetical scenario; actual Choice/Assault Vest restrictions may differ.");
+    if(state.ability==null)general.push("Unknown ability is treated as neutral for this hypothetical scenario.");
+    const offered=[...known.entries()].slice(0,LIMITS.moves_per_actor);
+    for(const [mid,k] of offered){
+      const md=gen.moves.get(mid),protect=mid==="protect";
+      if(!protect&&!DIRECT.has(mid)){
+        unsupported_moves.push({move:k.name,source:k.source,reason:"Outside the narrow direct-attack/Protect allowlist."});continue;
+      }
+      const reasons=[...actorReasons];
+      let blocked=false;
+      if(!md)reasons.push("Move is absent from the pinned Champions data.");
+      if(protect&&ownItem==="assaultvest"&&!itemDisabled){
+        if(state.ability&&state.ability_source!=="uncertain"){blocked=true;reasons.push("Reported active Assault Vest prevents selecting Protect.");}
+        else reasons.push("Assault Vest may prevent Protect; ability/item suppression is unresolved.");
+      }
+      if(protect&&record?.suspects.has("taunt"))reasons.push("Earlier directed Taunt attempt may prevent Protect; success/duration are unknown.");
+      if(k.source==="earlier observed")reasons.push(...(seen.size>4?["Earlier executed moves exceed a normal four-move set."]:[]));
+      const detail=priorityDetail(md,mon,a.dex,state,context,evidence);
+      for(const target of protect?[a]:opposing){
+        const local=[...reasons];let definitelyBlocked=blocked;
+        if(!protect){
+          const prevention=priorityPrevention(md,detail,a,target,context,evidence,true);
+          if(prevention.status==="blocked"){definitelyBlocked=true;local.push(...prevention.reasons);}
+          else if(prevention.status==="uncertain")local.push(...prevention.reasons);
+        }
+        actions.push({kind:protect?"protect":"attack",move:md?.name||k.name,target_slot:target.slot,source:k.source,
+          status:definitelyBlocked?"blocked":local.length?"unsupported":"conditional",reasons:local.concat(general)});
+      }
+    }
+    // Switch evidence requires explicit earlier living switch-out, stable identity,
+    // no later entry still active, and no preview-only or inferred reserve.
+    const stableSeen=[...history.roster.keys()].filter(k=>k.startsWith(side+":")&&!history.unstable.has(k)).length;
+    if(history.completePrefix&&stableSeen<=4&&!history.unsafeSides.has(side)&&!ambiguous){
+      for(const [rkey,r] of history.roster){
+        if(!rkey.startsWith(side+":")||activeIds.has(rkey)||history.unstable.has(rkey)||
+           !r.benched||!knownLiving(r)||!gen.species.get(id(r.species))||
+          (members(sheets,side).length&&!uniqueMember(sheets,side,r.species)))continue;
+        const reason=[];
+        if(record&&([...record.suspects].some(m=>TRAPS.has(m))||record.entry_restrictions.has("Ingrain")||
+          record.entry_restrictions.has("Fairy Lock")))reason.push("Earlier trapping attempt may restrict switching; duration and success are unknown.");
+        if(history.fairyLockAttempt===turn.turn-1)reason.push("Fairy Lock was attempted in the prior turn; current switching restriction is uncertain.");
+        if(opposing.some(x=>id(x.state.ability)==="shadowtag"||id(x.state.ability)==="arenatrap"||id(x.state.ability)==="magnetpull"))
+          reason.push("Reported opposing trapping ability may restrict this switch; bypass conditions are not reconstructed.");
+        reserve_evidence.push({species:r.species,hp_fraction:r.hp_fraction,last_seen_turn:r.last_seen_turn,switched_out_turn:r.switched_out_turn,
+          source:"earlier observed reserve"});
+        actions.push({kind:"switch",entrant_species:r.species,source:"earlier observed reserve",
+          status:reason.length?"unsupported":"conditional",
+          reasons:reason.concat(["Previously observed living reserve; current trapping, switch eligibility and effects on entry remain unknown."])});
+      }
+    }
+    actors.push({slot,species:mon.species,actions,unsupported_moves,reserve_evidence,
+      item_source:state.item_source,ability_source:state.ability_source,
+      ...(reserve_evidence.length?{}:{reserve_reason:"No previously entered, observed living, identity-stable reserve can be established."})});
+  }
+  const available=actors.some(a=>a.actions.some(x=>x.status==="conditional"));
+  return {available,mode:MODE,assumptions:ASSUMPTIONS,actors,
+    ...(!available?{reason:"No bounded conditional candidates are supported by the available pre-turn evidence."}:{})};
+}
+module.exports={buildActionEvidence,MODE};

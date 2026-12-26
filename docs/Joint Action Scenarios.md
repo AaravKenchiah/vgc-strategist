@@ -79,3 +79,6 @@ node --test mechanics/joint_actions.test.cjs
 Synthetic regression tests cover paired response comparison, switch recipients and outgoing HP preservation, missing damage preflight, discrete branches/knockout cancellation, conditional Protect, supplied effective priority and Trick Room/tie ordering, no retarget, all-switch turns, perspective sign, invalid eligibility/roster/actions and work limits.
 
 Before connecting these scenarios to a real replay, independently verify legal actions and exact/conditional state inputs, establish supported outcome sets from the damage engine and enumerate plausible opponent responses without hindsight-only knowledge. If those inputs cannot be established, keep comparison in the explicit-scenario sandbox. No replay probabilities, private assets or deployed artifacts change.
+
+
+A separate neutral replay adapter now provides limited conditional comparisons with strictly pre-turn evidence, not verified legal options or real-build simulations. See [[Replay Decision Scenarios]]. The standalone sandbox still supports explicitly supplied switches, but replay switching is not simulated.

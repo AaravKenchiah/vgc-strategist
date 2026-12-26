@@ -81,6 +81,7 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [ ] Validate legal replay actions and damage inputs before ranking paired alternatives or coaching ratings.
 - [x] Build bounded standalone paired-action scenarios with explicit switches, conditional Protect, discrete damage and response-specific HP/KO envelopes ([[Joint Action Scenarios]]).
 - [x] Add a retrospective coaching overview with evidence-guided questions, category labels and turn navigation.
+- [x] Integrate bounded pre-turn candidate evidence and neutral paired scenarios (not legal actions or move ratings); see [[Replay Decision Scenarios]].
 - [ ] Generate replay-validated legal paired moves, switches, targets and plausible opponent responses; separate bad luck from strategic mistakes in coaching.
 
 The January 18 target is a usable retrospective review MVP with transparent evidence and exploratory probability estimates. Full counterfactual move grading is a stretch goal, not a prerequisite for delivery.
