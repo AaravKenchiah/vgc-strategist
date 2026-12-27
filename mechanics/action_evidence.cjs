@@ -16,7 +16,7 @@ const ASSUMPTIONS=Object.freeze([
   "No candidate is certified legal. Unknown PP, move locks, effects, trapping, random action failure and hidden battle state are not reconstructed.",
   "Unknown items and abilities are explicitly treated as absent or neutral in a hypothetical scenario, not as confirmed absent. Known and suspected restrictions are withheld.",
   "Previously revealed reserves require a prior observed entry and subsequent living switch-out with stable identity. Preview-only members are not assumed brought.",
-  "Only the narrow fixed-damage direct attack allowlist and Protect are enumerated; other moves are not modeled. Switch evidence is for review, not an inferred joint action.",
+  "Only the narrow fixed-damage direct attack allowlist and Protect are enumerated; other moves are not modeled. Switch evidence may support a separate neutral scenario, not a reconstructed legal action.",
   "The current turn's events, later turns and the completed battle outcome are not consulted."
 ]);
 const id=x=>typeof x==="string"?toID(x):"";
@@ -56,14 +56,14 @@ function buildHistory(priorTurns,turnNo){
     return {error:"Prior-turn identity is ambiguous (duplicate turn numbers)."};
   let eventCount=0,fairyLockAttempt=-1;
   const record=(slot,species)=>roster.get(identity(slot.slice(0,2),species));
-  function establish(slot,species,hp,fainted,turn){
+  function establish(slot,species,hp,fainted,turn,status=undefined){
     const key=identity(slot.slice(0,2),species),old=roster.get(key);
     if(old?.fainted&&knownLiving({species,hp_fraction:hp,fainted}))unstable.add(key);
     if([...slots].some(([other,s])=>other!==slot&&other.slice(0,2)===slot.slice(0,2)&&id(s)===id(species))){
       unstable.add(key);unsafeSides.add(slot.slice(0,2));
     }
     const r={species,hp_fraction:validHp(hp)?hp:null,fainted:fainted===true||hp===0,
-      last_seen_turn:turn,benched:false,switched_out_turn:null,
+      last_seen_turn:turn,benched:false,switched_out_turn:null,status,
       suspects:old?.suspects||new Set(),entry_restrictions:old?.entry_restrictions||new Set()};
     roster.set(key,r);slots.set(slot,species);
     return r;
@@ -78,7 +78,7 @@ function buildHistory(priorTurns,turnNo){
       if(old&&id(old)!==id(m.species)){
         const r=record(slot,old);if(r){r.benched=false;unstable.add(identity(slot.slice(0,2),old));}
       }
-      establish(slot,m.species,m.hp_fraction,m.fainted,t.turn);
+      establish(slot,m.species,m.hp_fraction,m.fainted,t.turn,m.status);
     }
     if(!Array.isArray(t.events))continue;
     eventCount+=t.events.length;
@@ -101,7 +101,7 @@ function buildHistory(priorTurns,turnNo){
         if(prev)unstable.add(identity(side,prev));else unsafeSides.add(side);
         unstable.add(key);
         const old=prev&&record(s,prev);if(old)old.benched=false;
-        establish(s,name,old?.hp_fraction,old?.fainted,t.turn);
+        establish(s,name,old?.hp_fraction,old?.fainted,t.turn,old?.status);
       }else if(e.kind==="position_swap"){
         const other=e.other_slot;
         if(!validSlot(other)||other.slice(0,2)!==side||!slots.has(s)||!slots.has(other))unsafeSides.add(side);
@@ -113,6 +113,8 @@ function buildHistory(priorTurns,turnNo){
           r.fainted=e.kind==="faint"||r.hp_fraction===0;
           r.last_seen_turn=t.turn;if(r.fainted)r.benched=false;
         }
+      }else if(e.kind==="status"&&id(name)){
+        const r=record(s,name);if(r&&id(slots.get(s))===id(name))r.status=e.status;
       }else if(e.kind==="move"&&id(name)&&id(e.move)){
         // The explicit earlier actor/species log is evidence of execution,
         // even if missing snapshot evidence precludes tracking restrictions.
@@ -221,7 +223,7 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
         if(opposing.some(x=>id(x.state.ability)==="shadowtag"||id(x.state.ability)==="arenatrap"||id(x.state.ability)==="magnetpull"))
           reason.push("Reported opposing trapping ability may restrict this switch; bypass conditions are not reconstructed.");
         reserve_evidence.push({species:r.species,hp_fraction:r.hp_fraction,last_seen_turn:r.last_seen_turn,switched_out_turn:r.switched_out_turn,
-          source:"earlier observed reserve"});
+          ...(r.status===undefined?{}:{last_known_status:r.status}),source:"earlier observed reserve"});
         actions.push({kind:"switch",entrant_species:r.species,source:"earlier observed reserve",
           status:reason.length?"unsupported":"conditional",
           reasons:reason.concat(["Previously observed living reserve; current trapping, switch eligibility and effects on entry remain unknown."])});

@@ -40,7 +40,7 @@ test("current events and postturn state are never consumed",()=>{
   for(const key of ["events","end","end_context","winner"])Object.defineProperty(t,key,{get(){throw Error("future access");}});
   assert.deepEqual(buildReplayJoint(t,two(),"p1"),buildReplayJoint(base(),two(),"p1"));
 });
-test("unsupported sources, blocked moves and switches are not simulated",()=>{
+test("unsupported sources, blocked moves and unverified switches are not simulated",()=>{
   const e=two();
   e.actors[0].actions.push(attack("Hydro Pump","p2a",{status:"blocked"}),
     attack("Dragon Claw","p2a",{source:"current turn"}),attack("Earthquake","p2a"),
@@ -82,4 +82,74 @@ test("bounded samples omit counts deterministically in doubles",()=>{
   assert.equal(r.enumeration.own_total,25);assert.equal(r.enumeration.opponent_total,25);
   assert.equal(r.enumeration.own_total-r.enumeration.own_included,r.enumeration.omitted_own);
   assert.deepEqual(r,buildReplayJoint(t,e,"p1"));
+});
+test("known reserve switches recompute recipient-specific rolls, preserve outgoing health and expose assumptions",()=>{
+  const t=base(),e=two();
+  const a=e.actors[0];
+  a.reserve_evidence=[{species:"Gengar",hp_fraction:.6,last_seen_turn:1,switched_out_turn:1,last_known_status:null,source:"earlier observed reserve"}];
+  a.actions.push({kind:"switch",entrant_species:"Gengar",status:"conditional",source:"earlier observed reserve"});
+  const r=buildReplayJoint(t,e,"p1");
+  assert.equal(r.available,true,r.reason);
+  const sw=r.choices.find(c=>c.your_actions.some(a=>a.kind==="switch"));
+  assert.ok(sw);const entrant=sw.your_actions[0].entrant_id;
+  const reserve=r.roster.find(x=>x.id===entrant),active=r.roster.find(x=>x.id==="p1a");
+  assert.equal(reserve.species,"Gengar");assert.equal(reserve.slot,null);
+  assert.equal(reserve.hp,Math.round(neutral("Gengar").maxHP()*.6));
+  const response=sw.responses.find(x=>x.opponent_actions[0].move==="Dragon Claw");
+  const hit=response.resolved_attacks[0];
+  assert.equal(hit.recipient_id,entrant);
+  const expected=[false,true].flatMap(isCrit=>calculate(gen,neutral("Salamence"),neutral("Gengar"),
+    new Move(gen,"Dragon Claw",{isCrit}),new Field({gameType:"Doubles"})).damage);
+  assert.deepEqual(hit.damage_outcomes,[...new Set(expected)].sort((a,b)=>a-b));
+  assert.deepEqual(response.remaining_hp.find(x=>x.id===active.id).hp,{min:active.hp,max:active.hp});
+  assert.notDeepEqual(hit.damage_outcomes,r.choices.find(c=>c.your_actions[0].move==="Extreme Speed")
+    .responses.find(x=>x.opponent_actions[0].move==="Dragon Claw").resolved_attacks.find(x=>x.slot==="p2a").damage_outcomes);
+});
+test("switch evidence requires strictly earlier status, health and identity, and no block",()=>{
+  const reserve={species:"Gengar",hp_fraction:.6,last_seen_turn:1,switched_out_turn:1,last_known_status:null,source:"earlier observed reserve"};
+  const action={kind:"switch",entrant_species:"Gengar",status:"conditional",source:"earlier observed reserve"};
+  for(const [entry,sw] of [
+    [{...reserve,last_seen_turn:3,switched_out_turn:3},action],
+    [{...reserve,last_known_status:"slp"},action],
+    [{...reserve,last_known_status:"par"},action],
+    [{...reserve,hp_fraction:0},action],
+    [{...reserve,species:"Dragonite"},{...action,entrant_species:"Dragonite"}],
+    [reserve,{...action,status:"unsupported"}],
+    [reserve,{...action,source:"team sheet"}]
+  ]){
+    const e=two();e.actors[0].reserve_evidence=[entry];e.actors[0].actions.push(sw);
+    assert.deepEqual(buildReplayJoint(base(),e,"p1"),buildReplayJoint(base(),two(),"p1"));
+  }
+  const {last_known_status,...unknown}=reserve;
+  const e=two();e.actors[0].reserve_evidence=[unknown];e.actors[0].actions.push(action);
+  assert.deepEqual(buildReplayJoint(base(),e,"p1"),buildReplayJoint(base(),two(),"p1"));
+});
+test("a doubles profile never switches the same reserve into both positions",()=>{
+  const t=base();t.start.p1b=mon("Garchomp",.1);
+  const e=two();e.actors.push(actor("p1b","Garchomp",[protect("p1b")]));
+  const row={species:"Gengar",hp_fraction:.6,last_seen_turn:1,switched_out_turn:1,last_known_status:null,source:"earlier observed reserve"};
+  for(const a of e.actors.filter(x=>x.slot.startsWith("p1"))){
+    a.reserve_evidence=[row];a.actions.push({kind:"switch",entrant_species:"Gengar",status:"conditional",source:"earlier observed reserve"});
+  }
+  const r=buildReplayJoint(t,e,"p1");
+  assert.equal(r.available,true,r.reason);
+  assert.equal(r.enumeration.own_total,5); // 3 x 2, minus duplicate-reserve profile
+  assert.ok(r.choices.some(c=>c.your_actions.some(a=>a.kind==="switch")));
+  assert.ok(r.choices.every(c=>c.your_actions.filter(a=>a.kind==="switch").length<=1));
+});
+test("strictly earlier public switch-out flows through evidence into the paired engine",()=>{
+  const {buildActionEvidence}=require("./action_evidence.cjs");
+  const t=base();t.turn=2;
+  const previous={...base(),turn:1,start:{p1a:mon("Gengar",.6),p2a:mon("Salamence",.8)},
+    events:[{kind:"entry",slot:"p1a",species:"Dragonite",hp_fraction:.51}]};
+  const sheets={p1:[{species:"Gengar",moves:[]},{species:"Dragonite",moves:["Protect","Extreme Speed"]}],
+    p2:[{species:"Salamence",moves:["Protect","Dragon Claw"]}]};
+  const future={turn:3,get events(){throw Error("future access");}};
+  Object.defineProperty(t,"events",{get(){throw Error("current event access");}});
+  const e=buildActionEvidence(t,sheets,new Map(),"p1",[previous,t,future]);
+  const a=e.actors.find(x=>x.slot==="p1a");
+  assert.ok(a.actions.some(x=>x.kind==="switch"&&x.entrant_species==="Gengar"&&x.status==="conditional"));
+  const r=buildReplayJoint(t,e,"p1");
+  assert.equal(r.available,true,r.reason);
+  assert.ok(r.choices.some(c=>c.your_actions.some(x=>x.kind==="switch")));
 });

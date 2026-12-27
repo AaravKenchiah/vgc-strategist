@@ -106,3 +106,15 @@ test("form changes and trapping uncertainty do not invent stable switch eligibil
   assert.equal(actions(r,"p1a","switch")[0].status,"unsupported");
   assert.match(actions(r,"p1a","switch")[0].reasons.join(" "),/trapping/);
 });
+test("reserve status is strictly earlier, with latest observed status mutation and unknown entry withheld",()=>{
+  const team={p1:[...sheets.p1,{species:"Sneasler",moves:[]}],p2:sheets.p2};
+  const opening={...board,p1a:mon("Arcanine-Hisui",{status:null})};
+  const earlier=turn(1,opening,[{kind:"status",slot:"p1a",species:"Arcanine-Hisui",status:"brn"},
+    {kind:"entry",slot:"p1a",species:"Sneasler",hp_fraction:1}]);
+  const current={...board,p1a:mon("Sneasler")};
+  const r=buildActionEvidence(turn(2,current),team,new Map(),"p1",[earlier]);
+  assert.equal(actor(r,"p1a").reserve_evidence[0].last_known_status,"brn");
+  const r2=buildActionEvidence(turn(2,current),team,new Map(),"p1",[turn(1,opening,[...earlier.events.slice(0,1),
+    {kind:"status",slot:"p1a",species:"Arcanine-Hisui",status:null},earlier.events[1]])]);
+  assert.equal(actor(r2,"p1a").reserve_evidence[0].last_known_status,null);
+});

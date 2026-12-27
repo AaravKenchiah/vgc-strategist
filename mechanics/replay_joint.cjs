@@ -16,9 +16,10 @@ const STATUS=new Set(["","brn","psn","tox"]);
 const ASSUMPTIONS=Object.freeze([
   "Hypothetical neutral builds on both sides: level 50, Serious nature, zero Stat Points, no held items or abilities, in the observed current species/form. Actual sets (even imported or revealed ones), ability/item effects, including redirection and activation, are deliberately NOT used.",
   "Each observed HP fraction is rounded to hypothetical maximum HP (minimum one HP for a living actor). These are assumed integers, not exact replay HP or actual set calculations.",
-  "Only supported attacks and Protect from conditional pre-turn evidence are included; PP, move legality, switches, reserves and new Mega Evolution choices are not reconstructed.",
+  "Only supported attacks, Protect and narrow reserve switches from conditional pre-turn evidence are included; PP, move legality and new Mega Evolution choices are not reconstructed. A narrow hypothetical switch is considered only for a previously observed living reserve with stable identity, known displayed HP and last known supported status.",
   "Uses observed standard stat stages, ordinary weather, supported screens, Tailwind and Trick Room. Other recorded field effects and action-disrupting status conditions are withheld. Hidden effects remain unknown.",
   "Single-target direct damage uses discrete normal and critical rolls. Hydro Pump includes a no-damage miss branch; other attacks assume connection. Protect may succeed or fail. No likelihood is supplied.",
+  "Reserve entries assume their last publicly known status and HP fraction are unchanged while benched, zero stat stages, and no hazards, trapping, entry/exit effects or interception. Attack rolls are recalculated for each possible incoming recipient.",
   "No recoil, healing, redirection, retargeting, forced replacement, item/ability triggers, or end-of-turn effects. Future damage rolls remain fixed; these are not predictions of the actual next turn.",
   "At most four deterministically sampled paired choices per side, possibly fewer for the computation bound. Omitted choices and all unknown/unsupported actions are unexamined, not ranked; no opponent response is inferred from this turn's events."
 ]);
@@ -71,24 +72,26 @@ function sampled(profiles,n){
   if(n===1)return [profiles[0]];
   return Array.from({length:n},(_,i)=>profiles[Math.floor(i*(profiles.length-1)/(n-1))]);
 }
-function profileBound(p,q,board){
+function profileBound(p,q,board,roster){
   // Exact neutral effective speeds: order uncertainty only comes from ties.
   // Each prefix of a feasible order has no more states than its branch product.
-  const actions=[...p.actions,...q.actions],ties=new Map();
+  const all=[...p.actions,...q.actions],actions=all.filter(a=>a.kind!=="switch"),ties=new Map();
+  const recipients=new Map([...board.keys()].map(k=>[k,k]));
+  for(const a of all)if(a.kind==="switch")recipients.set(a.slot,a.entrant_id);
   for(const a of actions){
     const k=a.effective_priority+":"+board.get(a.slot).speed.min;
     ties.set(k,(ties.get(k)||0)+1);
   }
   let orders=1;for(const n of ties.values())for(let i=2;i<=n;i++)orders*=i;
   const branches=actions.map(a=>a.kind==="protect"?a.success_outcomes.length:
-    new Set(a.damage_by_target[a.target_slot].map(x=>Math.max(0,board.get(a.target_slot).hp-x))).size)
+    new Set(a.damage_by_target[recipients.get(a.target_slot)].map(x=>Math.max(0,roster.get(recipients.get(a.target_slot)).hp-x))).size)
     .sort((a,b)=>b-a);
   let product=1,prefixSum=0;
   for(const n of branches){product*=n;prefixSum+=product;}
   return orders*(prefixSum+product);
 }
-function workBound(own,opp,board){
-  let n=0;for(const p of own)for(const q of opp){n+=profileBound(p,q,board);if(n>TRANSITION_CAP)return n;}
+function workBound(own,opp,board,roster){
+  let n=0;for(const p of own)for(const q of opp){n+=profileBound(p,q,board,roster);if(n>TRANSITION_CAP)return n;}
   return n;
 }
 function buildReplayJoint(turn,actionEvidence,perspective){
@@ -124,6 +127,40 @@ function buildReplayJoint(turn,actionEvidence,perspective){
     }
     if(!["p1","p2"].every(s=>[...board.keys()].some(k=>k.startsWith(s))))
       return unavailable("Both sides require a living active Pokémon.");
+    // Reserve identity and status come solely from the strictly-earlier history
+    // processed by action_evidence. No preview-only or current-turn entrants.
+    const rosterById=new Map(board),eligibleReserves=new Map();
+    const activeSpecies=new Set([...board.values()].map(a=>a.side+":"+id(a.species)));
+    for(const a of board.values()){
+      const aligned=actionEvidence.actors.filter(e=>e.slot===a.slot&&id(e.species)===id(a.species));
+      if(aligned.length!==1||!Array.isArray(aligned[0].actions)||aligned[0].actions.length>128)continue;
+      const switches=aligned[0].actions.filter(e=>e?.kind==="switch"&&e.status==="conditional"&&e.source==="earlier observed reserve");
+      const known=aligned[0].reserve_evidence||[];
+      if(!Array.isArray(known)||known.length>4)continue;
+      for(const sw of switches){
+        const sid=id(sw.entrant_species),rid=a.side+"-reserve-"+sid;
+        const matches=known.filter(r=>id(r.species)===sid);
+        if(matches.length!==1||activeSpecies.has(a.side+":"+sid)||!sid||rid.length>48)continue;
+        const r=matches[0],dex=gen.species.get(sid);
+        if(!dex||r.source!=="earlier observed reserve"||typeof r.hp_fraction!=="number"||!(r.hp_fraction>0&&r.hp_fraction<=1)||
+          !isInt(r.last_seen_turn,1,turn.turn-1)||!isInt(r.switched_out_turn,r.last_seen_turn,turn.turn-1)||
+          !(r.last_known_status===null||STATUS.has(r.last_known_status)))continue;
+        const candidate={id:rid,slot:null,side:a.side,species:dex.name,hp_fraction:r.hp_fraction,
+          last_seen_turn:r.last_seen_turn,switched_out_turn:r.switched_out_turn,
+          boosts:Object.fromEntries(STATS.map(k=>[k,0])),status:r.last_known_status??""};
+        const max_hp=makeMon(candidate).maxHP(),hp=Math.max(1,Math.round(max_hp*candidate.hp_fraction));
+        if(!isInt(max_hp,1,LIMITS.hp)||!isInt(hp,1,max_hp))continue;
+        const record={...candidate,hp,max_hp};
+        const existing=rosterById.get(rid);
+        if(existing&&JSON.stringify(existing)!==JSON.stringify(record))
+          return unavailable("Conflicting earlier reserve evidence; no switch scenario inferred.");
+        rosterById.set(rid,record);
+        if(!eligibleReserves.has(a.slot))eligibleReserves.set(a.slot,new Set());
+        eligibleReserves.get(a.slot).add(rid);
+      }
+    }
+    if([...rosterById.values()].some(a=>[...rosterById.values()].filter(x=>x.side===a.side).length>4))
+      return unavailable("An observed active/reserve identity exceeds the four-Pokémon battle roster.");
     const lists=new Map();
     for(const a of [...board.values()].sort((a,b)=>a.slot.localeCompare(b.slot))){
       const aligned=actionEvidence.actors.filter(e=>e.slot===a.slot&&id(e.species)===id(a.species));
@@ -147,14 +184,23 @@ function buildReplayJoint(turn,actionEvidence,perspective){
         }
         const damage=outcomes(a,board.get(e.target_slot),m.name,context);
         if(!damage)continue;
-        actions.push({...action,target_slot:e.target_slot,damage_by_target:{[e.target_slot]:damage}});
+        const damage_by_target={[e.target_slot]:damage};
+        for(const rid of eligibleReserves.get(e.target_slot)||[]){
+          const rolls=outcomes(a,rosterById.get(rid),m.name,context);
+          if(!rolls)return unavailable("A possible reserve recipient lacks supported target-specific damage; no partial assumption.");
+          damage_by_target[rid]=rolls;
+        }
+        actions.push({...action,target_slot:e.target_slot,damage_by_target});
       }
-      actions.sort((x,y)=>(id(x.move)+":"+(x.target_slot??"")).localeCompare(id(y.move)+":"+(y.target_slot??"")));
-      if(!actions.length)return unavailable("At least one living active Pokémon has no supported conditional direct attack or Protect.");
+      for(const rid of eligibleReserves.get(a.slot)||[])actions.push({slot:a.slot,eligible:true,kind:"switch",entrant_id:rid});
+      actions.sort((x,y)=>(x.kind==="switch"?"~"+x.entrant_id:id(x.move)+":"+(x.target_slot??""))
+        .localeCompare(y.kind==="switch"?"~"+y.entrant_id:id(y.move)+":"+(y.target_slot??"")));
+      if(!actions.length)return unavailable("At least one living active Pokémon has no supported conditional direct attack, Protect or verified reserve switch.");
       lists.set(a.slot,actions);
     }
     const opp=perspective==="p1"?"p2":"p1";
     const profiles=s=>[...product([...lists].filter(([k])=>k.startsWith(s)).map(([,a])=>a))]
+      .filter(actions=>{const entrants=actions.filter(a=>a.kind==="switch").map(a=>a.entrant_id);return new Set(entrants).size===entrants.length;})
       .map((actions,i)=>({id:s+"-choice-"+(i+1),actions}));
     const allOwn=profiles(perspective),allOpp=profiles(opp);
     enumeration={...enumeration,own_total:allOwn.length,opponent_total:allOpp.length,
@@ -165,12 +211,12 @@ function buildReplayJoint(turn,actionEvidence,perspective){
     let own,other;
     for(;;){
       own=sampled(allOwn,n);other=sampled(allOpp,m);
-      if(workBound(own,other,board)<=TRANSITION_CAP)break;
+      if(workBound(own,other,board,rosterById)<=TRANSITION_CAP)break;
       if(m>1&&(m>=n||n===2))m--;
       else if(n>2)n--;
       else return unavailable("Conditional damage branches exceed the bounded per-turn scenario budget; no partial result.");
     }
-    const roster=[...board.values()].sort((a,b)=>a.slot.localeCompare(b.slot))
+    const roster=[...rosterById.values()].sort((a,b)=>a.id.localeCompare(b.id))
       .map(({boosts,status,...a})=>a);
     const compared=compareJointActions({mode:ENGINE_MODE,fixed_effects_confirmed:true,
       perspective,trick_room:context.field_effects.includes("Trick Room"),roster,
