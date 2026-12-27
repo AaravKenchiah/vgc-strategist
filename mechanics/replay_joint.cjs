@@ -222,6 +222,7 @@ function buildReplayJoint(turn,actionEvidence,perspective){
       perspective,trick_room:context.field_effects.includes("Trick Room"),roster,
       own_choices:own,opponent_choices:other});
     if(!compared.available)return unavailable(compared.reason||"Joint engine declined these scenarios.");
+    if(compared.transitions>TRANSITION_CAP)return unavailable("Conditional scenario exceeded the replay transition cap; no partial result.");
     enumeration={...enumeration,own_included:n,opponent_included:m,
       omitted_own:allOwn.length-n,omitted_opponent:allOpp.length-m};
     return {...compared,mode:MODE,assumptions:[...ASSUMPTIONS,...compared.assumptions],roster,enumeration};

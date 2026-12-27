@@ -66,6 +66,12 @@ class DecisionAuditTests(unittest.TestCase):
         self.assertEqual(counts["joint_unavailable:other_engine_decline"],1)
         self.assertNotIn("private payload",str(counts))
 
+    def test_switch_unavailable_reason_classified(self):
+        counts=Counter()
+        count_turn({"action_evidence":{"available":True,"mode":"preturn-conditional-evidence","actors":[]},"joint_scenarios":{"available":False,"mode":"replay-neutral-joint-v1",
+            "reason":"At least one living active Pokémon has no supported conditional direct attack, Protect or verified reserve switch."}},counts)
+        self.assertEqual(counts["joint_unavailable:actor_has_no_supported_action"],1)
+
     def test_joint_result_requires_evidence_and_counts_profiles(self):
         result={"action_evidence":{"available":True,"mode":"preturn-conditional-evidence","actors":[]},
                 "joint_scenarios":{"available":True,"mode":"replay-neutral-joint-v1",

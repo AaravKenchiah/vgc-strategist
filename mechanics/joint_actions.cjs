@@ -144,7 +144,11 @@ function profile(own,opp,scenario,budget){
           continue;
         }
         if(s.hp[a.target]===0||(s.guard&(1<<a.target))){add(s.hp,s.guard);continue;}
-        for(const damage of a.rolls){const hp=[...s.hp];hp[a.target]=Math.max(0,hp[a.target]-damage);add(hp,s.guard);}
+        // All overkill rolls have the same successor. Enumerate that state only
+        // once per input state, so the replay adapter's distinct-clipped branch
+        // bound is conservative; the damage-outcome evidence remains unchanged.
+        const nextHp=new Set(a.rolls.map(damage=>Math.max(0,s.hp[a.target]-damage)));
+        for(const remaining of nextHp){const hp=[...s.hp];hp[a.target]=remaining;add(hp,s.guard);}
       }
       states=next;
     }
