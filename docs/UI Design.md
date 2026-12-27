@@ -227,3 +227,34 @@ Repeated identical cues on the same node may need a layout read to restart;
 different effects do not. Remove transient projectiles on every cancellation
 or transition. Use transform/opacity animations without animated filters and
 shorter default gaps; keep the previous longer pacing for reduced motion.
+
+## Selected-turn coaching and conditional examples
+
+The forest stage and existing playback remain the primary interface. The adjacent
+coach now separates the observed turn issue from a concise review question and
+one explicitly conditional example, when supported. The question is grounded
+in the logged faint exchange, critical-hit context, missed or interrupted
+move, or modeled change; none of these observations proves a decision error.
+A relevant observed-hit Protect what-if is preferred when the backend supplies
+it. Other examples use the first applicable fixed-hit group and two moves in
+report order, or the first included paired-action profile. They do not rank
+moves, assign a move grade or infer a counterfactual win probability. The
+backend's unavailable reason replaces the comparison when evidence is absent.
+Each comparison link opens and focuses the corresponding evidence section.
+
+Paired-action summaries identify the original target slot and its starting
+occupant separately from response-specific hypothetical target assignment after
+switches. Earlier reserve information retains its last-observed context. Optional
+routing details identify the supplied recipient and the extrema of included
+damage values, not observed HP loss or probabilities. No simulator behavior is
+inferred by the frontend.
+
+Focused UI UX Pro Max searches supported clear actionable feedback, balanced
+headings, semantic heading hierarchy and visible keyboard focus. The specific
+progressive-disclosure query did not return a directly applicable disclosure
+rule; the compact section and existing native disclosures follow the skill's
+built-in guidance. No new assets, dependencies, storage or external requests.
+Validation: 63 frontend tests pass; syntax and whitespace checks pass. These
+are DOM and logic tests, not visual confirmation. Desktop and mobile browser
+positioning/appearance remain to be verified because the local browser binary
+is unavailable.

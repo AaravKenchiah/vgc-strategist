@@ -411,6 +411,24 @@ test("joint scenarios clear stale comparisons on unsupported, unavailable and ol
   assert.equal(el("joint-assumption-list").children.length,0);
 });
 
+test("joint response routing separates original target slot from hypothetical switched recipient",()=>{
+  const {evaluate,getElementById:el}=frontend();
+  evaluate(`report={perspective:"p1"};renderJointScenarios({turn:5,mechanics:{joint_scenarios:{
+    available:true,mode:"replay-neutral-joint-v1",roster:[
+      {id:"p1a",slot:"p1a",side:"p1",species:"Heatran",hp:130,max_hp:130},
+      {id:"p2a",slot:"p2a",side:"p2",species:"Sneasler",hp:110,max_hp:110},
+      {id:"reserve",slot:null,side:"p2",species:"Primarina",hp:100,max_hp:140,last_seen_turn:3,switched_out_turn:4}],
+    choices:[{your_actions:[{kind:"attack",slot:"p1a",actor_id:"p1a",move:"Earth Power",target_slot:"p2a"}],responses:[{
+      opponent_actions:[{kind:"switch",slot:"p2a",actor_id:"p2a",entrant_id:"reserve"}],
+      active_slots:[{slot:"p2a",recipient_id:"reserve"}],resolved_attacks:[{slot:"p1a",target_slot:"p2a",recipient_id:"reserve",damage_outcomes:[0,30,45]}]
+    }]}]}}});`);
+  const flatten=n=>[n.textContent,...n.children.flatMap(flatten)].join(" ");
+  assert.match(flatten(el("joint-choices")),/Earth Power → Sneasler.*starting occupant of P2A/);
+  assert.match(flatten(el("joint-choices")),/Sneasler.*switches to Primarina/);
+  assert.match(flatten(el("joint-choices")),/Target routing after switch choices.*hypothetical.*recipient Primarina.*0 to 45 HP/);
+  assert.match(flatten(el("joint-roster-list")),/Previously observed reserve.*last seen turn 3.*switched out turn 4/);
+});
+
 test("unavailable joint scenarios expose only labeled pre-turn candidate evidence",()=>{
   const {evaluate,getElementById:el}=frontend();
   evaluate(`report={perspective:"p2"};renderJointScenarios({turn:9,mechanics:{
@@ -1346,10 +1364,12 @@ test("conditional alternatives and detail links open the evidence disclosure wit
   run(`renderCoach({turn:2,mechanics:{alternatives:{available:true}}})`);
   assert.equal(alternative.hidden,false);assert.equal(alternative.href,"#alternative-panel");
   alternative.listeners.click();assert.equal(detail.open,true);
+  assert.equal(el("alternative-panel").focused,true);
   detail.open=false;
   run(`renderCoach({turn:3,mechanics:{alternatives:{available:false},joint_scenarios:{available:true}}})`);
   assert.equal(alternative.hidden,false);assert.equal(alternative.href,"#joint-panel");
   alternative.listeners.click();assert.equal(detail.open,true);
+  assert.equal(el("joint-panel").focused,true);
   run(`renderCoach({turn:4,mechanics:{joint_scenarios:{available:false}}})`);
   assert.equal(alternative.hidden,true);
   detail.open=false;
@@ -1358,6 +1378,62 @@ test("conditional alternatives and detail links open the evidence disclosure wit
   detail.open=false;
   navLinks.find(link=>link.dataset.target==="battle-workspace").listeners.click();
   assert.equal(detail.open,false);
+});
+
+test("turn coach prefers a relevant observed-hit Protect what-if without grading the decision",()=>{
+  const {evaluate:run,getElementById:el}=frontend();
+  run(`report={perspective:"p1",probability_model:{available:false}};
+    renderCoach({turn:7,events:[{kind:"faint",slot:"p1b",species:"Sneasler"}],review_points:[{category:"critical_hit_received",evidence:{slot:"p1b"}}],mechanics:{alternatives:{available:true,protection_checks:[
+      {actor:"Salamence",actor_slot:"p1a",attacker:"Arcanine",move:"Flare Blitz",assumption:"If selectable and successful, the supported direct hit would be blocked."},
+      {actor:"Sneasler",actor_slot:"p1b",attacker:"Arcanine-Hisui",move:"Extreme Speed",observed_critical:true,assumption:"If legally selectable, activated before the hit and no bypass applied, the hit would be blocked."}
+    ]}}});`);
+  assert.match(el("coach-text").textContent,/Sneasler fainted.*critical hit/);
+  assert.match(el("coach-question").textContent,/supported defensive option.*critical-hit context/);
+  assert.equal(el("coach-example-section").hidden,false);
+  assert.equal(el("coach-example-title").textContent,"Protect what-if");
+  assert.equal(el("coach-example").textContent,"Sneasler · Protect against Arcanine-Hisui's Extreme Speed (recorded critical hit)");
+  assert.match(el("coach-example-scope").textContent,/If legally selectable.*no bypass/);
+  assert.equal(el("coach-limit").hidden,true);
+  assert.equal(el("coach-alternatives").href,"#alternative-panel");
+  assert.doesNotMatch(el("coach-question").textContent+" "+el("coach-example").textContent,/should have|best move|misplayed/i);
+});
+
+test("coach example shows same-target fixed-hit ranges in report order and actual neutral assumptions",()=>{
+  const {evaluate:run,getElementById:el}=frontend();
+  run(`report={perspective:"p2",probability_model:{available:false}};
+    renderCoach({turn:8,mechanics:{alternatives:{available:true,groups:[{actor:"Sneasler",actor_slot:"p2a",target:"Heatran",form:"current",scenario:"Neutral zero-SP scenario",candidates:[
+      {move:"Dire Claw",damage:{min:5,max:8}},
+      {move:"Close Combat",damage:{min:90,max:115},ally_risk:true},
+      {move:"Fake Out",damage:{min:2,max:4}}
+    ]}]}}});`);
+  assert.equal(el("coach-example-title").textContent,"Same-target damage example");
+  assert.match(el("coach-example").textContent,/Dire Claw 5.0–8.0% vs Close Combat 90.0–115.0%/);
+  assert.doesNotMatch(el("coach-example").textContent,/Fake Out/);
+  assert.match(el("coach-example-scope").textContent,/Neutral zero-SP.*Fixed-hit.*report order.*no.*move grade/i);
+  assert.match(el("coach-example-scope").textContent,/Possible ally damage not calculated/);
+});
+
+test("coach paired example distinguishes switches and target slots, then clears when unavailable",()=>{
+  const {evaluate:run,getElementById:el}=frontend();
+  run(`report={perspective:"p1",probability_model:{available:false}};
+    renderCoach({turn:9,mechanics:{joint_scenarios:{available:true,mode:"replay-neutral-joint-v1",roster:[
+      {id:"p1a",slot:"p1a",species:"Sneasler"},{id:"p1b",slot:"p1b",species:"Salamence"},{id:"reserve",slot:null,species:"Heatran"}
+    ],choices:[{your_actions:[{kind:"switch",actor_id:"p1a",slot:"p1a",entrant_id:"reserve"},{kind:"attack",actor_id:"p1b",slot:"p1b",move:"Draco Meteor",target_slot:"p2a"}]}]}}});`);
+  assert.equal(el("coach-example-title").textContent,"Included paired-action example");
+  assert.match(el("coach-example").textContent,/Sneasler switches to Heatran.*Salamence · Draco Meteor → slot P2A/);
+  assert.match(el("coach-example-scope").textContent,/First included pair.*not a recommendation/);
+  assert.equal(el("coach-alternatives").href,"#joint-panel");
+  run(`renderCoach({turn:10,mechanics:{joint_scenarios:{available:false,reason:"Unsupported field effects"}}});`);
+  assert.equal(el("coach-example-section").hidden,true);
+  assert.equal(el("coach-example").textContent,"");
+  assert.equal(el("coach-example-scope").textContent,"");
+  assert.equal(el("coach-limit").hidden,false);
+  assert.match(el("coach-limit").textContent,/Unsupported field effects/);
+  assert.equal(el("coach-alternatives").hidden,true);
+  run(`renderCoach({turn:11,events:[{kind:"move"}]})`);
+  assert.match(el("coach-limit").textContent,/no supported scenario results/);
+  assert.doesNotMatch(el("coach-limit").textContent,/Unsupported field effects/);
+  assert.match(el("coach-text").textContent,/does not establish mistake-free play/);
 });
 
 test("opening the probability disclosure redraws the chart only from existing model data",()=>{

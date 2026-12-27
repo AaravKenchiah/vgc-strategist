@@ -363,11 +363,19 @@ legend { margin-bottom: 5px; }
 .conditions { padding: 9px 12px; background: var(--surface); border-radius: 5px; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); color: var(--muted); gap: 4px 12px; font-size: .82rem; overflow-wrap: anywhere; }
 
 /* The right-hand coaching column is concise, not a dashboard. */
-.coach-panel { min-width: 0; display: flex; flex-direction: column; align-items: stretch; padding: clamp(17px,2.2vw,32px); background: var(--bg); gap: 14px; }
+.coach-panel { min-width: 0; display: flex; flex-direction: column; align-items: stretch; padding: clamp(17px,2.2vw,32px); background: var(--bg); gap: 10px; overflow-wrap: anywhere; }
 .coach-turn { align-self: flex-start; border: 2px solid var(--text); border-radius: 10px 3px 10px 3px; padding: 3px 12px; font-weight: 800; text-transform: uppercase; font-size: .84rem; }
 .coach-turn:empty { display: none; }
-.coach-panel h2 { font-size: clamp(1.45rem,2.45vw,2.45rem); line-height: 1.08; font-weight: 830; letter-spacing: -.045em; }
-.coach-text { font-size: clamp(1rem,1.4vw,1.28rem); line-height: 1.4; }
+.coach-panel h2 { font-size: clamp(1.45rem,2.45vw,2.45rem); line-height: 1.08; font-weight: 830; letter-spacing: -.045em; text-wrap: balance; }
+.coach-text { font-size: clamp(1rem,1.4vw,1.2rem); line-height: 1.4; }
+.coach-check { border-top: 1px solid var(--edge); padding-top: 10px; display: grid; gap: 5px; }
+.coach-check h3 { font-size: .88rem; font-weight: 800; line-height: 1.25; }
+.coach-check p:not(.hint) { font-size: .9rem; line-height: 1.46; }
+.coach-conditional { border-left: 3px solid var(--arena-own); border-top: 0; padding: 8px 10px; background: var(--surface); }
+.coach-conditional p:not(.hint) { font-weight: 680; }
+.coach-limit { border-top: 1px solid var(--edge); padding-top: 9px; }
+.coach-panel .coach-action,.coach-panel .coach-link { min-height: 44px; margin-top: 2px; }
+.evidence-section:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .coach-action { justify-content: center; text-decoration: none; text-align: center; font-size: .96rem; margin-top: 12px; }
 .coach-action:hover { text-decoration: none; }
 .coach-link { justify-content: center; text-decoration: underline; color: var(--text); }

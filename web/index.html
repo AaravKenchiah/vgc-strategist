@@ -96,6 +96,16 @@
           <p id="coach-turn" class="coach-turn"></p>
           <h2 id="coach-heading"></h2>
           <p id="coach-text" class="coach-text"></p>
+          <section class="coach-check" aria-labelledby="coach-check-title">
+            <h3 id="coach-check-title">What to check</h3>
+            <p id="coach-question"></p>
+          </section>
+          <section id="coach-example-section" class="coach-check coach-conditional" aria-labelledby="coach-example-title" hidden>
+            <h3 id="coach-example-title">Conditional comparison</h3>
+            <p id="coach-example"></p>
+            <p id="coach-example-scope" class="hint"></p>
+          </section>
+          <p id="coach-limit" class="hint coach-limit" hidden></p>
         <div class="turn-outlook" id="turn-outlook" aria-live="polite" aria-atomic="true">
           <h3 id="outlook-title">Turn outlook</h3>
           <div class="outlook-grid">
@@ -108,7 +118,7 @@
           <p id="outlook-note" class="hint"></p>
         </div>
           <p id="no-model" class="notice" hidden></p>
-          <a id="coach-alternatives" class="primary coach-action" href="#alternative-panel" hidden>Explore alternatives</a>
+          <a id="coach-alternatives" class="primary coach-action" href="#alternative-panel" hidden>Compare scenarios</a>
           <a id="coach-details" class="review-link coach-link" href="#turn-evidence">Inspect battle details</a>
           <p class="hint scene-scope">Illustrative action playback. Analysis uses observed turn starts; intermediate mechanics may be incomplete.</p>
         </section>
@@ -172,7 +182,7 @@
           <div id="roadmap-more-turns" class="roadmap-list"></div>
         </details>
       </section>
-      <section id="turn-evidence" class="turn-evidence evidence-section" aria-label="Turn evidence">
+      <section id="turn-evidence" class="turn-evidence evidence-section" aria-label="Turn evidence" tabindex="-1">
       <div class="evidence-columns">
       <section class="points-panel">
         <div class="panel-header"><div><h2 id="review-title">Review opportunities</h2><p>What to inspect in the selected turn</p></div></div>
@@ -194,7 +204,7 @@
           <p class="hint explanation-note">Contributions are rounded; effects below 0.05 pp are hidden. These are learned model effects, not proven causes or move grades. The serving model does not evaluate species/type matchups, base stats or hidden moves/items; early estimates are especially uncertain.</p>
         </div>
       </details>
-      <section id="alternative-panel" class="alternative-panel evidence-section" hidden>
+      <section id="alternative-panel" class="alternative-panel evidence-section" tabindex="-1" hidden>
         <div class="panel-header"><div><h2 id="alternative-title">Conditional move comparison</h2><p>Same-target damage scenarios, not a prediction of what would have happened.</p></div></div>
         <p class="hint" id="alternative-status"></p>
         <div id="alternative-groups" class="alternative-groups"></div>
