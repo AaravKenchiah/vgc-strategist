@@ -244,7 +244,7 @@ test("Choice Band/Specs adapter matches pinned reference attack rounding across 
   }
   const a=new Pokemon(gen,"Heatran",{ability:"No Ability",item:"Choice Specs"});
   const d=new Pokemon(gen,"Rillaboom",{ability:"No Ability",item:"Assault Vest"});
-  assert.equal(calculateWithOffenseItem(gen,a,d,new Move(gen,"Flamethrower"),new Field()),null);
+  assert.ok(calculateWithOffenseItem(gen,a,d,new Move(gen,"Flamethrower"),new Field()));
   const guts=new Pokemon(gen,"Rillaboom",{ability:"Guts",item:"Choice Band",status:"brn"});
   assert.equal(calculateWithOffenseItem(gen,guts,d,new Move(gen,"Wood Hammer"),new Field()),null);
   const klutz=new Pokemon(gen,"Rillaboom",{ability:"Klutz",item:"Choice Band"});
@@ -265,7 +265,7 @@ test("Choice item outgoing scenarios respect observed loss and known ability, ex
   assert.equal(review(make(),{...sheets,p1:[{...sheets.p1[0],ability:""}]}).targets[0].damage,null);
   assert.equal(review(make(mon("Rillaboom",{observed:{ability_uncertain:true}}))).targets[0].damage,null);
 });
-test("Choice Specs incoming scenarios use known sheet evidence; loss, unknown, and active Vest fail closed as applicable",()=>{
+test("Choice Specs incoming scenarios use known sheet evidence; item loss, unknown ability, and independent Vest defense",()=>{
   const {incomingThreats}=require("./review.cjs");
   const own=mon("Rillaboom",{hp_fraction:1}),foe=mon("Heatran");
   const start={p1a:own,p2a:foe};
@@ -281,5 +281,52 @@ test("Choice Specs incoming scenarios use known sheet evidence; loss, unknown, a
   const unknown=simulate(t,{...sheets,p2:[{...sheets.p2[0],ability:""}]});
   assert.ok(unknown.scenarios.every(s=>s.normal===null&&s.critical===null));
   const vest=simulate(t,sheets,new Map([["rillaboom",{species:"Rillaboom",ability:"Grassy Surge",item:"Assault Vest",nature:"Careful",sp:{spd:32}}]]));
-  assert.ok(vest.scenarios.every(s=>s.normal===null&&s.critical===null));
+  assert.ok(vest.scenarios.every(s=>s.normal&&s.critical));
+  for(let i=0;i<2;i++){
+    assert.ok(vest.scenarios[i].normal.max_hp<withSpecs.scenarios[i].normal.max_hp);
+    assert.ok(vest.scenarios[i].critical.max_hp<withSpecs.scenarios[i].critical.max_hp);
+  }
+});
+test("Choice Specs and Assault Vest independently compose with reference rounding, stages, critical hits and Unaware",()=>{
+  const {Pokemon,Move,Field,calculate}=require("@smogon/calc");
+  const {calculateAttackSMSSSV,calculateDefenseSMSSSV}=require("@smogon/calc/dist/mechanics/gen789");
+  const {calculateChampions}=require("@smogon/calc/dist/mechanics/champions");
+  const {calculateWithOffenseItem}=require("./offense.cjs");
+  const {gen}=require("./champions.cjs");
+  for(const spa of [-3,-1,0,1,2])for(const spd of [-3,-1,0,1,2])
+  for(const [attackerAbility,defenderAbility] of [["No Ability","No Ability"],["Unaware","No Ability"],["No Ability","Unaware"],["No Ability","Shell Armor"]])
+  for(const isCrit of [false,true]){
+    const a=new Pokemon(gen,"Heatran",{ability:attackerAbility,item:"Choice Specs",nature:"Modest",evs:{spa:31},boosts:{spa}});
+    const d=new Pokemon(gen,"Rillaboom",{ability:defenderAbility,item:"Assault Vest",nature:"Careful",evs:{hp:17,spd:19},boosts:{spd}});
+    const f=new Field({gameType:"Doubles",defenderSide:{isLightScreen:true}}),m=new Move(gen,"Flamethrower",{isCrit});
+    const crit=isCrit&&defenderAbility!=="Shell Armor";
+    const attack=calculateAttackSMSSSV(gen,a,d,m,f,{},crit);
+    const defense=calculateDefenseSMSSSV(gen,a,d,m,f,{},crit);
+    const originalA=a.rawStats.spa,originalD=d.rawStats.spd;
+    const result=calculateWithOffenseItem(gen,a,d,m,f);
+    assert.ok(result);
+    assert.equal(result.attacker.rawStats.spa,attack);
+    assert.equal(result.defender.rawStats.spd,defense);
+    // Use the independently calculated effective stats as inputs to the
+    // pinned Champions engine; compare every roll, not just monotonic ranges.
+    const expectedA=a.clone(),expectedD=d.clone();
+    expectedA.rawStats.spa=expectedA.stats.spa=attack;expectedA.boosts.spa=0;expectedA.item="";
+    expectedD.rawStats.spd=expectedD.stats.spd=defense;expectedD.boosts.spd=0;expectedD.item="";
+    assert.deepEqual(result.damage,calculateChampions(gen,expectedA,expectedD,m.clone(),f.clone()).damage);
+    assert.equal(a.rawStats.spa,originalA);assert.equal(a.boosts.spa,spa);assert.equal(a.item,"Choice Specs");
+    assert.equal(d.rawStats.spd,originalD);assert.equal(d.boosts.spd,spd);assert.equal(d.item,"Assault Vest");
+  }
+  const a=new Pokemon(gen,"Heatran",{ability:"No Ability",item:"Choice Specs"});
+  const d=new Pokemon(gen,"Rillaboom",{ability:"No Ability",item:"Assault Vest"});
+  const m=new Move(gen,"Flamethrower"),magic=new Field({isMagicRoom:true});
+  assert.deepEqual(calculateWithOffenseItem(gen,a,d,m,magic).range(),calculate(gen,a,d,m,magic).range());
+  assert.equal(calculateWithOffenseItem(gen,a,d,m,new Field({isWonderRoom:true})),null);
+  const rock=new Pokemon(gen,"Tyranitar",{ability:"No Ability",item:"Assault Vest"});
+  assert.equal(calculateWithOffenseItem(gen,a,rock,m,new Field({weather:"Sand"})),null);
+  const stacked=new Pokemon(gen,"Heatran",{ability:"Solar Power",item:"Choice Specs"});
+  assert.equal(calculateWithOffenseItem(gen,stacked,d,m,new Field({weather:"Sun"})),null);
+  const defenseDisabled=new Pokemon(gen,"Rillaboom",{ability:"Klutz",item:"Assault Vest"});
+  const onlyChoice=calculateWithOffenseItem(gen,a,defenseDisabled,m,new Field());
+  assert.ok(onlyChoice);
+  assert.equal(onlyChoice.defender.rawStats.spd,defenseDisabled.rawStats.spd);
 });

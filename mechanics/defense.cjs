@@ -8,19 +8,23 @@ const {calculate}=require("@smogon/calc");
 const {calculateChampions}=require("@smogon/calc/dist/mechanics/champions");
 const {getModifiedStat,pokeRound}=require("@smogon/calc/dist/mechanics/util");
 
-function calculateWithDefenseItem(gen,a,d,move,field) {
+// Compute the supported independent stat adjustment before either adapter
+// clones its inputs. null means withhold; an empty adjustment means ordinary
+// defense (including disabled items and physical hits).
+function defenseItemAdjustment(a,d,move,field) {
   // A disabled item is already handled by the ordinary calculator.
   const vest=d.hasItem("Assault Vest")&&!d.hasAbility("Klutz")&&!field.isMagicRoom;
-  if(!vest)return calculate(gen,a,d,move,field);
+  if(!vest)return {stat:null};
   // Wonder Room swaps raw stats; interaction is not verified here, even for physical attacks.
   if(field.isWonderRoom)return null;
-  if(move.category!=="Special"||move.overrideDefensiveStat==="def")return calculate(gen,a,d,move,field);
+  if(move.category!=="Special"||move.overrideDefensiveStat==="def")return {stat:null};
+  if(move.hits!==1||move.timesUsed!==1||move.isZ||move.isMax)return null;
   // Sand/Rock and Mega Sol alter SpD at a different rounding step. Do not
   // redistribute modifiers between the engine's rounding stages.
   if(field.hasWeather("Sand")&&d.hasType("Rock"))return null;
   // Weather/typing can change before the engine's defense step. Restrict that
   // interaction too rather than applying AV to an unverifiable intermediate.
-  if(d.hasAbility("Forecast"))return null;
+  if(d.hasAbility("Forecast","Neutralizing Gas")||a.hasAbility("Neutralizing Gas"))return null;
   // This function accepts only callers' explicitly allowlisted fixed-power
   // attacks (not boost-sensitive or multi-hit moves). The engine has no
   // other special-defense modifiers in its Champions defense-modifier table.
@@ -33,14 +37,26 @@ function calculateWithDefenseItem(gen,a,d,move,field) {
   // Mold Breaker may change crit immunity mid-call; withhold this combination.
   if(d.hasAbility("Shell Armor","Battle Armor")&&a.hasAbility("Mold Breaker"))return null;
   const stage=d.boosts.spd;
+  if(!Number.isInteger(stage)||stage< -6||stage>6)return null;
   const effective=stage===0||(critical&&stage>0)||a.hasAbility("Unaware")||move.ignoreDefensive?
     d.rawStats.spd:getModifiedStat(d.rawStats.spd,stage);
   const adjusted=pokeRound(effective*6144/4096);
   if(!Number.isInteger(adjusted)||adjusted<1)return null;
-  a=a.clone(); d=d.clone(); move=move.clone(); field=field.clone();
-  d.rawStats.spd=adjusted;
-  d.stats.spd=adjusted;
-  d.boosts.spd=0;
+  return {stat:"spd",value:adjusted};
+}
+function applyDefenseItemAdjustment(defender,adjustment){
+  if(!adjustment.stat)return;
+  const {stat,value}=adjustment;
+  defender.rawStats[stat]=value;
+  defender.stats[stat]=value;
+  defender.boosts[stat]=0;
+}
+function calculateWithDefenseItem(gen,a,d,move,field) {
+  const adjustment=defenseItemAdjustment(a,d,move,field);
+  if(!adjustment)return null;
+  if(!adjustment.stat)return calculate(gen,a,d,move,field);
+  a=a.clone();d=d.clone();move=move.clone();field=field.clone();
+  applyDefenseItemAdjustment(d,adjustment);
   return calculateChampions(gen,a,d,move,field);
 }
-module.exports={calculateWithDefenseItem};
+module.exports={calculateWithDefenseItem,defenseItemAdjustment,applyDefenseItemAdjustment};
