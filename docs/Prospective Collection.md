@@ -22,7 +22,15 @@ From the project checkout, with the existing private prospective seal in place:
 python -m src.prospective_collect collect
 ```
 
-Repeat for the next eligible day. The command exits without a network request or collection directory before the window opens. Only counts per format, date and page count are printed. A completed day/domain directory contains the raw records JSON, companion manifest, and private plan receipt. In-progress state stores search cursor, immutable selected IDs, completed detail statuses and verified raw/manifest records in one atomic, checksummed private file. It resumes without re-fetching successfully saved or unavailable details. A completed pair and receipt become visible together by directory rename. Re-running verifies rather than overwrites the pair; a local lock prevents concurrent collection. Checksums protect against accidental corruption but are not external authentication against malicious edits or privileged clock changes.
+To check readiness at any time without issuing network requests or creating a collection directory:
+
+```sh
+python -m src.prospective_collect status
+```
+
+The status command verifies the existing private seal and completed checkpoints and reports only completion counts, upcoming UTC dates and source readiness; it does not train, evaluate or inspect winners. A due checkpoint may be incomplete or not yet started.
+
+Repeat collection for the next eligible day. The command exits without a network request or collection directory before the window opens. Only counts per format, date and page count are printed. A completed day/domain directory contains the raw records JSON, companion manifest, and private plan receipt. In-progress state stores search cursor, immutable selected IDs, completed detail statuses and verified raw/manifest records in one atomic, checksummed private file. It resumes without re-fetching successfully saved or unavailable details. A completed pair and receipt become visible together by directory rename. Re-running verifies rather than overwrites the pair; a local lock prevents concurrent collection. Checksums protect against accidental corruption but are not external authentication against malicious edits or privileged clock changes.
 
 ## After all collection days are complete
 

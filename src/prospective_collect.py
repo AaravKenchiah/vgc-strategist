@@ -296,16 +296,48 @@ def sources(root,seal_digest,now):
     return paths
 
 
+def status(root, seal_digest, now):
+    """Report schedule and verified completion only; no writes or outcome parsing."""
+    if now.tzinfo is None:
+        raise ValueError("status requires timezone-aware time")
+    counts = {"complete": 0, "due": 0, "not_yet_due": 0}
+    next_close = None
+    for day in days():
+        for domain in FORMATS:
+            path = completed_path(root, day, domain)
+            if path.exists():
+                if not due(day, now):
+                    raise ValueError("completed source predates its scheduled close")
+                check_completed(path, day, domain, seal_digest)
+                counts["complete"] += 1
+            elif due(day, now):
+                counts["due"] += 1
+            else:
+                counts["not_yet_due"] += 1
+                if next_close is None:
+                    next_close = max(START, day + timedelta(days=1)).isoformat()
+    return {"utc_date": now.astimezone(timezone.utc).date().isoformat(),
+            "seal_verified": True, "checkpoint_counts": counts,
+            "total_checkpoints": len(tuple(days())) * len(FORMATS),
+            "next_unclosed_day_eligible_utc": next_close,
+            "all_sources_ready": counts["complete"] == len(tuple(days())) * len(FORMATS)
+                                 and due(LAST_DAY, now),
+            "final_context_closes_utc": (LAST_DAY + timedelta(days=1)).isoformat()}
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command",choices=("collect","sources"))
+    parser.add_argument("command",choices=("collect","sources","status"))
     args=parser.parse_args()
     now=datetime.now(timezone.utc)
-    # No writes, no network, even no seal read until prospective schedule opens.
-    if now.date()<START:
+    # Collection and source listing remain gated. Explicit status only verifies local integrity.
+    if args.command!="status" and now.date()<START:
         parser.exit(2,"Prospective collection has not opened; no network requests made.\n")
     try:
         seal_digest=verify_seal()
+        if args.command=="status":
+            print(json.dumps(status(DIRECTORY,seal_digest,now),indent=2))
+            return
         if args.command=="sources":
             for path in sources(DIRECTORY,seal_digest,now):
                 print(path)

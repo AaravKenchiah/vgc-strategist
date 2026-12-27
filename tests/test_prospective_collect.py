@@ -7,7 +7,7 @@ import unittest
 from src.collect_replays import CollectionError, FORMATS, TITLES
 from src.prospective_collect import (
     START, END, FIRST_DAY, LAST_DAY, LIMIT, MAX_PAGES, days, midnight, due,
-    collect_day_domain, completed_path, check_completed, next_day, sources,
+    collect_day_domain, completed_path, check_completed, next_day, sources, status,
     new_state, search_page, load_state, save_state, envelope, atomic_json,
 )
 
@@ -58,6 +58,20 @@ class ProspectiveCollectionTests(unittest.TestCase):
                     collect_day_domain(client,root,day,DOMAIN,SEAL,now)
             self.assertEqual(client.calls,[])
             self.assertFalse(root.exists())
+
+    def test_status_read_only_and_counts(self):
+        with TemporaryDirectory() as d:
+            root=Path(d)/"never"
+            before=status(root,SEAL,NOW-timedelta(days=2))
+            self.assertEqual(before["checkpoint_counts"],{"complete":0,"due":0,"not_yet_due":34})
+            self.assertFalse(root.exists())
+            collect_day_domain(Fake([[]]),root,FIRST_DAY,DOMAIN,SEAL,NOW)
+            after=status(root,SEAL,NOW)
+            self.assertEqual(after["checkpoint_counts"],{"complete":1,"due":3,"not_yet_due":30})
+            self.assertFalse(after["all_sources_ready"])
+            atomic_json(completed_path(root,FIRST_DAY,DOMAIN)/"records_manifest.json",{"bad":"value"})
+            with self.assertRaises(ValueError):
+                status(root,SEAL,NOW)
 
     def test_bounded_plan_and_no_replacement_for_missing_details(self):
         rows=[row(n) for n in range(1,52)]
