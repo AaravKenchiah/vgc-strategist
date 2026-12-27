@@ -54,6 +54,15 @@ Completed: repository setup, tested replay ETL, PostgreSQL relational model, ana
 - [[UI Design|Replay workspace design and accessibility]]
 - [[Session Log|Session checkpoints and progress]]
 
+## Latest checkpoint (December 26)
+
+Supported simultaneous Choice Specs/Assault Vest scenarios, earlier-observed
+reserve switch comparisons, and compact turn coaching are implemented.
+Historical paired coverage is unchanged at 2 of 199 turns; the next priority is
+common unsupported field/move mechanics and actual browser visual/performance
+verification. The private model seal remains intact; read-only prospective
+collection readiness checks are available. See [[Session Log]].
+
 ## Planned scope
 
 - Completed replay upload and player perspective selection, public turn timeline, event evidence and review opportunities.

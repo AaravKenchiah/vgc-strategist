@@ -71,6 +71,7 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [x] Run initial matchup-aware ablation on previously explored temporal holdouts; see [[Matchup Model]].
 - [x] Freeze baseline and matchup candidate before an untouched prospective window (Dec 27–Jan 10 UTC); see [[Fresh Holdout]].
 - [x] Prepare bounded, resumable prospective collection, with a date guard and adjacent-day context ([[Prospective Collection]]).
+- [x] Add read-only verified prospective collection readiness status.
 - [ ] Collect the prospective sample after the opening date; evaluate the frozen models only after the complete collection closes, with sufficient independently grouped samples in both formats.
 - [ ] Validate richer battle-state semantics, legal actions, damage calculations, hidden information and random effects.
 - [x] Implement bounded standalone fixed-damage action comparison; see [[Alternative Simulation]].
@@ -94,6 +95,7 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [x] Build bounded standalone paired-action scenarios with explicit switches, conditional Protect, discrete damage and response-specific HP/KO envelopes ([[Joint Action Scenarios]]).
 - [x] Add a retrospective coaching overview with evidence-guided questions, category labels and turn navigation.
 - [x] Integrate bounded pre-turn candidate evidence and neutral paired scenarios (not legal actions or move ratings); see [[Replay Decision Scenarios]].
+- [x] Compose supported Choice Specs and Assault Vest modifiers with reference parity; add bounded reserve-switch scenarios and rerun historical coverage audit.
 - [ ] Generate replay-validated legal paired moves, switches, targets and plausible opponent responses; separate bad luck from strategic mistakes in coaching.
 
 The January 18 target is a usable retrospective review MVP with transparent evidence and exploratory probability estimates. Full counterfactual move grading is a stretch goal, not a prerequisite for delivery.

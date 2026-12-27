@@ -371,3 +371,23 @@ animation resets while preserving exact forms and snapshot-based state.
 Prefer transform/opacity keyframes and avoid forced layout except for
 restarting an identical consecutive effect. Keep hidden chart draws out
 of the normal selection path.
+
+### Independent stat modifiers and reserve-switch scenarios
+
+Compose supported Choice Specs and Assault Vest adjustments before a single
+calculator clone, applying each independent stat's rounding and stage logic.
+Validate paired modifiers against the pinned reference; withhold unsupported
+interactions rather than approximate them silently.
+
+Allow a hypothetical switch only to an earlier-observed identity-stable living
+reserve with supported last-known status and HP fraction. Recompute fixed damage
+for every supported incoming recipient; discard duplicate entrants. Deduplicate
+identical HP successors without changing the outcome envelope, and enforce a
+bounded transition count. Do not mistake this for a legal-action search.
+The historical sample still has two paired-scenario turns.
+
+### Prospective readiness without opening the window
+
+The collector status command verifies the private frozen seal and completed
+source checkpoints without writing, making network requests or scoring outcomes.
+The fixed collection schedule and single-use evaluation remain unchanged.

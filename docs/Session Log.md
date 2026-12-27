@@ -429,3 +429,23 @@ updated: 2026-12-25
 - Browser frame-time measurement and visual verification still pending.
 
 - Regression results: 136 JavaScript passed; 149 Python discovered (142 passed, seven optional skips).
+
+## 2026-12-26 | Mechanics, conditional decisions and coaching
+
+- Composed supported Choice Specs and Assault Vest stat adjustments with 200
+  pinned-reference stage/critical/ability combinations; unsupported cases
+  remain withheld. No live Champions parity claim.
+- Added strictly earlier-observed living reserve switches to conditional paired
+  scenarios, recipient-specific damage, distinct entrant checks and a hard
+  replay transition cap. Historical coverage remains 2/199 turns (0 BO1, 2 BO3);
+  all 24 earlier-prefix checks matched. No model or simulator accuracy claim.
+- Added one concise question and a bounded scenario example to the existing
+  coach column, with supporting details and unavailability reasons on demand.
+  The approved arena stays unchanged. Browser visual verification pending.
+- Added read-only prospective collection status. Existing private seal verified;
+  no prospective logs fetched or evaluated here. As the first context day
+  closed, two of 34 checkpoints became due. Final context closes Jan 12 UTC.
+- Regression: 146 JavaScript passed; 151 Python discovered (144 passed, seven
+  optional skips). Historical audit elapsed 27.07 seconds; not a benchmark.
+- Next: collect each eligible day under the fixed protocol, implement and test
+  common unsupported field/move mechanics, and measure actual browser playback.
