@@ -63,10 +63,51 @@ test("observed boosts, Tailwind, weather and Trick Room remain conditional",()=>
   assert.equal(r.available,true,r.reason);assert.equal(r.trick_room,true);
   assert.equal(r.roster.find(x=>x.slot==="p1a").speed.min,Math.floor(neutral("Dragonite").rawStats.spe*1.5)*2);
 });
+test("recorded terrains match pinned calculator for conditional neutral direct damage",()=>{
+  for(const [terrain,move] of [["Electric","Thunderbolt"],["Grassy","Energy Ball"],
+    ["Psychic","Psychic"],["Misty","Dragon Pulse"]]){
+    // A grounded target not immune to Dragon is required to test Misty reduction.
+    const t=base();t.start={p1a:mon("Pikachu"),p2a:mon("Rillaboom")};
+    t.start_context.field_effects=[terrain+" Terrain"];
+    const e=evidence([actor("p1a","Pikachu",[attack(move,"p2a"),protect("p1a")]),
+      actor("p2a","Rillaboom",[protect("p2a")])]);
+    const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+    const rolls=r.choices.find(c=>c.your_actions[0].move===move).responses[0].resolved_attacks[0].damage_outcomes;
+    const pinned=(field)=>[...new Set([false,true].flatMap(isCrit=>
+      calculate(gen,neutral("Pikachu"),neutral("Rillaboom"),new Move(gen,move,{isCrit}),
+        new Field({gameType:"Doubles",...field})).damage))].sort((a,b)=>a-b);
+    assert.deepEqual(rolls,pinned({terrain}));assert.notDeepEqual(rolls,pinned({}));
+    assert.ok(r.assumptions.some(x=>x.includes("NO proc")));
+  }
+});
+test("Psychic Terrain damage is zero for a neutral grounded priority target but not airborne target",()=>{
+  const t=base();t.start_context.field_effects=["Psychic Terrain"];
+  t.start.p2a=mon("Rillaboom");const e=two();
+  e.actors[1]=actor("p2a","Rillaboom",[protect("p2a")]);
+  let r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+  assert.deepEqual(r.choices.find(c=>c.your_actions[0].move==="Extreme Speed").responses[0].resolved_attacks[0].damage_outcomes,[0]);
+  t.start.p2a=mon("Salamence");e.actors[1].species="Salamence";
+  r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+  assert.ok(r.choices.find(c=>c.your_actions[0].move==="Extreme Speed").responses[0].resolved_attacks[0].damage_outcomes.every(x=>x>0));
+});
+test("expanded moves preserve miss branches and fixed-hit parity",()=>{
+  const t=base();t.start.p2a=mon("Rillaboom");
+  for(const move of ["Kowtow Cleave","High Horsepower","Stone Edge","Play Rough","Focus Blast","Iron Head"]){
+    const e=evidence([actor("p1a","Dragonite",[attack(move,"p2a"),protect("p1a")]),
+      actor("p2a","Rillaboom",[protect("p2a")])]);
+    const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+    const rolls=r.choices.find(c=>c.your_actions[0].move===move).responses[0].resolved_attacks[0].damage_outcomes;
+    const expected=[false,true].flatMap(isCrit=>calculate(gen,neutral("Dragonite"),neutral("Rillaboom"),new Move(gen,move,{isCrit}),new Field({gameType:"Doubles"})).damage);
+    if(["High Horsepower","Stone Edge","Play Rough","Focus Blast"].includes(move))expected.push(0);
+    assert.deepEqual(rolls,[...new Set(expected)].sort((a,b)=>a-b));
+  }
+});
 test("missing conditions and one choice fail closed",()=>{
   const tests=[t=>{t.start.p1a.hp_fraction=null;},t=>{t.start.p1a.boosts.spe=null;},
     t=>{t.start.p1a.boosts.accuracy=1;},t=>{t.start.p1a.status="par";},
-    t=>{t.start.p1a.species="Unknown";},t=>{t.start_context.field_effects.push("Psychic Terrain");}];
+    t=>{t.start.p1a.species="Unknown";},t=>{t.start_context.field_effects.push("Gravity");},
+    t=>{t.start_context.field_effects.push("Psychic Terrain","Electric Terrain");},
+    t=>{t.start_context.mechanics_context_complete=false;}];
   for(const mutate of tests){const t=base();mutate(t);const r=buildReplayJoint(t,two(),"p1");
     assert.equal(r.available,false);assert.ok(r.reason);assert.deepEqual(r.choices,[]);}
   const e=two();e.actors[0].actions.pop();assert.equal(buildReplayJoint(base(),e,"p1").available,false);
@@ -152,4 +193,16 @@ test("strictly earlier public switch-out flows through evidence into the paired 
   const r=buildReplayJoint(t,e,"p1");
   assert.equal(r.available,true,r.reason);
   assert.ok(r.choices.some(c=>c.your_actions.some(x=>x.kind==="switch")));
+});
+test("Psychic Terrain prevention is recalculated for each hypothetical switch recipient",()=>{
+  const t=base();t.start_context.field_effects=["Psychic Terrain"];
+  const e=two();const a=e.actors[1];
+  a.reserve_evidence=[{species:"Rillaboom",hp_fraction:.6,last_seen_turn:1,switched_out_turn:1,last_known_status:null,source:"earlier observed reserve"}];
+  a.actions.push({kind:"switch",entrant_species:"Rillaboom",status:"conditional",source:"earlier observed reserve"});
+  const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+  const choice=r.choices.find(c=>c.your_actions[0].move==="Extreme Speed");
+  const sw=choice.responses.find(x=>x.opponent_actions[0].kind==="switch");
+  const stay=choice.responses.find(x=>x.opponent_actions[0].move==="Dragon Claw");
+  assert.deepEqual(sw.resolved_attacks.find(x=>x.slot==="p1a").damage_outcomes,[0]);
+  assert.ok(stay.resolved_attacks.find(x=>x.slot==="p1a").damage_outcomes.every(x=>x>0));
 });

@@ -2,7 +2,7 @@
 // Preturn evidence only, never a reconstructed legal action list or simulation.
 const {toID}=require("@smogon/calc");
 const {gen}=require("./champions.cjs");
-const {DIRECT}=require("./alternatives.cjs");
+const {JOINT_DIRECT,NO_SECONDARY}=require("./replay_moves.cjs");
 const {priorityDetail,priorityPrevention}=require("./priority.cjs");
 
 const MODE="preturn-conditional-evidence";
@@ -16,7 +16,7 @@ const ASSUMPTIONS=Object.freeze([
   "No candidate is certified legal. Unknown PP, move locks, effects, trapping, random action failure and hidden battle state are not reconstructed.",
   "Unknown items and abilities are explicitly treated as absent or neutral in a hypothetical scenario, not as confirmed absent. Known and suspected restrictions are withheld.",
   "Previously revealed reserves require a prior observed entry and subsequent living switch-out with stable identity. Preview-only members are not assumed brought.",
-  "Only the narrow fixed-damage direct attack allowlist and Protect are enumerated; other moves are not modeled. Switch evidence may support a separate neutral scenario, not a reconstructed legal action.",
+  "Only the fixed-hit direct attack allowlist (optional secondary effects conditioned on not triggering) and Protect are enumerated; other moves are not modeled. Switch evidence may support a separate neutral scenario, not a reconstructed legal action.",
   "The current turn's events, later turns and the completed battle outcome are not consulted."
 ]);
 const id=x=>typeof x==="string"?toID(x):"";
@@ -167,6 +167,8 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
     const magic=context.field_effects?.includes("Magic Room");
     const itemDisabled=magic||ownAbility==="klutz";
     const actorReasons=[];
+    const contextIncomplete=context.mechanics_context_complete===false;
+    if(contextIncomplete)actorReasons.push("Recorded persistent-effect context is incomplete; move and switch comparisons are withheld.");
     if(!a.dex||ambiguous)actorReasons.push("Actor identity or pinned species data is uncertain.");
     if(known.size>4)actorReasons.push("More than four distinct move candidates indicate possible copied or changed moves.");
     if(state.item_source==="uncertain"||state.ability_source==="uncertain")actorReasons.push("Current held-item or ability evidence is uncertain.");
@@ -184,13 +186,13 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
     const offered=[...known.entries()].slice(0,LIMITS.moves_per_actor);
     for(const [mid,k] of offered){
       const md=gen.moves.get(mid),protect=mid==="protect";
-      if(!protect&&!DIRECT.has(mid)){
-        unsupported_moves.push({move:k.name,source:k.source,reason:"Outside the narrow direct-attack/Protect allowlist."});continue;
+      if(!protect&&!JOINT_DIRECT.has(mid)){
+        unsupported_moves.push({move:k.name,source:k.source,reason:"Outside the fixed-hit direct-attack/Protect allowlist."});continue;
       }
       const reasons=[...actorReasons];
       let blocked=false;
       if(!md)reasons.push("Move is absent from the pinned Champions data.");
-      if(protect&&ownItem==="assaultvest"&&!itemDisabled){
+      if(protect&&ownItem==="assaultvest"&&!itemDisabled&&!contextIncomplete){
         if(state.ability&&state.ability_source!=="uncertain"){blocked=true;reasons.push("Reported active Assault Vest prevents selecting Protect.");}
         else reasons.push("Assault Vest may prevent Protect; ability/item suppression is unresolved.");
       }
@@ -199,13 +201,14 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
       const detail=priorityDetail(md,mon,a.dex,state,context,evidence);
       for(const target of protect?[a]:opposing){
         const local=[...reasons];let definitelyBlocked=blocked;
-        if(!protect){
+        if(!protect&&!contextIncomplete){
           const prevention=priorityPrevention(md,detail,a,target,context,evidence,true);
           if(prevention.status==="blocked"){definitelyBlocked=true;local.push(...prevention.reasons);}
           else if(prevention.status==="uncertain")local.push(...prevention.reasons);
         }
         actions.push({kind:protect?"protect":"attack",move:md?.name||k.name,target_slot:target.slot,source:k.source,
-          status:definitelyBlocked?"blocked":local.length?"unsupported":"conditional",reasons:local.concat(general)});
+          status:contextIncomplete?"unsupported":definitelyBlocked?"blocked":local.length?"unsupported":"conditional",
+          reasons:local.concat(general,NO_SECONDARY.has(mid)?["Conditional no-secondary-effect branch; outcomes with a triggered effect are not evaluated."]:[])});
       }
     }
     // Switch evidence requires explicit earlier living switch-out, stable identity,
@@ -217,6 +220,7 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
            !r.benched||!knownLiving(r)||!gen.species.get(id(r.species))||
           (members(sheets,side).length&&!uniqueMember(sheets,side,r.species)))continue;
         const reason=[];
+        if(contextIncomplete)reason.push("Recorded persistent-effect context is incomplete; move and switch comparisons are withheld.");
         if(record&&([...record.suspects].some(m=>TRAPS.has(m))||record.entry_restrictions.has("Ingrain")||
           record.entry_restrictions.has("Fairy Lock")))reason.push("Earlier trapping attempt may restrict switching; duration and success are unknown.");
         if(history.fairyLockAttempt===turn.turn-1)reason.push("Fairy Lock was attempted in the prior turn; current switching restriction is uncertain.");

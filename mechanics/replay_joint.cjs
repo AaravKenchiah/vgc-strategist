@@ -2,7 +2,7 @@
 // Bounded, pre-turn-only neutral replay scenarios; not actual legal decisions.
 const {Pokemon,Move,Field,calculate,toID}=require("@smogon/calc");
 const {gen}=require("./champions.cjs");
-const {DIRECT}=require("./alternatives.cjs");
+const {JOINT_DIRECT,MISS}=require("./replay_moves.cjs");
 const {compareJointActions,MODE:ENGINE_MODE,LIMITS}=require("./joint_actions.cjs");
 const MODE="replay-neutral-joint-v1";
 const PROFILE_CAP=4;
@@ -11,14 +11,15 @@ const SOURCES=new Set(["imported team","team sheet","earlier observed"]);
 const STATS=["atk","def","spa","spd","spe"];
 const ZERO={hp:0,atk:0,def:0,spa:0,spd:0,spe:0};
 const WEATHER={SunnyDay:"Sun",RainDance:"Rain",Sandstorm:"Sand",Snowscape:"Snow",Hail:"Hail"};
+const TERRAIN={"Electric Terrain":"Electric","Grassy Terrain":"Grassy","Misty Terrain":"Misty","Psychic Terrain":"Psychic"};
 const SIDE=new Set(["Tailwind","Reflect","Light Screen","Aurora Veil"]);
 const STATUS=new Set(["","brn","psn","tox"]);
 const ASSUMPTIONS=Object.freeze([
   "Hypothetical neutral builds on both sides: level 50, Serious nature, zero Stat Points, no held items or abilities, in the observed current species/form. Actual sets (even imported or revealed ones), ability/item effects, including redirection and activation, are deliberately NOT used.",
   "Each observed HP fraction is rounded to hypothetical maximum HP (minimum one HP for a living actor). These are assumed integers, not exact replay HP or actual set calculations.",
   "Only supported attacks, Protect and narrow reserve switches from conditional pre-turn evidence are included; PP, move legality and new Mega Evolution choices are not reconstructed. A narrow hypothetical switch is considered only for a previously observed living reserve with stable identity, known displayed HP and last known supported status.",
-  "Uses observed standard stat stages, ordinary weather, supported screens, Tailwind and Trick Room. Other recorded field effects and action-disrupting status conditions are withheld. Hidden effects remain unknown.",
-  "Single-target direct damage uses discrete normal and critical rolls. Hydro Pump includes a no-damage miss branch; other attacks assume connection. Protect may succeed or fail. No likelihood is supplied.",
+  "Uses observed standard stat stages, ordinary weather, one recorded terrain, supported screens, Tailwind and Trick Room. Damage and grounded terrain interactions use neutral species typing and no ability/item. Other recorded field effects, incomplete persistent-effect context and action-disrupting status conditions are withheld. Hidden effects remain unknown.",
+  "Single-target direct damage uses discrete normal and critical rolls. Hydro Pump, High Horsepower, Stone Edge, Play Rough and Focus Blast include a no-damage miss branch; other attacks assume connection. Moves with optional secondary effects are conditioned on NO proc (including no flinch, status, or stat changes). Secondary-trigger outcomes are NOT evaluated. Protect may succeed or fail. No likelihood is supplied.",
   "Reserve entries assume their last publicly known status and HP fraction are unchanged while benched, zero stat stages, and no hazards, trapping, entry/exit effects or interception. Attack rolls are recalculated for each possible incoming recipient.",
   "No recoil, healing, redirection, retargeting, forced replacement, item/ability triggers, or end-of-turn effects. Future damage rolls remain fixed; these are not predictions of the actual next turn.",
   "At most four deterministically sampled paired choices per side, possibly fewer for the computation bound. Omitted choices and all unknown/unsupported actions are unexamined, not ranked; no opponent response is inferred from this turn's events."
@@ -32,9 +33,10 @@ const validBoosts=m=>STATS.every(k=>isInt(m.boosts?.[k],-6,6))&&
   ["evasion","accuracy"].every(k=>m.boosts?.[k]===0);
 function contextOf(turn){
   const c=turn?.start_context;
-  if(!c||!(c.weather===null||c.weather===" "||c.weather===""||
+  if(!c||c.mechanics_context_complete===false||!(c.weather===null||c.weather===" "||c.weather===""||
     (typeof c.weather==="string"&&Object.hasOwn(WEATHER,c.weather)))||
-    !arrayOfStrings(c.field_effects)||c.field_effects.some(e=>e!=="Trick Room")||
+    !arrayOfStrings(c.field_effects)||c.field_effects.some(e=>e!=="Trick Room"&&!Object.hasOwn(TERRAIN,e))||
+    c.field_effects.filter(e=>Object.hasOwn(TERRAIN,e)).length>1||
     !["p1","p2"].every(s=>arrayOfStrings(c.side_effects?.[s])&&c.side_effects[s].every(e=>SIDE.has(e))))return null;
   return c;
 }
@@ -52,6 +54,7 @@ function outcomes(attacker,defender,move,context){
     const a=makeMon(attacker),d=makeMon(defender);
     const result=calculate(gen,a,d,new Move(gen,move,{isCrit:critical}),
       new Field({gameType:"Doubles",weather:WEATHER[context.weather],
+        terrain:TERRAIN[context.field_effects.find(e=>Object.hasOwn(TERRAIN,e))],
         attackerSide:sideField(context.side_effects[attacker.side]),defenderSide:sideField(context.side_effects[defender.side])}));
     const values=Array.isArray(result.damage)?result.damage:[result.damage];
     if(!values.length||!values.every(v=>isInt(v,0,LIMITS.damage)))return null;
@@ -60,7 +63,7 @@ function outcomes(attacker,defender,move,context){
     if(values.some(x=>x>0)&&!!result.rawDesc?.isCritical!==critical)return null;
     rolls.push(...values);
   }
-  if(id(move)==="hydropump")rolls.push(0);
+  if(MISS.has(id(move)))rolls.push(0);
   const distinct=[...new Set(rolls)].sort((a,b)=>a-b);
   return distinct.length<=LIMITS.rolls?distinct:null;
 }
@@ -99,6 +102,8 @@ function buildReplayJoint(turn,actionEvidence,perspective){
   const unavailable=reason=>({available:false,mode:MODE,reason,assumptions:[...ASSUMPTIONS],
     roster:[],choices:[],enumeration});
   try{
+    if(turn?.start_context?.mechanics_context_complete===false)
+      return unavailable("Unknown or unsupported recorded weather, field or side effect in this turn.");
     if(!["p1","p2"].includes(perspective)||!turn?.start||!actionEvidence?.available||
       actionEvidence.mode!=="preturn-conditional-evidence"||!Array.isArray(actionEvidence.actors))
       return unavailable("No aligned conditional pre-turn action evidence.");
@@ -170,7 +175,7 @@ function buildReplayJoint(turn,actionEvidence,perspective){
       for(const e of aligned[0].actions){
         if(e?.status!=="conditional"||!SOURCES.has(e.source))continue;
         const mid=id(e.move),m=gen.moves.get(mid);
-        if(!m||((e.kind!=="protect"||mid!=="protect")&&(e.kind!=="attack"||!DIRECT.has(mid))))continue;
+        if(!m||((e.kind!=="protect"||mid!=="protect")&&(e.kind!=="attack"||!JOINT_DIRECT.has(mid))))continue;
         if(e.kind==="attack"&&(!board.has(e.target_slot)||e.target_slot.startsWith(a.side)))continue;
         if(e.kind==="protect"&&e.target_slot!=null&&e.target_slot!==a.slot)continue;
         const key=mid+":"+(e.kind==="attack"?e.target_slot:a.slot);

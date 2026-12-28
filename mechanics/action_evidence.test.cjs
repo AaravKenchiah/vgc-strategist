@@ -118,3 +118,21 @@ test("reserve status is strictly earlier, with latest observed status mutation a
     {kind:"status",slot:"p1a",species:"Arcanine-Hisui",status:null},earlier.events[1]])]);
   assert.equal(actor(r2,"p1a").reserve_evidence[0].last_known_status,null);
 });
+
+test("new fixed-hit moves are source-bound and optional secondaries explicitly conditioned off",()=>{
+  const ss={...sheets,p1:[{...sheets.p1[0],moves:["Kowtow Cleave","Moonblast","Flare Blitz","Protect"]}]};
+  const r=buildActionEvidence(turn(1,board),ss,new Map(),"p1");
+  const attacks=actions(r,"p1a","attack");
+  assert.equal(attacks.length,4);
+  assert.ok(attacks.every(a=>a.status==="conditional"));
+  assert.ok(attacks.filter(a=>a.move==="Moonblast").every(a=>a.reasons.some(x=>x.includes("no-secondary-effect"))));
+  assert.equal(actor(r,"p1a").unsupported_moves[0].move,"Flare Blitz");
+});
+test("incomplete persistent context retains candidates but withholds conditional comparisons",()=>{
+  const c={...ctx(["Psychic Terrain"]),mechanics_context_complete:false,mechanics_context_gaps:["unknown_field_effect"]};
+  const r=buildActionEvidence(turn(1,board,[],c),sheets,new Map(),"p1");
+  assert.ok(r.actors.length);
+  for(const a of r.actors)for(const x of a.actions){
+    assert.equal(x.status,"unsupported");assert.match(x.reasons.join(" "),/persistent-effect context is incomplete/);
+  }
+});

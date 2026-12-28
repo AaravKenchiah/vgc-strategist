@@ -2,7 +2,7 @@
 // Explicit hypothetical paired-action scenarios; no replay-derived legality or win estimates.
 const {toID}=require("@smogon/calc");
 const {gen}=require("./champions.cjs");
-const {DIRECT}=require("./alternatives.cjs");
+const {JOINT_DIRECT}=require("./replay_moves.cjs");
 const MODE="explicit-paired-actions-v1";
 const LIMITS=Object.freeze({choices_per_side:16,profile_pairs:64,roster_per_side:6,rolls:128,
   transitions:250000,states:20000,hp:1000,damage:10000,speed:10000});
@@ -13,7 +13,7 @@ const ASSUMPTIONS=Object.freeze([
   "Each supplied discrete damage outcome is possible; zero can represent a miss or other no-damage outcome. No odds, roll weights, or hit probabilities are inferred.",
   "Protect can succeed or fail as explicitly supplied; a successful Protect blocks supported direct attacks with no bypass. No consecutive-use odds are inferred.",
   "Speed within each effective priority bracket is ordered by supplied intervals and Trick Room; either tie order is allowed. Fainted actors do not act.",
-  "Damage outcome sets stay fixed through a turn. No recoil, healing, spread, flinch, status, stat changes, dynamic effects, redirection, or end-of-turn mechanics.",
+  "Damage outcome sets stay fixed through a turn. Attacks with optional secondary effects are conditioned on not triggering. No recoil, healing, spread, flinch, status, stat changes, dynamic effects, redirection, or end-of-turn mechanics.",
   "Results are conditional HP/KO envelopes over the supplied profiles, not exhaustive game outcomes, win probabilities or move grades. Counts of distinct states are not frequencies."
 ]);
 class ScenarioError extends Error{constructor(code,message){super(message);this.code=code;}}
@@ -71,7 +71,7 @@ function normalize(input){
         }
         requireCondition(a.entrant_id==null&&a.success_outcomes==null,"Attack cannot specify switch or Protect fields.");
         const id=typeof a.move==="string"?toID(a.move):"",m=gen.moves.get(id);
-        requireCondition(m&&DIRECT.has(id),"Attack outside the supported single-target fixed-damage set.","unsupported_move");
+        requireCondition(m&&JOINT_DIRECT.has(id),"Attack outside the supported single-target fixed-damage set.","unsupported_move");
         requireCondition(slot(a.target_slot)&&active.has(a.target_slot)&&!a.target_slot.startsWith(s),"Attack must select a currently occupied enemy slot.");
         requireCondition(object(a.damage_by_target),"Supply damage outcomes by recipient ID, including relevant switch entrants.");
         const damage=new Map();
