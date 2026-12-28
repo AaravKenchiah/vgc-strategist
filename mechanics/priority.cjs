@@ -8,7 +8,7 @@
 // https://www.smogon.com/dex/champions/abilities/queenly-majesty/
 // https://www.smogon.com/dex/champions/moves/trick-room/
 const {toID}=require("@smogon/calc");
-const {gen}=require("./champions.cjs");
+const {gen}=require("./review_catalog.cjs");
 const DIRECT_STATUS=new Set("taunt encore thunderwave willowisp spore sleeppowder toxic charm scaryface glare hypnosis disable yawn sandattack".split(" "));
 // Calc 0.12.0 does not reliably encode status and negative priorities.
 // Trick Room is source-verified; other known omissions are left unresolved.

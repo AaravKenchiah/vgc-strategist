@@ -1,7 +1,7 @@
 "use strict";
 // Parse a Champions Showdown text export, never execute or fetch imported text.
 const {Pokemon, toID} = require("@smogon/calc");
-const {gen}=require("./champions.cjs");
+const {gen}=require("./review_catalog.cjs");
 const STATS={hp:"hp",atk:"atk",def:"def",spa:"spa",spd:"spd",spe:"spe"};
 const stat=(s)=>STATS[s.toLowerCase().replace(/[.\s]/g,"")];
 const zeros=()=>({hp:0,atk:0,def:0,spa:0,spd:0,spe:0});

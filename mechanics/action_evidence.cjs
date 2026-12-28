@@ -1,7 +1,7 @@
 "use strict";
 // Preturn evidence only, never a reconstructed legal action list or simulation.
 const {toID}=require("@smogon/calc");
-const {gen}=require("./champions.cjs");
+const {gen}=require("./review_catalog.cjs");
 const {JOINT_DIRECT,JOINT_SPREAD,NO_SECONDARY,SPREAD_NO_SECONDARY}=require("./replay_moves.cjs");
 const {priorityDetail,priorityPrevention}=require("./priority.cjs");
 

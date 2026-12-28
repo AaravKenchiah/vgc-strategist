@@ -1,7 +1,7 @@
 "use strict";
 // Bounded, pre-turn-only neutral replay scenarios; not actual legal decisions.
 const {Pokemon,Move,Field,calculate,toID}=require("@smogon/calc");
-const {gen}=require("./champions.cjs");
+const {gen}=require("./review_catalog.cjs");
 const {JOINT_DIRECT,JOINT_SPREAD,MISS,SPREAD_MISS}=require("./replay_moves.cjs");
 const {compareJointActions,MODE:ENGINE_MODE,LIMITS}=require("./joint_actions.cjs");
 const {selectBudgetedProfiles}=require("./profile_selection.cjs");

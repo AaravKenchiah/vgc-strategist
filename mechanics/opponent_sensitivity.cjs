@@ -1,7 +1,7 @@
 "use strict";
 // Pre-turn, discrete hypothetical opponent builds, not estimates of hidden sets.
 const {Pokemon,Move,Field,toID}=require("@smogon/calc");
-const {gen}=require("./champions.cjs");
+const {gen}=require("./review_catalog.cjs");
 const {JOINT_DIRECT}=require("./replay_moves.cjs");
 const {jointBuildFor,jointBuildPokemon,jointBuildDamage}=require("./joint_builds.cjs");
 const MODE="opponent-build-sensitivity-v1",CAP=4;

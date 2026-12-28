@@ -6,7 +6,7 @@
 // dynamically changing damage modifiers are certified by this helper.
 const {Pokemon,toID}=require("@smogon/calc");
 const {getModifiedStat,chainMods,pokeRound}=require("@smogon/calc/dist/mechanics/util");
-const {gen}=require("./champions.cjs");
+const {gen}=require("./review_catalog.cjs");
 const {conditionalSpeedModifiers}=require("./priority.cjs");
 const {calculateWithDefenseItem}=require("./defense.cjs");
 const {JOINT_DIRECT,JOINT_SPREAD}=require("./replay_moves.cjs");

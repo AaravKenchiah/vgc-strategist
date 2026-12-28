@@ -156,8 +156,9 @@ python3 -m src.review_web --model data/processed/review-model-extended-v1.json
 ```
 
 The export uses the optional model requirements above; the server itself needs
-only Python. Probabilities are limited to M-D BO3 and are exploratory; the
-viewer does not grade decisions or simulate alternatives. No uploads are saved.
+only Python. Probabilities are exploratory and selected by format. The viewer
+provides bounded conditional alternative examples, not legal-action lists,
+move grades, or optimal-play recommendations. No replay uploads are saved.
 See [Replay Interface](docs/Replay%20Interface.md) for limitations and tests.
 
 For best-of-one ladder games, see [BO1 Model](docs/BO1%20Model.md). A
@@ -169,6 +170,11 @@ The forest replay interface provides previous/play/next controls, a compact
 turn coaching prompt and before/after estimates. Detailed analysis opens the
 original chart, event evidence, mechanics and conditional comparisons.
 Preview rosters show publicly recorded species, not inferred reserves.
+With the optional pinned local calculator installed (`npm ci --prefix mechanics`),
+start the server with `--mechanics`. A supported matched team import can supply
+player stats, while alternative opponent builds remain explicitly hypothetical.
+The paired comparison and opponent-build sensitivity calculations do not
+change the fitted probability model or its estimates.
 
 ### Optional automatic sprite pack
 
@@ -188,7 +194,7 @@ for your intended use. The loopback server indexes the local files on startup,
 with no external requests during analysis. Opponents prefer front sprites,
 your active Pokémon prefer back sprites, and preview rosters prefer mini
 sprites. Exact species/form matching avoids unrelated base-form artwork.
-Uncovered forms continue to use monograms. A custom local checkout can be
+Uncovered forms use a question-mark placeholder. A custom local checkout can be
 selected with `--sprite-pack /path/to/sprites`.
 
 Optional per-file overrides: expand Replay setup, then Optional local sprites.
@@ -196,7 +202,7 @@ Select PNG/WebP files you have permission to use, named for their exact species
 or form (for example, `salamence.png`, `arcanine-hisui.png`, or
 `salamence-mega.png`). The files stay in the current tab and are not uploaded
 or saved. Importing another valid batch replaces the collection; Clear sprites
-restores available pack artwork or the original monograms. Both active slots and preview roster use exact
+restores available pack artwork or the question-mark placeholder. Both active slots and preview roster use exact
 form matching. No third-party sprite artwork is bundled.
 
 ### AWS data lake (deployed and verified)

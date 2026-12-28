@@ -1,7 +1,7 @@
 "use strict";
 // Explicit hypothetical paired-action scenarios; no replay-derived legality or win estimates.
 const {toID}=require("@smogon/calc");
-const {gen}=require("./champions.cjs");
+const {gen}=require("./review_catalog.cjs");
 const {JOINT_DIRECT,JOINT_SPREAD}=require("./replay_moves.cjs");
 const MODE="explicit-paired-actions-v1";
 const LIMITS=Object.freeze({choices_per_side:16,profile_pairs:64,roster_per_side:6,rolls:128,

@@ -3,7 +3,7 @@
 // Never infer legal action availability from a public replay. A caller must
 // explicitly supply the eligible actions and fixed conditional damage ranges.
 const {toID}=require("@smogon/calc");
-const {gen}=require("./champions.cjs");
+const {gen}=require("./review_catalog.cjs");
 
 const MODE="explicit-fixed-damage";
 // Deliberately narrow: ordinary single-target direct attacks without inherent

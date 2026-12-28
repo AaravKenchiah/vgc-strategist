@@ -1,7 +1,7 @@
 "use strict";
 // Local analytical adapter, not a battle simulator. Champions generation 0.
 const {Pokemon, Move, Field, toID, Stats} = require("@smogon/calc");
-const {gen}=require("./champions.cjs");
+const {gen}=require("./review_catalog.cjs");
 const {chainMods,pokeRound,getModifiedStat}=require("@smogon/calc/dist/mechanics/util");
 const {parseTeam,matchTeam,TeamError}=require("./team.cjs");
 const {calculateWithOffenseItem,CHOICE_ITEMS}=require("./offense.cjs");
@@ -16,7 +16,7 @@ const WEATHER = {SunnyDay:"Sun",RainDance:"Rain",Sandstorm:"Sand",Snowscape:"Sno
 const TERRAIN = {"Electric Terrain":"Electric","Grassy Terrain":"Grassy","Psychic Terrain":"Psychic","Misty Terrain":"Misty"};
 // Conservative subset of fixed-power, single-target, ordinary direct attacks.
 // Unsupported moves still get a type/category label, not a fabricated damage estimate.
-const FIXED = new Set("moonblast headsmash closecombat drainpunch icebeam flamethrower thunderbolt shadowball playrough gigadrain flashcannon earthpower psychic crunch dracometeor dragonclaw woodhammer grassyglide bravebird airslash energyball sludgebomb ironhead poisonjab direclaw waterfall liquidation leafblade focusblast wildcharge thunderpunch icepunch firepunch darkpulse dazzlinggleam rockslide earthquake fakeout flareblitz hydropump uturn voltswitch extremespeed magmastorm hypervoice".split(" "));
+const FIXED = new Set("moonblast headsmash closecombat drainpunch icebeam flamethrower thunderbolt shadowball playrough gigadrain flashcannon earthpower psychic crunch dracometeor dragonclaw woodhammer grassyglide bravebird airslash energyball sludgebomb ironhead poisonjab direclaw waterfall liquidation leafblade focusblast wildcharge thunderpunch icepunch firepunch darkpulse dazzlinggleam rockslide earthquake fakeout flareblitz hydropump uturn voltswitch extremespeed magmastorm hypervoice mistball lusterpurge".split(" "));
 const LOCKING_CHOICE_ITEMS=new Set([...CHOICE_ITEMS,"Choice Scarf"]);
 const SPREAD = new Set(["rockslide","earthquake","dazzlinggleam","hypervoice"]);
 const species = name => gen.species.get(toID(name));
