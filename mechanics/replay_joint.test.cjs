@@ -104,7 +104,7 @@ test("expanded moves preserve miss branches and fixed-hit parity",()=>{
 });
 test("missing conditions and one choice fail closed",()=>{
   const tests=[t=>{t.start.p1a.hp_fraction=null;},t=>{t.start.p1a.boosts.spe=null;},
-    t=>{t.start.p1a.boosts.accuracy=1;},t=>{t.start.p1a.status="par";},
+    t=>{t.start.p1a.boosts.accuracy=1;},t=>{t.start.p1a.status="slp";},
     t=>{t.start.p1a.species="Unknown";},t=>{t.start_context.field_effects.push("Gravity");},
     t=>{t.start_context.field_effects.push("Psychic Terrain","Electric Terrain");},
     t=>{t.start_context.mechanics_context_complete=false;}];
@@ -152,7 +152,7 @@ test("switch evidence requires strictly earlier status, health and identity, and
   for(const [entry,sw] of [
     [{...reserve,last_seen_turn:3,switched_out_turn:3},action],
     [{...reserve,last_known_status:"slp"},action],
-    [{...reserve,last_known_status:"par"},action],
+    [{...reserve,last_known_status:"frz"},action],
     [{...reserve,hp_fraction:0},action],
     [{...reserve,species:"Dragonite"},{...action,entrant_species:"Dragonite"}],
     [reserve,{...action,status:"unsupported"}],
@@ -366,4 +366,62 @@ test("mixed variant avoids current/future getters, own reserve build and Fake Ou
   const mixed=buildReplayJoint(t,e,"p1",{mixed:true,imported});assert.equal(mixed.available,true,mixed.reason);
   assert.ok(mixed.choices.every(c=>c.your_actions[0].move!=="Fake Out"));
   const neutral=buildReplayJoint(t,e,"p1");assert.ok(neutral.choices.some(c=>c.your_actions[0].move==="Fake Out"));
+});
+test("replay Helping Hand uses separately pinned boosted damage and leaves mixed variant excluded",()=>{
+  const t=base();
+  t.start={p1a:mon("Salamence"),p1b:mon("Dragonite"),p2a:mon("Rillaboom",.45)};
+  const e=evidence([actor("p1a","Salamence",[
+    {kind:"support",move:"Helping Hand",target_slot:"p1b",source:"team sheet",status:"conditional"},protect("p1a")]),
+    actor("p1b","Dragonite",[attack("Dragon Claw","p2a")]),actor("p2a","Rillaboom",[protect("p2a")])]);
+  const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+  const h=r.choices.find(c=>c.your_actions[0].kind==="support").responses[0];
+  const expected=[false,true].flatMap(isCrit=>calculate(gen,neutral("Dragonite"),neutral("Rillaboom"),
+    new Move(gen,"Dragon Claw",{isCrit}),new Field({gameType:"Doubles",attackerSide:{isHelpingHand:true}})).damage);
+  assert.deepEqual(h.resolved_attacks[0].damage_outcomes_with_helping_hand,[...new Set(expected)].sort((a,b)=>a-b));
+  assert.deepEqual(h.resolved_support,[{slot:"p1a",target_slot:"p1b",recipient_id:"p1b",move:"Helping Hand"}]);
+  assert.ok(r.transitions<=TRANSITION_CAP);
+  const normal=r.choices.find(c=>c.your_actions[0].kind==="protect").responses[0];
+  assert.equal(normal.resolved_attacks[0].damage_outcomes_with_helping_hand,undefined);
+  const imported=new Map([["salamence",{species:"Salamence",level:50,nature:"Serious",sp:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0},ability:"Intimidate",item:""}],
+    ["dragonite",{species:"Dragonite",level:50,nature:"Serious",sp:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0},ability:"Inner Focus",item:""}]]);
+  assert.equal(buildReplayJoint(t,e,"p1",{mixed:true,imported}).available,false);
+});
+test("replay post-opening Fake Out requires aligned recorded replacement metadata",()=>{
+  const t=base();t.turn=4;
+  const e=evidence([actor("p1a","Dragonite",[attack("Fake Out","p2a",{source:"earlier observed",first_action_entry:true,entry_evidence:"recorded replacement",entry_turn:4}),protect("p1a")]),
+    actor("p2a","Salamence",[attack("Dragon Claw","p1a")])]);
+  const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+  assert.ok(r.choices.some(c=>c.your_actions[0].entry_scope==="recorded replacement"));
+  for(const change of [x=>delete x.first_action_entry,x=>x.entry_turn=3,x=>x.entry_evidence="opening"]){
+    const copy=structuredClone(e);change(copy.actors[0].actions[0]);assert.equal(buildReplayJoint(t,copy,"p1").available,false);
+  }
+});
+test("neutral recorded paralysis halves effective speed with Tailwind and branches move interruption",()=>{
+  const t=base();t.start.p1a=mon("Dragonite");t.start.p1a.status="par";
+  t.start_context.side_effects.p1=["Tailwind"];
+  const e=evidence([actor("p1a","Dragonite",[attack("Extreme Speed","p2a"),protect("p1a")]),
+    actor("p2a","Salamence",[protect("p2a")])]);
+  const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+  const a=r.roster.find(x=>x.slot==="p1a"),b=r.roster.find(x=>x.slot==="p2a");
+  assert.equal(a.speed.min,neutral("Dragonite").rawStats.spe);assert.equal(a.paralyzed,true);
+  const q=r.choices.find(c=>c.your_actions[0].move==="Extreme Speed").responses[0];
+  const hp=q.remaining_hp.find(x=>x.id==="p2a").hp;
+  assert.ok(hp.min<b.hp);assert.equal(hp.max,b.hp);
+  assert.ok(r.transitions<=TRANSITION_CAP);
+  const imported=new Map([["dragonite",{species:"Dragonite",level:50,nature:"Serious",sp:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0},ability:"Inner Focus",item:""}]]);
+  assert.equal(buildReplayJoint(t,e,"p1",{mixed:true,imported}).available,false);
+});
+test("Helping Hand spread damage matches separately pinned one- and two-target rolls",()=>{
+  const t=base();t.start={p1a:mon("Salamence"),p1b:mon("Dragonite"),p2a:mon("Rillaboom",.12),p2b:mon("Primarina",.12)};
+  const e=evidence([actor("p1a","Salamence",[{kind:"support",move:"Helping Hand",target_slot:"p1b",source:"team sheet",status:"conditional"},protect("p1a")]),
+    actor("p1b","Dragonite",[{kind:"attack",move:"Hyper Voice",target_slots:["p2a","p2b"],source:"team sheet",status:"conditional"}]),
+    actor("p2a","Rillaboom",[protect("p2a")]),actor("p2b","Primarina",[protect("p2b")])]);
+  const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+  const q=r.choices.find(c=>c.your_actions[0].kind==="support").responses[0];
+  for(const x of q.resolved_attacks){
+    const expected=count=>[...new Set([false,true].flatMap(isCrit=>calculate(gen,neutral("Dragonite"),neutral(t.start[x.target_slot].species),
+      new Move(gen,"Hyper Voice",{isCrit,...(count===1?{overrides:{target:"any"}}:{})}),
+      new Field({gameType:"Doubles",attackerSide:{isHelpingHand:true}})).damage))].sort((a,b)=>a-b);
+    assert.deepEqual(x.helped_damage_outcomes_by_living_target_count,{1:expected(1),2:expected(2)});
+  }
 });

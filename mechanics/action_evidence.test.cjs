@@ -156,3 +156,66 @@ test("Fake Out opening-turn candidate requires source and withholds uncertain la
   const subsequent=actions(later,"p1a","attack").filter(x=>x.move==="Fake Out");
   assert.ok(subsequent.every(x=>x.status==="unsupported"&&x.opening_entry===undefined));
 });
+test("Fake Out later entry requires strict preceding switch or end replacement evidence, not future/current action",()=>{
+  const ss={p1:[...sheets.p1,{species:"Sneasler",moves:["Fake Out","Protect"],ability:"Unburden",item:""}],p2:sheets.p2};
+  const current={...board,p1a:mon("Sneasler")};
+  const entry={kind:"entry",slot:"p1a",species:"Sneasler",hp_fraction:1,forced_drag:false};
+  const enemyMove=move("p2a","Salamence","Dragon Claw","p1a");
+  const faint={kind:"faint",slot:"p1a",species:"Arcanine-Hisui"};
+  const now=turn(2,current);
+  Object.defineProperty(now,"events",{get(){throw Error("must not read current events");}});
+  const future={turn:3,get events(){throw Error("must not read future events");}};
+  const qualifies=(events,extra=[])=>actions(buildActionEvidence(now,ss,new Map(),"p1",[turn(1,board,events),...extra]),"p1a","attack").filter(x=>x.move==="Fake Out");
+  for(const earlier of [[entry,enemyMove],[enemyMove,faint,entry]]){
+    const candidates=qualifies(earlier);
+    assert.equal(candidates.length,2);
+    assert.ok(candidates.every(a=>a.status==="conditional"&&a.first_action_entry&&a.entry_evidence==="recorded replacement"&&a.entry_turn===2&&!a.opening_entry));
+    assert.deepEqual(qualifies(earlier,[now,future]),candidates);
+  }
+  const bad=[[],[{...entry,forced_drag:true}],[{...entry,forced_drag:undefined}],[enemyMove,entry,enemyMove],
+    [entry,move("p1a","Sneasler","Protect","p1a")],
+    [entry,{kind:"signal",slot:"p1a",species:"Sneasler",signal:"cant"}],
+    [entry,{kind:"form_change",slot:"p1a",species:"Sneasler"}],
+    [entry,{kind:"position_swap",slot:"p1a",other_slot:"p1b"}],
+    [entry,{...entry,species:"Arcanine-Hisui"},entry],
+    [enemyMove,{...faint,species:"Salamence"},entry]];
+  for(const e of bad)assert.ok(qualifies(e).every(x=>x.status==="unsupported"&&!x.first_action_entry),JSON.stringify(e));
+  const missing=buildActionEvidence(turn(3,current),ss,new Map(),"p1",[turn(2,board,[entry])]);
+  assert.ok(actions(missing,"p1a","attack").filter(x=>x.move==="Fake Out").every(x=>x.status==="unsupported"));
+});
+test("prior observed Fake Out can qualify after a distinct later re-entry; old entry never qualifies",()=>{
+  const firstBoard={...board,p1a:mon("Sneasler")};
+  const entry=(species)=>({kind:"entry",slot:"p1a",species,hp_fraction:1,forced_drag:false});
+  const ss={p1:[{species:"Sneasler",moves:[],item:"",ability:"Unburden"},{...sheets.p1[0]}],p2:sheets.p2};
+  const p1=turn(1,firstBoard,[move("p1a","Sneasler","Fake Out","p2a")]);
+  const p2=turn(2,firstBoard,[entry("Arcanine-Hisui")]);
+  const p3=turn(3,board,[entry("Sneasler")]);
+  const result=buildActionEvidence(turn(4,firstBoard),ss,new Map(),"p1",[p1,p2,p3]);
+  const fake=actions(result,"p1a","attack").filter(x=>x.move==="Fake Out");
+  assert.equal(fake.length,2);
+  assert.ok(fake.every(x=>x.status==="conditional"&&x.source==="earlier observed"&&x.entry_turn===4));
+  const stale=buildActionEvidence(turn(5,firstBoard),ss,new Map(),"p1",[p1,p2,p3,turn(4,firstBoard)]);
+  assert.ok(actions(stale,"p1a","attack").filter(x=>x.move==="Fake Out").every(x=>x.status==="unsupported"&&!x.first_action_entry));
+});
+test("Helping Hand evidence uses only preturn living ally; restrictions, unknown context and dynamic Tailwind are explicit",()=>{
+  const b={...board,p1a:mon("Whimsicott"),p1b:mon("Rillaboom")};
+  const ss={p1:[{species:"Whimsicott",moves:["Helping Hand","Tailwind","Protect"],item:"",ability:"Prankster"},{species:"Rillaboom",moves:["Wood Hammer","Protect"],ability:"Grassy Surge",item:""}],p2:sheets.p2};
+  const run=(start=b,team=ss,c=ctx(),prior=[])=>buildActionEvidence(turn(prior.length+1,start,[],c),team,new Map(),"p1",prior);
+  const hh=r=>actions(r,"p1a","support");
+  assert.deepEqual(hh(run()).map(x=>[x.move,x.target_slot,x.status]),[["Helping Hand","p1b","conditional"]]);
+  assert.match(hh(run())[0].reasons.join(" "),/1.5× ally attack-power modifier/);
+  assert.match(actor(run(),"p1a").unsupported_moves.find(x=>x.move==="Tailwind").reason,/dynamic support action/);
+  assert.equal(hh(run({...b,p1b:mon("Rillaboom",{hp_fraction:0,fainted:true})})).length,0);
+  const av={...ss,p1:[{...ss.p1[0],item:"Assault Vest"},ss.p1[1]]};
+  assert.equal(hh(run(b,av))[0].status,"blocked");
+  assert.equal(hh(run(b,av,ctx(["Magic Room"])))[0].status,"conditional");
+  const prior=turn(1,b,[move("p2a","Salamence","Taunt","p1a")]);
+  assert.equal(hh(run(b,ss,ctx(),[prior]))[0].status,"unsupported");
+  assert.equal(hh(run(b,ss,{...ctx(),mechanics_context_complete:false}))[0].status,"unsupported");
+  assert.equal(hh(run({...b,p1b:mon("Rillaboom",{observed:{ability_uncertain:true}})}))[0].status,"unsupported");
+  assert.equal(hh(run({...b,p1b:mon("Rillaboom",{observed:{ability:"Good as Gold"}})}))[0].status,"unsupported");
+  assert.equal(hh(run({...b,p1a:mon("Whimsicott",{status:"slp"})}))[0].status,"unsupported");
+  assert.equal(hh(run({...b,p1a:mon("Whimsicott",{status:"untracked"})}))[0].status,"unsupported");
+  const par=hh(run({...b,p1a:mon("Whimsicott",{status:"par"})}))[0];
+  assert.equal(par.status,"conditional");assert.match(par.reasons.join(" "),/no branch odds asserted/);
+});

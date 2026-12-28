@@ -15,14 +15,14 @@ const ZERO={hp:0,atk:0,def:0,spa:0,spd:0,spe:0};
 const WEATHER={SunnyDay:"Sun",RainDance:"Rain",Sandstorm:"Sand",Snowscape:"Snow",Hail:"Hail"};
 const TERRAIN={"Electric Terrain":"Electric","Grassy Terrain":"Grassy","Misty Terrain":"Misty","Psychic Terrain":"Psychic"};
 const SIDE=new Set(["Tailwind","Reflect","Light Screen","Aurora Veil"]);
-const STATUS=new Set(["","brn","psn","tox"]);
+const STATUS=new Set(["","brn","psn","tox","par"]);
 const ASSUMPTIONS=Object.freeze([
   "Hypothetical neutral builds on both sides: level 50, Serious nature, zero Stat Points, no held items or abilities, in the observed current species/form. Actual sets (even imported or revealed ones), ability/item effects, including redirection and activation, are deliberately NOT used.",
   "Each observed HP fraction is rounded to hypothetical maximum HP (minimum one HP for a living actor). These are assumed integers, not exact replay HP or actual set calculations.",
-  "Only supported attacks, Protect, opening-turn Fake Out and narrow reserve switches from conditional pre-turn evidence are included; PP, move legality and new Mega Evolution choices are not reconstructed. A narrow hypothetical switch is considered only for a previously observed living reserve with stable identity, known displayed HP and last known supported status.",
-  "Uses observed standard stat stages, ordinary weather, one recorded terrain, supported screens, Tailwind and Trick Room. Damage and grounded terrain interactions use neutral species typing and no ability/item. Other recorded field effects, incomplete persistent-effect context and action-disrupting status conditions are withheld. Hidden effects remain unknown.",
+  "Only supported attacks, Protect, verified first-entry Fake Out, Helping Hand and narrow reserve switches from conditional pre-turn evidence are included; PP, move legality and new Mega Evolution choices are not reconstructed. A narrow hypothetical switch is considered only for a previously observed living reserve with stable identity, known displayed HP and last known supported status.",
+  "Uses observed standard stat stages, ordinary weather, one recorded terrain, supported screens, Tailwind and Trick Room. Damage and grounded terrain interactions use neutral species typing and no ability/item. Other recorded field effects, incomplete persistent-effect context, sleep and freeze are withheld. Recorded paralysis halves neutral effective speed and each attempted move can either fail to execute due to paralysis or proceed, without odds. Hidden effects remain unknown.",
   "Fixed single-target and opponent-only spread attacks use discrete normal and critical rolls. Named inaccurate attacks include a no-damage miss branch (Blizzard except in recorded snow/hail); other attacks assume connection. Moves with optional secondary effects are conditioned on NO proc (including no flinch, status, or stat changes). Secondary-trigger outcomes are NOT evaluated. Protect may succeed or fail. No likelihood is supplied.",
-  "Fake Out is included only for an observed living opening-turn actor with pre-turn move evidence. Its positive hit on a living unprotected target causes flinch in this neutral scenario; flinch prevents only a later action this turn. Abilities/items that prevent flinch are not included. Later entry eligibility is not inferred.",
+  "Fake Out requires pre-turn move evidence and a verified first-action entry (observed living opening actor or narrowly verified prior-turn replacement). Its positive hit on a living unprotected target causes flinch in this neutral scenario; flinch prevents only a later action this turn. Abilities/items that prevent flinch are not included. Other later entry eligibility is not inferred. Helping Hand targets a distinct living ally and increases only its later attack in this turn under neutral assumptions. Boosted rolls are separately calculated using the pinned calculator; no effect on Protect, a switch, or another Helping Hand.",
   "Spread attacks target all living opposing occupants when the action begins, using the pinned doubles spread modifier when two are alive and single-target damage when one is alive. Protect blocks only its recipient; independent rolls/misses per recipient. No friendly fire or spread redirection.",
   "Reserve entries assume their last publicly known status and HP fraction are unchanged while benched, zero stat stages, and no hazards, trapping, entry/exit effects or interception. Attack rolls are recalculated for each possible incoming recipient.",
   "No recoil, healing, redirection, retargeting, forced replacement, item/ability triggers, or end-of-turn effects. Future damage rolls remain fixed; these are not predictions of the actual next turn.",
@@ -31,7 +31,7 @@ const ASSUMPTIONS=Object.freeze([
 const MIXED_ASSUMPTIONS=Object.freeze([
   "Conditional mixed-build scenario: matched complete imported active player builds with supported static item/ability effects and pre-turn observations; opponents use hypothetical neutral Serious level-50 zero-SP builds with no held item or ability. Opponent real sets are not inferred.",
   ASSUMPTIONS[1],
-  "Supported attacks and Protect are from conditional pre-turn evidence. New Mega Evolution, Fake Out, own reserve switches, and unknown/unverified effects are not simulated. Opponent reserve switch recipients, when supported, use neutral builds.",
+  "Supported attacks and Protect are from conditional pre-turn evidence. New Mega Evolution, Fake Out, Helping Hand, own reserve switches, and unknown/unverified effects are not simulated. Opponent reserve switch recipients, when supported, use neutral builds.",
   "Uses observed stat stages, ordinary weather, one recorded terrain, supported screens, Tailwind and Trick Room. Unsupported persistent context, active builds and dynamic effects withhold the mixed variant.",
   ASSUMPTIONS[4],ASSUMPTIONS[6],ASSUMPTIONS[7],
   "No recoil, healing, redirection, retargeting, forced replacement, dynamic item/ability triggers, or end-of-turn effects. Supported static build effects are fixed for this hypothetical turn.",
@@ -62,7 +62,7 @@ function sideField(effects){
   return {isReflect:effects.includes("Reflect"),isLightScreen:effects.includes("Light Screen"),
     isAuroraVeil:effects.includes("Aurora Veil"),isTailwind:effects.includes("Tailwind")};
 }
-function outcomes(attacker,defender,move,context,spreadCount=null){
+function outcomes(attacker,defender,move,context,spreadCount=null,helped=false){
   const rolls=[];
   for(const critical of [false,true]){
     const a=makeMon(attacker),d=makeMon(defender);
@@ -73,7 +73,7 @@ function outcomes(attacker,defender,move,context,spreadCount=null){
     const damageMove=spreadCount===1?new Move(gen,move,{isCrit:critical,overrides:{target:"any"}}):attack;
     const field=new Field({gameType:"Doubles",weather:WEATHER[context.weather],
         terrain:TERRAIN[context.field_effects.find(e=>Object.hasOwn(TERRAIN,e))],
-        attackerSide:sideField(context.side_effects[attacker.side]),defenderSide:sideField(context.side_effects[defender.side])});
+        attackerSide:{...sideField(context.side_effects[attacker.side]),isHelpingHand:helped},defenderSide:sideField(context.side_effects[defender.side])});
     const result=attacker.build||defender.build?require("./joint_builds.cjs").jointBuildDamage(a,d,damageMove,field):
       calculate(gen,a,d,damageMove,field);
     if(!result)return null;
@@ -108,19 +108,24 @@ function profileBound(p,q,board,roster){
   }
   let orders=1;for(const n of ties.values())for(let i=2;i<=n;i++)orders*=i;
   const clipped=(rolls,rid)=>new Set(rolls.map(x=>Math.max(0,roster.get(rid).hp-x))).size;
+  const helpedSlots=new Set(actions.filter(a=>a.kind==="support").map(a=>a.target_slot));
   const branches=actions.map(a=>{
     if(a.kind==="protect")return a.success_outcomes.length;
+    if(a.kind==="support")return 1;
+    const helped=helpedSlots.has(a.slot);
     if(a.target_slots){
       const ids=a.target_slots.map(s=>recipients.get(s));
       const single=Math.max(...ids.map(r=>clipped(a.single_damage_by_target[r],r)));
       const spread=ids.length===2?ids.reduce((n,r)=>n*clipped(a.damage_by_target[r],r),1):1;
       // Two targets alive, one alive, or none; protecting a recipient
       // never raises the max branch product.
-      return Math.max(1,single,spread);
+      const hs=helped?Math.max(...ids.map(r=>clipped(a.helped_single_damage_by_target[r],r))):1;
+      const hm=helped&&ids.length===2?ids.reduce((n,r)=>n*clipped(a.helped_damage_by_target[r],r),1):1;
+      return Math.max(1,single,spread,hs,hm);
     }
     const rid=recipients.get(a.target_slot);
-    return clipped(a.damage_by_target[rid],rid);
-  }).sort((a,b)=>b-a);
+    return Math.max(clipped(a.damage_by_target[rid],rid),helped?clipped(a.helped_damage_by_target[rid],rid):1);
+  }).map((n,i)=>n+(board.get(actions[i].slot).paralyzed?1:0)).sort((a,b)=>b-a);
   let product=1,prefixSum=0;
   for(const n of branches){product*=n;prefixSum+=product;}
   return orders*(prefixSum+product);
@@ -149,7 +154,7 @@ function buildReplayJoint(turn,actionEvidence,perspective,options={}){
       if(typeof m.hp_fraction!=="number"||!(m.hp_fraction>0&&m.hp_fraction<=1))
         return unavailable("Missing active Pokémon HP fraction.");
       if(!validBoosts(m))return unavailable("Missing or unsupported stat, accuracy or evasion stages.");
-      if(!STATUS.has(m.status??""))return unavailable("A recorded status condition can interrupt actions or alter speed; unsupported.");
+      if(!STATUS.has(m.status??"")||mixed&&m.status==="par")return unavailable("A recorded status condition can interrupt actions or alter speed; unsupported.");
       const dex=gen.species.get(id(m.species));
       if(!dex)return unavailable("An active species or form is absent from the Champions catalog.");
       const side=s.slice(0,2),actor={id:s,slot:s,side,species:dex.name,hp_fraction:m.hp_fraction,
@@ -165,8 +170,10 @@ function buildReplayJoint(turn,actionEvidence,perspective,options={}){
       const max_hp=neutral.maxHP();
       const hp=Math.max(1,Math.round(max_hp*m.hp_fraction));
       const b=actor.boosts.spe;
-      const effective=mixed?builds.jointBuildSpeed(actor,context):Math.max(1,Math.floor(neutral.rawStats.spe*(b>=0?(2+b)/2:2/(2-b))))*
+      const unmodified=mixed?builds.jointBuildSpeed(actor,context):Math.max(1,Math.floor(neutral.rawStats.spe*(b>=0?(2+b)/2:2/(2-b))))*
         (context.side_effects[side].includes("Tailwind")?2:1);
+      const effective=m.status==="par"?Math.max(1,Math.floor(unmodified/2)):unmodified;
+      if(m.status==="par")actor.paralyzed=true;
       if(!isInt(max_hp,1,LIMITS.hp)||!isInt(hp,1,max_hp)||!isInt(effective,1,LIMITS.speed))
         return unavailable("Neutral HP or speed could not be constructed.");
       board.set(s,{...actor,hp,max_hp,speed:{min:effective,max:effective}});
@@ -191,10 +198,11 @@ function buildReplayJoint(turn,actionEvidence,perspective,options={}){
         const r=matches[0],dex=gen.species.get(sid);
         if(!dex||r.source!=="earlier observed reserve"||typeof r.hp_fraction!=="number"||!(r.hp_fraction>0&&r.hp_fraction<=1)||
           !isInt(r.last_seen_turn,1,turn.turn-1)||!isInt(r.switched_out_turn,r.last_seen_turn,turn.turn-1)||
-          !(r.last_known_status===null||STATUS.has(r.last_known_status)))continue;
+          !(r.last_known_status===null||STATUS.has(r.last_known_status))||mixed&&r.last_known_status==="par")continue;
         const candidate={id:rid,slot:null,side:a.side,species:dex.name,hp_fraction:r.hp_fraction,
           last_seen_turn:r.last_seen_turn,switched_out_turn:r.switched_out_turn,
           boosts:Object.fromEntries(STATS.map(k=>[k,0])),status:r.last_known_status??""};
+        if(candidate.status==="par")candidate.paralyzed=true;
         if(mixed){
           const result=builds.jointBuildFor(candidate,null,perspective,options.imported,context);
           if(!result.ok)continue;
@@ -215,6 +223,12 @@ function buildReplayJoint(turn,actionEvidence,perspective,options={}){
     if([...rosterById.values()].some(a=>[...rosterById.values()].filter(x=>x.side===a.side).length>4))
       return unavailable("An observed active/reserve identity exceeds the four-Pokémon battle roster.");
     const lists=new Map();let withheldSpread=0;
+    const possibleHelp=new Set(),incompleteHelp=new Set();
+    if(!mixed)for(const actor of actionEvidence.actors){
+      if(!board.has(actor.slot)||id(board.get(actor.slot).species)!==id(actor.species)||!Array.isArray(actor.actions)||actor.actions.length>128)continue;
+      for(const e of actor.actions)if(e?.kind==="support"&&id(e.move)==="helpinghand"&&e.status==="conditional"&&SOURCES.has(e.source)&&
+        board.has(e.target_slot)&&e.target_slot!==actor.slot&&e.target_slot.slice(0,2)===actor.slot.slice(0,2))possibleHelp.add(e.target_slot);
+    }
     for(const a of [...board.values()].sort((a,b)=>a.slot.localeCompare(b.slot))){
       const aligned=actionEvidence.actors.filter(e=>e.slot===a.slot&&id(e.species)===id(a.species));
       if(aligned.length!==1||!Array.isArray(aligned[0].actions)||aligned[0].actions.length>128)
@@ -223,26 +237,30 @@ function buildReplayJoint(turn,actionEvidence,perspective,options={}){
       for(const e of aligned[0].actions){
         if(e?.status!=="conditional"||!SOURCES.has(e.source))continue;
         const mid=id(e.move),m=gen.moves.get(mid);
-        const spread=JOINT_SPREAD.has(mid),fakeOut=mid==="fakeout",targets=[...board.keys()].filter(k=>!k.startsWith(a.side)).sort();
-        if(!m||((e.kind!=="protect"||mid!=="protect")&&(e.kind!=="attack"||!JOINT_DIRECT.has(mid)&&!spread&&!fakeOut)))continue;
-        if(fakeOut&&(mixed||turn.turn!==1||e.source==="earlier observed"||e.opening_entry!==true))continue;
+        const spread=JOINT_SPREAD.has(mid),fakeOut=mid==="fakeout",help=mid==="helpinghand",targets=[...board.keys()].filter(k=>!k.startsWith(a.side)).sort();
+        if(!m||((e.kind!=="protect"||mid!=="protect")&&(e.kind!=="support"||!help)&&(e.kind!=="attack"||!JOINT_DIRECT.has(mid)&&!spread&&!fakeOut)))continue;
+        const openingFake=turn.turn===1&&e.source!=="earlier observed"&&e.opening_entry===true;
+        const replacementFake=turn.turn>1&&e.first_action_entry===true&&e.entry_evidence==="recorded replacement"&&e.entry_turn===turn.turn;
+        if(fakeOut&&(mixed||!openingFake&&!replacementFake))continue;
+        if(help&&(mixed||e.target_slots!=null||!board.has(e.target_slot)||e.target_slot===a.slot||!e.target_slot.startsWith(a.side)))continue;
         if(e.kind==="attack"){
           if(spread){
             if(e.target_slot!=null||!Array.isArray(e.target_slots)||JSON.stringify([...e.target_slots].sort())!==JSON.stringify(targets))continue;
           }else if(e.target_slots!=null||!board.has(e.target_slot)||e.target_slot.startsWith(a.side))continue;
         }
         if(e.kind==="protect"&&(e.target_slots!=null||e.target_slot!=null&&e.target_slot!==a.slot))continue;
-        const key=mid+":"+(e.kind==="attack"?(spread?targets.join(","):e.target_slot):a.slot);
+        const key=mid+":"+(e.kind==="attack"?(spread?targets.join(","):e.target_slot):help?e.target_slot:a.slot);
         if(seen.has(key))continue;
         seen.add(key);
         const priority=m.priority??0;
         if(!isInt(priority,-7,7))continue;
         const action={slot:a.slot,eligible:true,kind:e.kind,move:m.name,effective_priority:priority};
+        if(help){actions.push({...action,target_slot:e.target_slot});continue;}
         if(e.kind==="protect"){
           actions.push({...action,success_outcomes:[true,false]});continue;
         }
         if(spread){
-          const damage_by_target={},single_damage_by_target={};
+          const damage_by_target={},single_damage_by_target={},helped_damage_by_target={},helped_single_damage_by_target={};
           let complete=true;
           try{
             outer:for(const target of targets){
@@ -251,13 +269,21 @@ function buildReplayJoint(turn,actionEvidence,perspective,options={}){
                 const single=outcomes(a,defender,m.name,context,1),reduced=outcomes(a,defender,m.name,context,2);
                 if(!single||!reduced){complete=false;break outer;}
                 single_damage_by_target[rid]=single;damage_by_target[rid]=reduced;
+                if(possibleHelp.has(a.slot)&&!incompleteHelp.has(a.slot)){
+                  try{
+                    const hs=outcomes(a,defender,m.name,context,1,true),hm=outcomes(a,defender,m.name,context,2,true);
+                    if(!hs||!hm)incompleteHelp.add(a.slot);
+                    else {helped_single_damage_by_target[rid]=hs;helped_damage_by_target[rid]=hm;}
+                  }catch{incompleteHelp.add(a.slot);}
+                }
               }
             }
           }catch{complete=false;}
           // An incomplete spread candidate is never simulated. The independent
           // direct/protect/switch scenarios can still be supported.
           if(!complete){withheldSpread++;continue;}
-          actions.push({...action,target_slots:targets,damage_by_target,single_damage_by_target});continue;
+          actions.push({...action,target_slots:targets,damage_by_target,single_damage_by_target,
+            ...(possibleHelp.has(a.slot)&&!incompleteHelp.has(a.slot)?{helped_damage_by_target,helped_single_damage_by_target}:{})});continue;
         }
         const damage=outcomes(a,board.get(e.target_slot),m.name,context);
         if(!damage)continue;
@@ -267,13 +293,32 @@ function buildReplayJoint(turn,actionEvidence,perspective,options={}){
           if(!rolls)return unavailable("A possible reserve recipient lacks supported target-specific damage; no partial assumption.");
           damage_by_target[rid]=rolls;
         }
-        actions.push({...action,target_slot:e.target_slot,damage_by_target,...(fakeOut?{opening_entry_confirmed:true}:{} )});
+        const helped_damage_by_target={};
+        if(possibleHelp.has(a.slot)&&!incompleteHelp.has(a.slot)){
+          try{
+            for(const rid of Object.keys(damage_by_target)){
+              const rolls=outcomes(a,rosterById.get(rid),m.name,context,null,true);
+              if(!rolls){incompleteHelp.add(a.slot);break;}
+              helped_damage_by_target[rid]=rolls;
+            }
+          }catch{incompleteHelp.add(a.slot);}
+        }
+        actions.push({...action,target_slot:e.target_slot,damage_by_target,
+          ...(possibleHelp.has(a.slot)&&!incompleteHelp.has(a.slot)?{helped_damage_by_target}:{}),
+          ...(fakeOut?openingFake?{opening_entry_confirmed:true}:{first_action_entry_confirmed:true,entry_scope:"recorded replacement"}:{})});
       }
       for(const rid of eligibleReserves.get(a.slot)||[])actions.push({slot:a.slot,eligible:true,kind:"switch",entrant_id:rid});
       actions.sort((x,y)=>(x.kind==="switch"?"~"+x.entrant_id:id(x.move)+":"+(x.target_slot??""))
         .localeCompare(y.kind==="switch"?"~"+y.entrant_id:id(y.move)+":"+(y.target_slot??"")));
-      if(!actions.length)return unavailable("At least one living active Pokémon has no supported conditional direct attack, Protect or verified reserve switch.");
+      if(!actions.length)return unavailable("At least one living active Pokémon has no supported conditional attack, Protect, Helping Hand or verified reserve switch.");
       lists.set(a.slot,actions);
+    }
+    // A support action cannot be compared if any supported partner attack
+    // lacked a complete boosted roll set. Preserve unrelated base choices.
+    for(const [s,actions] of lists){
+      const kept=actions.filter(a=>a.kind!=="support"||!incompleteHelp.has(a.target_slot));
+      if(!kept.length)return unavailable("A candidate Helping Hand lacks supported boosted recipient damage; no partial assumption.");
+      lists.set(s,kept);
     }
     const opp=perspective==="p1"?"p2":"p1";
     const profiles=s=>[...product([...lists].filter(([k])=>k.startsWith(s)).map(([,a])=>a))]

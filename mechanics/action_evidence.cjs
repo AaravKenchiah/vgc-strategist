@@ -16,7 +16,7 @@ const ASSUMPTIONS=Object.freeze([
   "No candidate is certified legal. Unknown PP, move locks, effects, trapping, random action failure and hidden battle state are not reconstructed.",
   "Unknown items and abilities are explicitly treated as absent or neutral in a hypothetical scenario, not as confirmed absent. Known and suspected restrictions are withheld.",
   "Previously revealed reserves require a prior observed entry and subsequent living switch-out with stable identity. Preview-only members are not assumed brought.",
-  "Only the fixed-hit single-target and opponent-only spread attack allowlists (optional secondary effects conditioned on not triggering) and Protect are enumerated, plus Fake Out only for a living opening-turn actor; other moves are not modeled. Switch evidence may support a separate neutral scenario, not a reconstructed legal action.",
+  "Only the fixed-hit single-target and opponent-only spread attack allowlists (optional secondary effects conditioned on not triggering) and Protect are enumerated, plus conditional Helping Hand for a living partner and Fake Out for a living opening actor or narrowly proven prior switch-in; other moves are not modeled. Switch evidence may support a separate neutral scenario, not a reconstructed legal action.",
   "The current turn's events, later turns and the completed battle outcome are not consulted."
 ]);
 const id=x=>typeof x==="string"?toID(x):"";
@@ -42,6 +42,55 @@ function setEvidence(m,side,sheets,imported,perspective){
   return {set:exact,sheet,item,ability,
     item_source:observed.item_uncertain?"uncertain":observed.item!=null?"observed":exact?.item!=null?"imported assumption":sheet?.item!=null?"sheet/form assumption":"unknown",
     ability_source:observed.ability_uncertain?"uncertain":observed.ability?"observed":exact?.ability?"imported/form assumption":sheetAbility?"sheet/form assumption":"unknown"};
+}
+// First selectable action after an entry is not inferred from snapshots. Only
+// a distinct, explicit non-drag switch in the previous turn's opening switch
+// phase or a replacement of a recorded faint after its final action qualifies.
+// Mid-turn pivots, drag, repeated entry, form/swap ambiguity and any later
+// action/cant signal from the entrant invalidate the proof. The caller passes
+// only strictly-earlier turns. Champions Fake Out resets on a new entry:
+// https://www.smogon.com/dex/champions/moves/fake-out/
+function provedPriorEntrants(prior){
+  const result=new Map();
+  if(!prior?.start||!Array.isArray(prior.events))return result;
+  const occupants=new Map(),changed=new Set(),invalidSlots=new Set(),invalidSides=new Set();
+  for(const [s,m] of Object.entries(prior.start))if(validSlot(s)&&id(m?.species))
+    occupants.set(s,{species:m.species,live:knownLiving(m),explicitFaint:false});
+  const action=e=>e?.kind==="move"||e?.kind==="signal"&&e.signal==="cant";
+  const first=prior.events.findIndex(action),last=prior.events.findLastIndex(action);
+  for(let i=0;i<prior.events.length;i++){
+    const e=prior.events[i];
+    if(!validSlot(e?.slot)){
+      if(["entry","faint","position_swap","form_change","move"].includes(e?.kind)||action(e))return new Map();
+      continue;
+    }
+    const s=e.slot,side=s.slice(0,2),prev=occupants.get(s);
+    if(e.kind==="position_swap"){invalidSides.add(side);continue;}
+    if(e.kind==="form_change"){invalidSlots.add(s);result.delete(s);continue;}
+    if(e.kind==="entry"){
+      result.delete(s);
+      const openingSwitch=(first===-1||i<first)&&prev?.live;
+      const finalReplacement=i>last&&prev?.explicitFaint;
+      if(!changed.has(s)&&!invalidSlots.has(s)&&prev&&id(prev.species)!==id(e.species)&&id(e.species)&&
+         e.forced_drag===false&&validHp(e.hp_fraction)&&e.hp_fraction>0&&(openingSwitch||finalReplacement))
+        result.set(s,e.species);
+      changed.add(s);
+      occupants.set(s,{species:e.species,live:validHp(e.hp_fraction)&&e.hp_fraction>0,explicitFaint:false});
+    }else if(e.kind==="faint"){
+      if(!prev||id(prev.species)!==id(e.species)){invalidSlots.add(s);result.delete(s);continue;}
+      prev.live=false;prev.explicitFaint=true;result.delete(s);
+    }else if(["damage","heal","sethp"].includes(e.kind)){
+      if(!prev||id(prev.species)!==id(e.species)){invalidSlots.add(s);result.delete(s);continue;}
+      prev.live=validHp(e.hp_fraction)&&e.hp_fraction>0;
+      if(!prev.live)result.delete(s);
+    }else if(action(e)){
+      if(!prev||id(prev.species)!==id(e.species))invalidSlots.add(s);
+      result.delete(s);
+    }
+  }
+  for(const [s,name] of result)if(invalidSlots.has(s)||invalidSides.has(s.slice(0,2))||!occupants.get(s)?.live||
+      id(occupants.get(s).species)!==id(name))result.delete(s);
+  return result;
 }
 function buildHistory(priorTurns,turnNo){
   const moves=new Map(),roster=new Map(),slots=new Map(),unsafeSides=new Set();
@@ -134,7 +183,9 @@ function buildHistory(priorTurns,turnNo){
     }
   }
   const completePrefix=earlier.length===turnNo-1&&earlier.every((p,i)=>p.turn===i+1);
-  return {moves,roster,slots,unstable,unsafeSides,earlier_count:earlier.length,completePrefix,fairyLockAttempt};
+  const firstEntry=completePrefix&&earlier.every(p=>p.start&&typeof p.start==="object"&&Array.isArray(p.events))?
+    provedPriorEntrants(earlier.at(-1)):new Map();
+  return {moves,roster,slots,unstable,unsafeSides,earlier_count:earlier.length,completePrefix,fairyLockAttempt,firstEntry};
 }
 function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
   const unavailable=reason=>({available:false,mode:MODE,assumptions:ASSUMPTIONS,actors:[],reason});
@@ -176,28 +227,39 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
     if(ownAbility&& !gen.abilities.get(ownAbility))actorReasons.push("Reported current ability is not recognized.");
     if(CHOICE.has(ownItem))actorReasons.push("A reported Choice item may lock the holder into another move; current lock and reset state are not reconstructed.");
     if(["slp","frz"].includes(mon.status))actorReasons.push("Recorded sleep/freeze may prevent execution; wake/thaw timing is unknown.");
+    if(mon.status!=null&&mon.status!==""&&!["brn","psn","tox","slp","frz","par"].includes(mon.status))
+      actorReasons.push("Unrecognized recorded status; conditional action evidence is withheld.");
     if(record&&[...record.suspects].some(m=>LOCKS.has(m)))
       actorReasons.push("Earlier directed Encore/Disable/Torment attempt may restrict moves; duration and success are unknown.");
     if(opposing.some(x=>history.roster.get(identity(x.slot.slice(0,2),x.mon.species))?.entry_restrictions.has("Imprison")))
       actorReasons.push("Earlier Imprison attempt by an active opponent may restrict moves.");
     const general=["PP and current selectable move list are not reconstructed."];
+    if(mon.status==="par")general.push("Recorded paralysis: neutral non-switch action may proceed or be interrupted; no branch odds asserted.");
     if(state.item==null)general.push("Unknown held item is treated as absent for this hypothetical scenario; actual Choice/Assault Vest restrictions may differ.");
     if(state.ability==null)general.push("Unknown ability is treated as neutral for this hypothetical scenario.");
     const offered=[...known.entries()].slice(0,LIMITS.moves_per_actor);
     for(const [mid,k] of offered){
-      const md=gen.moves.get(mid),protect=mid==="protect",spread=JOINT_SPREAD.has(mid),fakeOut=mid==="fakeout";
-      if(!protect&&!JOINT_DIRECT.has(mid)&&!spread&&!fakeOut){
-        unsupported_moves.push({move:k.name,source:k.source,reason:"Outside the fixed-hit direct-attack/Protect allowlist."});continue;
+      const md=gen.moves.get(mid),protect=mid==="protect",spread=JOINT_SPREAD.has(mid),fakeOut=mid==="fakeout",helpingHand=mid==="helpinghand";
+      if(!protect&&!JOINT_DIRECT.has(mid)&&!spread&&!fakeOut&&!helpingHand){
+        unsupported_moves.push({move:k.name,source:k.source,reason:mid==="tailwind"?"Tailwind changes speed and later action ordering; this dynamic support action is not simulated.":"Outside the fixed-hit direct-attack/Protect/Helping Hand allowlist."});continue;
       }
+      const allies=helpingHand?evidence.filter(x=>x.slot!==slot&&x.slot.startsWith(side)&&knownLiving(x.mon)):[];
+      if(helpingHand&&(!knownLiving(mon)||allies.length!==1)){
+        unsupported_moves.push({move:k.name,source:k.source,reason:"Helping Hand requires exactly one known living adjacent partner."});continue;
+      }
+      const firstEntry=fakeOut&&knownLiving(mon)&&(turn.turn===1?"opening":
+        history.completePrefix&&!ambiguous&&!history.unsafeSides.has(side)&&id(history.firstEntry.get(slot))===id(mon.species)&&
+        id(history.slots.get(slot))===id(mon.species)&&knownLiving(record)?"recorded replacement":null);
       const reasons=[...actorReasons];
       let blocked=false;
       if(!md)reasons.push("Move is absent from the pinned Champions data.");
-      if(fakeOut&&turn.turn!==1)reasons.push("Fake Out first-action entry eligibility is not established after the opening turn.");
-      if(protect&&ownItem==="assaultvest"&&!itemDisabled&&!contextIncomplete){
-        if(state.ability&&state.ability_source!=="uncertain"){blocked=true;reasons.push("Reported active Assault Vest prevents selecting Protect.");}
-        else reasons.push("Assault Vest may prevent Protect; ability/item suppression is unresolved.");
+      if(fakeOut&&!firstEntry)reasons.push("Fake Out first-action entry eligibility is not established by a living opening actor or proven prior switch-in.");
+      if((protect||helpingHand)&&ownItem==="assaultvest"&&!itemDisabled&&!contextIncomplete){
+        const name=protect?"Protect":"Helping Hand";
+        if(state.ability&&state.ability_source!=="uncertain"){blocked=true;reasons.push("Reported active Assault Vest prevents selecting "+name+".");}
+        else reasons.push("Assault Vest may prevent "+name+"; ability/item suppression is unresolved.");
       }
-      if(protect&&record?.suspects.has("taunt"))reasons.push("Earlier directed Taunt attempt may prevent Protect; success/duration are unknown.");
+      if((protect||helpingHand)&&record?.suspects.has("taunt"))reasons.push("Earlier directed Taunt attempt may prevent "+(protect?"Protect":"Helping Hand")+"; success/duration are unknown.");
       if(k.source==="earlier observed")reasons.push(...(seen.size>4?["Earlier executed moves exceed a normal four-move set."]:[]));
       const detail=priorityDetail(md,mon,a.dex,state,context,evidence);
       // Spread attacks are one action against all current opposing occupants,
@@ -217,18 +279,23 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
             SPREAD_NO_SECONDARY.has(mid)?["Conditional no-secondary-effect branch; outcomes with a triggered effect are not evaluated."]:[])});
         continue;
       }
-      for(const target of protect?[a]:opposing){
+      for(const target of protect?[a]:helpingHand?allies:opposing){
         const local=[...reasons];let definitelyBlocked=blocked;
-        if(!protect&&!contextIncomplete){
+        if(helpingHand&&(target.state?.ability_source==="uncertain"||id(target.state?.ability)==="goodasgold"||
+           evidence.some(x=>id(x.state?.ability)==="neutralizinggas")))
+          local.push("Helping Hand target status-move immunity or suppression is unresolved.");
+        if(!protect&&!helpingHand&&!contextIncomplete){
           const prevention=priorityPrevention(md,detail,a,target,context,evidence,true);
           if(prevention.status==="blocked"){definitelyBlocked=true;local.push(...prevention.reasons);}
           else if(prevention.status==="uncertain")local.push(...prevention.reasons);
         }
-        actions.push({kind:protect?"protect":"attack",move:md?.name||k.name,target_slot:target.slot,source:k.source,
-          ...(fakeOut&&turn.turn===1?{opening_entry:true,conditional_flinch:true}:{}),
+        actions.push({kind:protect?"protect":helpingHand?"support":"attack",move:md?.name||k.name,target_slot:target.slot,source:k.source,
+          ...(firstEntry?{first_action_entry:true,entry_evidence:firstEntry,entry_turn:turn.turn,conditional_flinch:true,
+            ...(firstEntry==="opening"?{opening_entry:true}:{})}:{}),
           status:contextIncomplete?"unsupported":definitelyBlocked?"blocked":local.length?"unsupported":"conditional",
           reasons:local.concat(general,
-            fakeOut&&turn.turn===1?["Opening-turn Fake Out: conditional flinch if a positive hit reaches an unprotected target without flinch immunity; actual item/ability immunity is not simulated."]:[],
+            firstEntry?["First-action-entry Fake Out ("+firstEntry+"): conditional flinch if a positive hit reaches an unprotected target without flinch immunity; actual item/ability immunity is not simulated."]:[],
+            helpingHand?["Neutral Helping Hand: conditional 1.5× ally attack-power modifier only if it executes before that ally's supported attack; no boost if ally switches, protects or uses support. Ability effects are not simulated."]:[],
             NO_SECONDARY.has(mid)?["Conditional no-secondary-effect branch; outcomes with a triggered effect are not evaluated."]:[])});
       }
     }

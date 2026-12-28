@@ -225,3 +225,59 @@ test("Fake Out explicit scenario fails closed without first-entry scope or base 
     const r=compareJointActions(s);assert.equal(r.available,false);assert.deepEqual(r.choices,[]);
   }
 });
+const help=(slot,target_slot)=>({kind:"support",eligible:true,slot,move:"Helping Hand",target_slot,effective_priority:5});
+test("Helping Hand boosts only the later chosen ally attack, not its partner's other choices",()=>{
+  const roster=[mon("a","p1","p1a",100,80),mon("b","p1","p1b",100,150),mon("c","p2","p2a",100,100)];
+  const hit={...atk("p1b","Dragon Claw","p2a",{c:[20]}),helped_damage_by_target:{c:[30]}};
+  const own=[choice("help",help("p1a","p1b"),hit),choice("not-help",guard("p1a"),hit),choice("no-hit",help("p1a","p1b"),guard("p1b"))];
+  const r=compareJointActions(input(roster,own,[choice("reply",guard("p2a",[false]))]));
+  assert.equal(r.available,true,r.reason);
+  const [a,b,c]=r.choices.map(x=>x.responses[0]);
+  assert.deepEqual(hp(a,"c"),{min:70,max:70});assert.deepEqual(hp(b,"c"),{min:80,max:80});assert.deepEqual(hp(c,"c"),{min:100,max:100});
+  assert.deepEqual(a.resolved_support,[{slot:"p1a",target_slot:"p1b",recipient_id:"b",move:"Helping Hand"}]);
+  assert.deepEqual(a.resolved_attacks[0].damage_outcomes_with_helping_hand,[30]);
+  assert.equal(b.resolved_support,undefined);
+  assert.equal(b.resolved_attacks[0].damage_outcomes_with_helping_hand,undefined);
+});
+test("Helping Hand is blocked from affecting damage if supporter is unable to act before ally",()=>{
+  const roster=[mon("a","p1","p1a",20,80),mon("b","p1","p1b",100,150),mon("c","p2","p2a",100,100)];
+  const hit={...atk("p1b","Dragon Claw","p2a",{c:[20]}),helped_damage_by_target:{c:[30]}};
+  const own=[choice("help",help("p1a","p1b"),hit)];
+  // Explicit engine allows supplied effective priorities; use high priority
+  // here to exercise pre-support KO, then confirm Protect prevents boosted damage.
+  const ko=compareJointActions(input(roster,own,[choice("reply",atk("p2a","Dragon Claw","p1a",{a:[20]},6))]));
+  assert.equal(ko.available,true,ko.reason);assert.deepEqual(hp(ko.choices[0].responses[0],"c"),{min:80,max:80});
+  const guarded=compareJointActions(input(roster,own,[choice("reply",guard("p2a"))]));
+  assert.equal(guarded.available,true);assert.deepEqual(hp(guarded.choices[0].responses[0],"c"),{min:100,max:100});
+});
+test("Helping Hand chooses recipient-specific spread/switch rolls; missing or foe-targeted inputs fail closed",()=>{
+  const roster=testRoster();
+  const hit={...spread("p1b","Dazzling Gleam",["p2a","p2b"],{c:[20],d:[30],f:[40]},{c:[28],d:[40],f:[50]}),
+    helped_damage_by_target:{c:[30],d:[45],f:[60]},helped_single_damage_by_target:{c:[42],d:[60],f:[75]}};
+  const s=input(roster,[choice("help",help("p1a","p1b"),hit)],[choice("switch",swap("p2a","f"),guard("p2b",[false]))]);
+  const r=compareJointActions(s);assert.equal(r.available,true,r.reason);
+  const q=r.choices[0].responses[0];assert.deepEqual(hp(q,"f"),{min:40,max:40});assert.deepEqual(hp(q,"d"),{min:55,max:55});
+  assert.deepEqual(hp(q,"c"),{min:90,max:90});
+  for(const modify of [a=>a.actions[0].target_slot="p2a",a=>a.actions[0].target_slot="p1a",a=>delete a.actions[1].helped_damage_by_target.f,
+    a=>delete a.actions[1].helped_single_damage_by_target.f]){
+    const copy=structuredClone(s);modify(copy.own_choices[0]);
+    const fail=compareJointActions(copy);assert.equal(fail.available,false);assert.deepEqual(fail.choices,[]);
+  }
+});
+test("paralyzed active actor branches move failure/proceed, but switches are unaffected",()=>{
+  const roster=[{...mon("a","p1","p1a",100,50),paralyzed:true},mon("b","p2","p2a",100,80),mon("c","p1",null,80)];
+  const choices=[choice("attack",atk("p1a","Dragon Claw","p2a",{b:[20]})),choice("switch",swap("p1a","c"))];
+  const r=compareJointActions(input(roster,choices,[choice("reply",guard("p2a",[false]))]));
+  assert.equal(r.available,true,r.reason);
+  const [a,b]=r.choices.map(c=>c.responses[0]);
+  assert.deepEqual(hp(a,"b"),{min:80,max:100});assert.equal(a.distinct_hp_outcomes,2);
+  assert.equal(b.distinct_hp_outcomes,1);assert.equal(b.active_slots[0].recipient_id,"c");
+});
+test("Helping Hand by paralyzed supporter branches boosted or unboosted ally damage",()=>{
+  const roster=[{...mon("a","p1","p1a",100,60),paralyzed:true},mon("b","p1","p1b",100,120),mon("c","p2","p2a",100,100)];
+  const hit={...atk("p1b","Dragon Claw","p2a",{c:[20]}),helped_damage_by_target:{c:[30]}};
+  const r=compareJointActions(input(roster,[choice("help",help("p1a","p1b"),hit)],[choice("reply",guard("p2a",[false]))]));
+  assert.equal(r.available,true,r.reason);
+  assert.deepEqual(hp(r.choices[0].responses[0],"c"),{min:70,max:80});
+  assert.equal(r.choices[0].responses[0].distinct_hp_outcomes,2);
+});
