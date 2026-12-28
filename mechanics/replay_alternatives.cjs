@@ -47,6 +47,8 @@ function buildReplayAlternatives(turn,mechanicsRow,perspective){
   const unavailable=reason=>({available:false,mode:MODE,assumptions:ASSUMPTIONS,groups:[],protection_checks:[],reason});
   if(!["p1","p2"].includes(perspective)||!turn?.start||turn.turn!==mechanicsRow?.turn||
     !Array.isArray(mechanicsRow?.choices))return unavailable("No aligned turn-start mechanics evidence.");
+  if(turn.start_context?.mechanics_context_complete===false)
+    return unavailable("An unresolved recorded battle effect is present at turn start; conditional comparisons are withheld.");
   const opp=opposite(perspective),start=turn.start,groups=new Map(),protectors=new Map();
   const boards=new Map((mechanicsRow.boards||[]).map(b=>[b.slot,b]));
   for(const actor of mechanicsRow.choices){

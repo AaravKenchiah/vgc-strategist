@@ -3,11 +3,107 @@ import json
 import subprocess
 
 from src.replay_parser import ROOT, ParseError, parse_replay
-from src.replay_review import Timeline, public_log
+from src.replay_review import (Timeline, public_log, FIELD_EFFECTS, SIDE_EFFECTS,
+                               WEATHERS, SIDES, effect_name, label, slot)
 
 SCRIPT = ROOT / "mechanics/review.cjs"
 MAX_TEAM_CHARS = 24000
 INSTALL = "Install Node.js and run npm ci --prefix mechanics to enable mechanics review."
+
+
+class MechanicsTimeline(Timeline):
+    """Opt-in guard for observed effects omitted by the frozen review parser.
+
+    Track only recorded protocol state, with slot-local volatile effects and
+    exact scoped ends. Never use later events or disclose arbitrary labels.
+    The ordinary timeline and model's features remain unchanged.
+    """
+
+    MAX_UNRESOLVED_EFFECTS = 128
+
+    def __init__(self, perspective):
+        super().__init__(perspective, mechanics=True)
+        self._unknown_weather = False
+        self._unknown_field = set()
+        self._unknown_side = {side: set() for side in SIDES}
+        self._volatile = {}
+        self._singleturn = {}
+        self._singlemove = {}
+
+    def context(self):
+        context = super().context()
+        gaps = []
+        if self._unknown_weather:
+            gaps.append("untracked_weather")
+        if self._unknown_field:
+            gaps.append("untracked_field_effect")
+        if any(self._unknown_side.values()):
+            gaps.append("untracked_side_effect")
+        if any(self._volatile.values()):
+            gaps.append("untracked_active_effect")
+        if any(self._singleturn.values()) or any(self._singlemove.values()):
+            gaps.append("untracked_action_effect")
+        context["mechanics_context_complete"] = not gaps
+        context["mechanics_context_gaps"] = gaps
+        return context
+
+    @staticmethod
+    def _update_effect(effects, key, start):
+        if start:
+            effects.add(key)
+        else:
+            effects.discard(key)
+
+    def event_line(self, kind, args):
+        # A single-turn effect expires at the next turn boundary; a single-move
+        # effect remains part of the before-action context until that actor moves.
+        if kind == "turn":
+            self._singleturn.clear()
+        super().event_line(kind, args)
+        if kind == "-weather":
+            self._unknown_weather = args[0] not in WEATHERS and args[0] != "none"
+        elif kind in ("-fieldstart", "-fieldend"):
+            effect = effect_name(args[0])
+            if effect not in FIELD_EFFECTS:
+                self._update_effect(self._unknown_field, label(effect), kind == "-fieldstart")
+        elif kind in ("-sidestart", "-sideend"):
+            side = args[0].split(":", 1)[0]
+            effect = effect_name(args[1])
+            if effect not in SIDE_EFFECTS:
+                self._update_effect(self._unknown_side[side], label(effect), kind == "-sidestart")
+        elif kind in ("-start", "-end", "-singleturn", "-singlemove"):
+            position, _ = self.actor(args[0])
+            effect = label(effect_name(args[1]))
+            if kind == "-end":
+                # An exact explicit end can clear an effect of the same name
+                # on this occupant, not unrelated effects or other slots.
+                for state in (self._volatile, self._singleturn, self._singlemove):
+                    state.get(position, set()).discard(effect)
+            else:
+                state = {"-start": self._volatile, "-singleturn": self._singleturn,
+                         "-singlemove": self._singlemove}[kind]
+                state.setdefault(position, set()).add(effect)
+        elif kind in ("switch", "drag", "faint"):
+            position = slot(args[0])
+            # A normal entry clears the departing occupant's effects. Baton
+            # Pass may transfer some; keep all unresolved ones conservatively.
+            if kind == "faint" or not any(t in ("[from] Baton Pass", "[from] move: Baton Pass")
+                                           for t in args[3:]):
+                for state in (self._volatile, self._singleturn, self._singlemove):
+                    state.pop(position, None)
+        elif kind == "swap":
+            position = slot(args[0])
+            other = position[:2] + ("a" if args[1] == "0" else "b")
+            for state in (self._volatile, self._singleturn, self._singlemove):
+                state[position], state[other] = state.get(other, set()), state.get(position, set())
+        elif kind == "move":
+            self._singlemove.pop(slot(args[0]), None)
+
+        total = len(self._unknown_field) + sum(map(len, self._unknown_side.values()))
+        total += sum(len(effects) for state in (self._volatile, self._singleturn, self._singlemove)
+                     for effects in state.values())
+        if total > self.MAX_UNRESOLVED_EFFECTS:
+            raise ParseError("mechanics unresolved effect limit")
 
 
 class TeamImportError(ValueError):
@@ -62,7 +158,7 @@ def attach_mechanics(report, log, team=None):
                      for m in members] for side, members in parsed.sides.items()}
     # A separate opt-in timeline carries current item evidence. Keep trained
     # feature extraction, ordinary replay reports and lake schemas untouched.
-    timeline = Timeline(report["perspective"], mechanics=True)
+    timeline = MechanicsTimeline(report["perspective"])
     try:
         for line in public_log(log).splitlines():
             timeline.feed(line)

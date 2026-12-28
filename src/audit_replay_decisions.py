@@ -9,8 +9,8 @@ import time
 
 from src.collect_replays import TITLES, load_checkpoint
 from src.replay_parser import ROOT, ParseError, parse_dataset, parse_replay
-from src.replay_review import Timeline, public_log, review
-from src.review_mechanics import attach_mechanics, run_calculator
+from src.replay_review import public_log, review
+from src.review_mechanics import attach_mechanics, run_calculator, MechanicsTimeline
 
 HISTORICAL_END = date(2026, 12, 26)  # exclusive; pre-prospective only
 HISTORICAL_SOURCES = (
@@ -56,6 +56,7 @@ EVIDENCE_REASONS = {
     "No bounded conditional candidates are supported by the available pre-turn evidence.": "no_conditional_candidate",
 }
 ACTOR_REASON_PREFIXES = {
+    "Recorded persistent-effect context is incomplete": "unsupported_recorded_effect_context",
     "Actor identity or pinned species data": "uncertain_actor_or_catalog",
     "More than four distinct": "possible_changed_moves",
     "Current held-item or ability evidence": "uncertain_item_or_ability",
@@ -193,7 +194,7 @@ def prefix_payload(log,perspective,target_turn):
                    "item":m.set_data.held_item if m.set_data else None,
                    "ability":m.set_data.ability if m.set_data else None}
                    for m in members] for side,members in parsed.sides.items()}
-    timeline=Timeline(perspective,mechanics=True)
+    timeline=MechanicsTimeline(perspective)
     for line in safe.splitlines():
         timeline.feed(line)
         if timeline.turn and timeline.turn["turn"]==target_turn:

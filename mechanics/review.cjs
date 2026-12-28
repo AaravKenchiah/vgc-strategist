@@ -7,7 +7,8 @@ const {calculateWithOffenseItem,CHOICE_ITEMS}=require("./offense.cjs");
 const {buildReplayAlternatives}=require("./replay_alternatives.cjs");
 const {buildActionEvidence}=require("./action_evidence.cjs");
 const {buildReplayJoint}=require("./replay_joint.cjs");
-const {basePriority,category,priorityDetail,priorityPrevention,weatherSpeedDetail,DIRECT_STATUS}=require("./priority.cjs");
+const {basePriority,category,priorityDetail:knownPriorityDetail,priorityPrevention:knownPriorityPrevention,
+  weatherSpeedDetail:knownWeatherSpeedDetail,DIRECT_STATUS}=require("./priority.cjs");
 const WEATHER = {SunnyDay:"Sun",RainDance:"Rain",Sandstorm:"Sand",Snowscape:"Snow",Hail:"Hail",
   DesolateLand:"Harsh Sunshine",PrimordialSea:"Heavy Rain",DeltaStream:"Strong Winds"};
 const TERRAIN = {"Electric Terrain":"Electric","Grassy Terrain":"Grassy","Psychic Terrain":"Psychic","Misty Terrain":"Misty"};
@@ -17,6 +18,29 @@ const FIXED = new Set("moonblast headsmash closecombat drainpunch icebeam flamet
 const SPREAD = new Set(["rockslide","earthquake","dazzlinggleam","hypervoice"]);
 const species = name => gen.species.get(toID(name));
 const moveData = name => gen.moves.get(toID(name));
+
+// Only the optional mechanics timeline annotates unresolved recorded effects.
+// Legacy explicit hypothetical fixtures have no such flag. No raw effect names
+// are exposed here, nor are factual species/move metadata suppressed.
+const contextIncomplete=ctx=>ctx?.mechanics_context_complete===false;
+const CONTEXT_WARNING="An unresolved recorded battle effect is present; conditional calculations are withheld.";
+function priorityDetail(move,mon,dex,state,ctx,evidence=[],basis="turn start"){
+  if(contextIncomplete(ctx))return {base:basePriority(move),effective:null,modifiers:[],notes:[CONTEXT_WARNING],
+    basis,ability_source:state?.ability_source||"unknown",
+    assumption:"Conditional priority bracket at the supplied state; not guaranteed action order or legality."};
+  return knownPriorityDetail(move,mon,dex,state,ctx,evidence,basis);
+}
+function priorityPrevention(move,detail,actor,target,ctx,evidence,knownFixed=false){
+  if(contextIncomplete(ctx)&&(knownFixed||DIRECT_STATUS.has(move?.id))&&actor?.slot&&target?.slot&&
+     actor.slot.slice(0,2)!==target.slot.slice(0,2))
+    return {status:"uncertain",reasons:[CONTEXT_WARNING],
+      assumption:"Conditional direct opposing-target interaction only; not a legality check."};
+  return knownPriorityPrevention(move,detail,actor,target,ctx,evidence,knownFixed);
+}
+function weatherSpeedDetail(state,ctx,evidence=[]){
+  if(contextIncomplete(ctx))return {multiplier:null,reason:CONTEXT_WARNING};
+  return knownWeatherSpeedDetail(state,ctx,evidence);
+}
 
 function effectiveness(type, types) {
   const data=gen.types.get(toID(type));
@@ -58,6 +82,7 @@ function megaPreview(mon,dex,context,side,imported,state){
   return {mon:projected,dex:mega,state:resolved};
 }
 function speedRange(mon, dex, context, side, set=null, state=null, evidence=[]) {
+  if(contextIncomplete(context))return null;
   const stage=stages(mon,"spe");
   if(stage===null)return null;
   const mod = stage>=0?(2+stage)/2:2/(2-stage);
@@ -92,6 +117,7 @@ function scenarioMon(mon,dex,set=null,state=null){
     ability:set?(state?state.ability||"No Ability":set.ability):"No Ability",item:set?(state?state.item||"":set.item):"",gender:set?.gender||undefined,boosts,status:mon.status||""});
 }
 function damageScenario(attacker,defender,move,ctx,attackerSide,defenderSide,active,set=null,state=null,options={}) {
+  if(contextIncomplete(ctx))return null;
   const {defenderSet=null,defenderState=null,critical=false}=options;
   if(defenderState?.ability_source==="uncertain"||(defenderState?.ability&&!gen.abilities.get(toID(defenderState.ability)))||(defenderState?.item&&!gen.items.get(toID(defenderState.item))))return null;
   if(state?.ability_source==="uncertain"||(set&&state?.ability&&!gen.abilities.get(toID(state.ability)))||(set&&state?.item&&!gen.items.get(toID(state.item))))return null;
@@ -221,6 +247,7 @@ function incomingThreats(t,side,opp,sheets,imported){
     const detail=priorityDetail(move,a,ad,attacker,context,evidence,row.state_basis);
     row.priority_detail=detail;
     row.priority_prevention=priorityPrevention(move,detail,attackerEvidence,defenderEvidence,context,evidence,true);
+    if(contextIncomplete(context)){row.unavailable=CONTEXT_WARNING;rows.push(row);continue;}
     if(withheldPriority(row.priority_prevention)){
       row.unavailable="Priority prevention under the recorded assumptions is unresolved or indicated; no counterfactual damage estimate.";
       rows.push(row);continue;

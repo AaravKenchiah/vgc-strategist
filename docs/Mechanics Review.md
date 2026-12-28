@@ -64,3 +64,30 @@ Other speed/ordering effects, ability/type changes, field duration, exact
 HP, switches and legal move availability remain incomplete. Reference and
 synthetic parity tests are not live Champions validation. No model feature
 or serving artifact changes.
+
+## Unresolved recorded battle effects
+
+The optional mechanics timeline additionally flags unresolved recorded effects
+that the frozen review/model parser does not represent. An unrecognized weather
+event, unsupported field or side start, or unmodeled active Pokémon effect
+(including `-start`, `-singleturn` and `-singlemove`) temporarily withholds
+conditional damage, effective-priority, speed, alternative move and joint-action
+comparisons. Base move facts and observed replay damage/events remain available.
+The guard is conservative across the entire board rather than claiming an
+unsupported effect is irrelevant to a particular move. It can reduce calculation
+coverage even when that effect would have been harmless in the actual game.
+
+Only public observations already present at the evaluated turn start or immediately
+before an observed action contribute to the guard. Exact matching field/side ends,
+recognized weather replacements, explicit volatile ends, normal occupant exits and
+turn/action boundaries allow calculations to resume when recorded unresolved effects
+are no longer active. Slot swaps carry the effects with the occupant; Baton Pass
+conservatively keeps them. The optional context transmits generic gap categories,
+not arbitrary effect labels. No model features or predictions change.
+
+This guard is not evidence that all battle mechanics are reconstructed: hidden
+information, unlogged effects, effect-specific expiration/replacement rules and
+non-start/end protocol changes may remain unmodeled. A clear guard means only that
+none of the tracked unresolved event categories is currently outstanding. Synthetic
+regressions cover strict prefix boundaries and matching/nonmatching end events;
+they do not establish live-game completeness.

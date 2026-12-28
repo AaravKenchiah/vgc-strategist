@@ -178,3 +178,118 @@ class DynamicMechanicsTests(unittest.TestCase):
         base.feed(line)
         with self.assertRaisesRegex(ParseError, "snapshot limit"):
             mechanics.feed(line)
+
+
+class MechanicsContextTests(unittest.TestCase):
+    @staticmethod
+    def timeline():
+        from src.review_mechanics import MechanicsTimeline
+        t = MechanicsTimeline("p1")
+        for line in ["|start|", "|switch|p1a: Private A|Dragonite, L50|100/100",
+                     "|switch|p1b: Private B|Garchomp, L50|100/100",
+                     "|switch|p2a: Opp|Salamence, L50|100/100"]:
+            t.feed(line)
+        return t
+
+    def test_exact_scoped_field_side_and_weather_lifetimes(self):
+        t = self.timeline()
+        t.feed("|-fieldstart|move: Trick Room")
+        t.feed("|-sidestart|p1: Private player|move: Tailwind")
+        t.feed("|-weather|RainDance")
+        self.assertTrue(t.context()["mechanics_context_complete"])
+        t.feed("|-fieldstart|move: Private effect")
+        t.feed("|-sidestart|p1: Private player|move: Private side effect")
+        t.feed("|-sidestart|p2: Private opponent|move: Private side effect")
+        t.feed("|-weather|Private weather")
+        t.feed("|turn|1")
+        initial = t.turn["start_context"]
+        self.assertEqual(initial["mechanics_context_gaps"],
+                         ["untracked_weather", "untracked_field_effect", "untracked_side_effect"])
+        # A mismatched end and another side's exact end cannot clear the effect.
+        t.feed("|-fieldend|Other effect")
+        t.feed("|-sideend|p1: Private player|move: Private side effect")
+        self.assertEqual(t.context()["mechanics_context_gaps"], initial["mechanics_context_gaps"])
+        t.feed("|-fieldend|Private effect")
+        t.feed("|-sideend|p2: Private opponent|move: Private side effect")
+        self.assertEqual(t.context()["mechanics_context_gaps"], ["untracked_weather"])
+        t.feed("|-weather|none")
+        t.feed("|turn|2")
+        self.assertTrue(t.turn["start_context"]["mechanics_context_complete"])
+        self.assertIn("Trick Room", t.turn["start_context"]["field_effects"])
+        self.assertIn("Tailwind", t.turn["start_context"]["side_effects"]["p1"])
+        self.assertFalse(initial["mechanics_context_complete"])
+        self.assertNotIn("Private", json.dumps([t.turn["start_context"], initial]))
+
+    def test_active_effect_follows_swap_and_clears_on_exit_or_exact_end(self):
+        t = self.timeline()
+        t.feed("|-start|p1a: Private A|Substitute")
+        t.feed("|-start|p1a: Private A|confusion")
+        t.feed("|swap|p1a: Private A|1")
+        t.feed("|-end|p1b: Private A|confusion")
+        t.feed("|switch|p1a: Private B|Gengar, L50|100/100")
+        self.assertEqual(t.context()["mechanics_context_gaps"], ["untracked_active_effect"])
+        t.feed("|switch|p1b: Private A|Heatran, L50|100/100|[from] Baton Pass")
+        self.assertFalse(t.context()["mechanics_context_complete"])
+        t.feed("|-end|p1b: Private A|Substitute")
+        self.assertTrue(t.context()["mechanics_context_complete"])
+        t.feed("|-start|p1b: Private A|Substitute")
+        t.feed("|faint|p1b: Private A")
+        self.assertTrue(t.context()["mechanics_context_complete"])
+
+    def test_strict_preturn_and_before_move_snapshots(self):
+        t = self.timeline()
+        t.feed("|turn|1")
+        t.feed("|move|p1a: Private A|Protect|p1a: Private A")
+        t.feed("|-singleturn|p1a: Private A|Protect")
+        t.feed("|move|p2a: Opp|Dragon Claw|p1a: Private A")
+        t.feed("|-singlemove|p2a: Opp|Destiny Bond")
+        t.feed("|turn|2")
+        self.assertTrue(t.turns[0]["start_context"]["mechanics_context_complete"])
+        self.assertTrue(t.turns[0]["events"][0]["move_context"]["mechanics_context_complete"])
+        self.assertEqual(t.turns[0]["events"][1]["move_context"]["mechanics_context_gaps"],
+                         ["untracked_action_effect"])
+        self.assertFalse(t.turn["start_context"]["mechanics_context_complete"])
+        t.feed("|move|p2a: Opp|Dragon Claw|p1a: Private A")
+        self.assertFalse(t.turn["events"][0]["move_context"]["mechanics_context_complete"])
+        self.assertTrue(t.context()["mechanics_context_complete"])
+        t.feed("|turn|3")
+        self.assertTrue(t.turn["start_context"]["mechanics_context_complete"])
+        # Earlier snapshots remain immutable after later effects have ended.
+        self.assertFalse(t.turns[1]["start_context"]["mechanics_context_complete"])
+
+    def test_unknown_effect_limit_fails_closed(self):
+        from src.replay_parser import ParseError
+        t = self.timeline()
+        for i in range(t.MAX_UNRESOLVED_EFFECTS):
+            t.feed(f"|-fieldstart|effect-{i}")
+        with self.assertRaisesRegex(ParseError, "effect limit"):
+            t.feed("|-fieldstart|one-more")
+
+    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
+    def test_unknown_effect_gates_conditionals_only_and_preserves_probability(self):
+        log = LOG.replace("|turn|2\n", "|-sidestart|p2: Private opponent|Private mystery effect\n|turn|2\n")
+        log = log.replace("|-damage|p1b: Rotom-Wash|52/100\n",
+                          "|-damage|p1b: Rotom-Wash|52/100\n|-sideend|p2: Private opponent|Private mystery effect\n")
+        payload = {"format": "log", "content": log, "side": "p1"}
+        baseline = analyze(payload, model_fixture())
+        result = analyze(payload, model_fixture(), mechanics=True)
+        self.assertTrue(result.pop("mechanics")["available"])
+        first, second, third = (t["mechanics"] for t in result["turns"][:3])
+        self.assertIsNotNone(first["boards"][0]["speed"])
+        self.assertTrue(all(b["speed"] is None for b in second["boards"]))
+        self.assertTrue(all(p["speed_order"] == "unknown" for p in second["pairs"]))
+        self.assertFalse(second["alternatives"]["available"])
+        self.assertFalse(second["joint_scenarios"]["available"])
+        for choice in second["choices"]:
+            for option in choice["options"]:
+                self.assertIsNone(option["priority_detail"]["effective"])
+                self.assertTrue(all(target["damage"] is None for target in option["targets"]))
+        incoming = next(r for r in second["incoming"] if r["move"] == "Shadow Ball")
+        self.assertIn("unresolved recorded battle effect", incoming["unavailable"])
+        self.assertFalse(incoming["scenarios"])
+        self.assertEqual(incoming["observed_damage"]["after"], .52)
+        self.assertIsNotNone(third["boards"][0]["speed"])
+        self.assertNotIn("Private mystery effect", json.dumps(second))
+        for turn in result["turns"]:
+            turn.pop("mechanics")
+        self.assertEqual(result, baseline)
