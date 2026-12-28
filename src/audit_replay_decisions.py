@@ -40,6 +40,7 @@ JOINT_REASONS = {
     "Conflicting earlier reserve evidence; no switch scenario inferred.": "conflicting_reserve_evidence",
     "An observed active/reserve identity exceeds the four-Pokémon battle roster.": "invalid_reserve_roster",
     "A possible reserve recipient lacks supported target-specific damage; no partial assumption.": "unsupported_reserve_damage",
+    "A possible spread recipient lacks supported target-specific damage; no partial assumption.": "unsupported_spread_damage",
     "Conditional scenario exceeded the replay transition cap; no partial result.": "scenario_budget",
     "Fewer than two supported paired choices are known for the selected side.": "fewer_than_two_own_choices",
     "No supported paired opponent response is known before the turn.": "missing_opponent_choices",

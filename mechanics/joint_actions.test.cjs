@@ -137,3 +137,54 @@ test("profile and transition ceilings fail closed",()=>{
     [choice("many",atk("p2a","Dragon Claw","p1a",{a:rolls}),atk("p2b","Dragon Claw","p1b",{b:rolls}))]));
   assert.equal(r.available,false);assert.equal(r.code,"limit");assert.deepEqual(r.choices,[]);
 });
+const spread=(slot,move,target_slots,damage_by_target,single_damage_by_target)=>({kind:"attack",eligible:true,slot,move,target_slots,damage_by_target,single_damage_by_target,effective_priority:0});
+test("spread resolves both recipients with independent rolls and per-recipient Protect",()=>{
+  const roster=testRoster();
+  const own=[choice("spread",spread("p1a","Rock Slide",["p2a","p2b"],{c:[0,30],d:[0,40]},{c:[0,40],d:[0,50]}),guard("p1b"))];
+  const r=compareJointActions(input(roster,own,[choice("reply",guard("p2a"),guard("p2b",[false]))]));
+  assert.equal(r.available,true,r.reason);
+  const q=r.choices[0].responses[0];
+  assert.deepEqual(hp(q,"c"),{min:90,max:90});
+  assert.deepEqual(hp(q,"d"),{min:60,max:100}); // still spread even if partner Protects
+  assert.equal(q.distinct_hp_outcomes,2);
+  const r2=compareJointActions(input(roster,own,[choice("reply",guard("p2a",[false]),guard("p2b",[false]))]));
+  assert.equal(r2.available,true);assert.equal(r2.choices[0].responses[0].distinct_hp_outcomes,4);
+});
+test("a prior KO switches spread to one-living-target rolls; no retarget",()=>{
+  const roster=testRoster();
+  const own=[choice("prior-ko",atk("p1b","Extreme Speed","p2a",{c:[90]},2),
+    spread("p1a","Dazzling Gleam",["p2a","p2b"],{c:[20],d:[30]},{c:[28],d:[40]}))];
+  const r=compareJointActions(input(roster,own,[choice("reply",guard("p2a",[false]),guard("p2b",[false]))]));
+  assert.equal(r.available,true,r.reason);
+  const q=r.choices[0].responses[0];
+  assert.deepEqual(hp(q,"c"),{min:0,max:0});
+  assert.deepEqual(hp(q,"d"),{min:60,max:60});
+});
+test("spread recalculates switched recipient, requires both roll sets, rejects duplicate or incomplete targeting",()=>{
+  const own=[choice("spread",spread("p1a","Dazzling Gleam",["p2a","p2b"],{c:[20],d:[30],f:[40]},{c:[28],d:[40],f:[50]}),guard("p1b"))];
+  const opp=[choice("switch",swap("p2a","f"),guard("p2b",[false]))];
+  const s=input(testRoster(),own,opp),r=compareJointActions(s);assert.equal(r.available,true,r.reason);
+  const q=r.choices[0].responses[0];
+  assert.deepEqual(hp(q,"f"),{min:60,max:60});
+  assert.deepEqual(hp(q,"c"),{min:90,max:90});
+  for(const change of [a=>delete a.single_damage_by_target.f,a=>a.target_slots=["p2b"],a=>a.target_slots=["p2a","p2a"],
+    a=>a.move="Surf",a=>delete a.damage_by_target.f]){
+    const copy=structuredClone(s);change(copy.own_choices[0].actions[0]);
+    const fail=compareJointActions(copy);assert.equal(fail.available,false);assert.deepEqual(fail.choices,[]);
+  }
+});
+test("simultaneous opposing switches replace both spread recipients without touching outgoing HP",()=>{
+  const roster=[...testRoster(),mon("g","p2",null,80)];
+  const own=[choice("spread",spread("p1a","Heat Wave",["p2a","p2b"],
+    {c:[5],d:[10],f:[25],g:[35]},{c:[9],d:[15],f:[35],g:[45]}),guard("p1b"))];
+  const opp=[choice("double-swap",swap("p2a","f"),swap("p2b","g"))];
+  const s=input(roster,own,opp),r=compareJointActions(s);assert.equal(r.available,true,r.reason);
+  const q=r.choices[0].responses[0];
+  assert.deepEqual(q.resolved_attacks.map(a=>[a.target_slot,a.recipient_id]),[["p2a","f"],["p2b","g"]]);
+  assert.deepEqual(hp(q,"f"),{min:75,max:75});
+  assert.deepEqual(hp(q,"g"),{min:45,max:45});
+  assert.deepEqual(hp(q,"c"),{min:90,max:90});
+  assert.deepEqual(hp(q,"d"),{min:100,max:100});
+  const fail=structuredClone(s);delete fail.own_choices[0].actions[0].single_damage_by_target.g;
+  assert.equal(compareJointActions(fail).available,false);
+});

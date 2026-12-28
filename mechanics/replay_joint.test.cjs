@@ -206,3 +206,60 @@ test("Psychic Terrain prevention is recalculated for each hypothetical switch re
   assert.deepEqual(sw.resolved_attacks.find(x=>x.slot==="p1a").damage_outcomes,[0]);
   assert.ok(stay.resolved_attacks.find(x=>x.slot==="p1a").damage_outcomes.every(x=>x>0));
 });
+test("spread neutral rolls match pinned doubles and target override without changing doubles screens",()=>{
+  for(const [move,miss] of [["Dazzling Gleam",false],["Rock Slide",true],["Heat Wave",true],["Hyper Voice",false]]){
+    const t=base();t.start.p1a=mon("Salamence");
+    t.start.p2a=mon("Rillaboom",.08);t.start.p2b=mon("Primarina",.08);
+    t.start_context.side_effects.p2=["Light Screen"];
+    const e=evidence([actor("p1a","Salamence",[
+      {kind:"attack",move,target_slots:["p2a","p2b"],source:"team sheet",status:"conditional"},protect("p1a")]),
+      actor("p2a","Rillaboom",[protect("p2a")]),actor("p2b","Primarina",[protect("p2b")])]);
+    const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+    const q=r.choices.find(c=>c.your_actions[0].move===move).responses[0];
+    for(const x of q.resolved_attacks){
+      const target=t.start[x.target_slot].species;
+      const expected=(count)=>{
+        const rolls=[false,true].flatMap(isCrit=>calculate(gen,neutral("Salamence"),neutral(target),
+          new Move(gen,move,{isCrit,...(count===1?{overrides:{target:"any"}}:{})}),
+          new Field({gameType:"Doubles",defenderSide:{isLightScreen:true}})).damage);
+        if(miss)rolls.push(0);return [...new Set(rolls)].sort((a,b)=>a-b);
+      };
+      assert.deepEqual(x.damage_outcomes_by_living_target_count,{1:expected(1),2:expected(2)});
+      assert.notDeepEqual(expected(1),expected(2));
+    }
+    assert.deepEqual(q.opponent_actions.map(a=>a.slot),["p2a","p2b"]);
+  }
+});
+test("single living opposing target uses unpenalized spread rolls and no extra targeting",()=>{
+  const t=base(),e=two();
+  e.actors[0].actions=[{kind:"attack",move:"Hyper Voice",target_slots:["p2a"],source:"earlier observed",status:"conditional"},protect("p1a")];
+  const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+  const row=r.choices.find(c=>c.your_actions[0].move==="Hyper Voice").responses[0].resolved_attacks[0];
+  const expected=[false,true].flatMap(isCrit=>calculate(gen,neutral("Dragonite"),neutral("Salamence"),
+    new Move(gen,"Hyper Voice",{isCrit,overrides:{target:"any"}}),new Field({gameType:"Doubles"})).damage);
+  assert.deepEqual(row.damage_outcomes,[...new Set(expected)].sort((a,b)=>a-b));
+  assert.deepEqual(Object.keys(row.damage_outcomes_by_living_target_count),["1"]);
+});
+test("Blizzard miss branch is withheld in recorded snow but present without snow",()=>{
+  const t=base();t.start.p2a=mon("Rillaboom");
+  const e=evidence([actor("p1a","Dragonite",[
+    {kind:"attack",move:"Blizzard",target_slots:["p2a"],source:"earlier observed",status:"conditional"},protect("p1a")]),
+    actor("p2a","Rillaboom",[protect("p2a")])]);
+  const rolls=()=>{const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+    return r.choices.find(c=>c.your_actions[0].move==="Blizzard").responses[0].resolved_attacks[0].damage_outcomes;};
+  assert.ok(rolls().includes(0));t.start_context.weather="Snowscape";
+  assert.ok(rolls().every(x=>x>0));
+});
+test("independent spread roll products respect deterministic bounded replay budget",()=>{
+  const t=base();t.start={p1a:mon("Salamence"),p1b:mon("Primarina"),p2a:mon("Rillaboom"),p2b:mon("Dragonite")};
+  const e=evidence(Object.entries(t.start).map(([s,m])=>actor(s,m.species,[
+    {kind:"attack",move:"Rock Slide",target_slots:Object.keys(t.start).filter(k=>k.slice(0,2)!==s.slice(0,2)),source:"earlier observed",status:"conditional"},protect(s)
+  ])));
+  const r=buildReplayJoint(t,e,"p1");
+  assert.deepEqual(r,buildReplayJoint(t,e,"p1"));
+  if(r.available){
+    assert.ok(r.transitions<=TRANSITION_CAP);assert.ok(r.profile_count<=PROFILE_CAP**2);
+    assert.equal(r.enumeration.own_total,4);assert.equal(r.enumeration.opponent_total,4);
+    assert.ok(r.enumeration.omitted_own+r.enumeration.omitted_opponent>0);
+  }else{assert.match(r.reason,/budget/);assert.deepEqual(r.choices,[]);}
+});

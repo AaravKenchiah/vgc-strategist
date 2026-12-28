@@ -2,7 +2,7 @@
 // Bounded, pre-turn-only neutral replay scenarios; not actual legal decisions.
 const {Pokemon,Move,Field,calculate,toID}=require("@smogon/calc");
 const {gen}=require("./champions.cjs");
-const {JOINT_DIRECT,MISS}=require("./replay_moves.cjs");
+const {JOINT_DIRECT,JOINT_SPREAD,MISS,SPREAD_MISS}=require("./replay_moves.cjs");
 const {compareJointActions,MODE:ENGINE_MODE,LIMITS}=require("./joint_actions.cjs");
 const MODE="replay-neutral-joint-v1";
 const PROFILE_CAP=4;
@@ -19,7 +19,8 @@ const ASSUMPTIONS=Object.freeze([
   "Each observed HP fraction is rounded to hypothetical maximum HP (minimum one HP for a living actor). These are assumed integers, not exact replay HP or actual set calculations.",
   "Only supported attacks, Protect and narrow reserve switches from conditional pre-turn evidence are included; PP, move legality and new Mega Evolution choices are not reconstructed. A narrow hypothetical switch is considered only for a previously observed living reserve with stable identity, known displayed HP and last known supported status.",
   "Uses observed standard stat stages, ordinary weather, one recorded terrain, supported screens, Tailwind and Trick Room. Damage and grounded terrain interactions use neutral species typing and no ability/item. Other recorded field effects, incomplete persistent-effect context and action-disrupting status conditions are withheld. Hidden effects remain unknown.",
-  "Single-target direct damage uses discrete normal and critical rolls. Hydro Pump, High Horsepower, Stone Edge, Play Rough and Focus Blast include a no-damage miss branch; other attacks assume connection. Moves with optional secondary effects are conditioned on NO proc (including no flinch, status, or stat changes). Secondary-trigger outcomes are NOT evaluated. Protect may succeed or fail. No likelihood is supplied.",
+  "Fixed single-target and opponent-only spread attacks use discrete normal and critical rolls. Named inaccurate attacks include a no-damage miss branch (Blizzard except in recorded snow/hail); other attacks assume connection. Moves with optional secondary effects are conditioned on NO proc (including no flinch, status, or stat changes). Secondary-trigger outcomes are NOT evaluated. Protect may succeed or fail. No likelihood is supplied.",
+  "Spread attacks target all living opposing occupants when the action begins, using the pinned doubles spread modifier when two are alive and single-target damage when one is alive. Protect blocks only its recipient; independent rolls/misses per recipient. No friendly fire or spread redirection.",
   "Reserve entries assume their last publicly known status and HP fraction are unchanged while benched, zero stat stages, and no hazards, trapping, entry/exit effects or interception. Attack rolls are recalculated for each possible incoming recipient.",
   "No recoil, healing, redirection, retargeting, forced replacement, item/ability triggers, or end-of-turn effects. Future damage rolls remain fixed; these are not predictions of the actual next turn.",
   "At most four deterministically sampled paired choices per side, possibly fewer for the computation bound. Omitted choices and all unknown/unsupported actions are unexamined, not ranked; no opponent response is inferred from this turn's events."
@@ -48,11 +49,15 @@ function sideField(effects){
   return {isReflect:effects.includes("Reflect"),isLightScreen:effects.includes("Light Screen"),
     isAuroraVeil:effects.includes("Aurora Veil"),isTailwind:effects.includes("Tailwind")};
 }
-function outcomes(attacker,defender,move,context){
+function outcomes(attacker,defender,move,context,spreadCount=null){
   const rolls=[];
   for(const critical of [false,true]){
     const a=makeMon(attacker),d=makeMon(defender);
-    const result=calculate(gen,a,d,new Move(gen,move,{isCrit:critical}),
+    const attack=new Move(gen,move,{isCrit:critical});
+    // Preserve doubles screen/other field mechanics; only the targeting
+    // modifier changes when one opposing target is living.
+    if(spreadCount!==null&&attack.target!=="allAdjacentFoes")return null;
+    const result=calculate(gen,a,d,spreadCount===1?new Move(gen,move,{isCrit:critical,overrides:{target:"any"}}):attack,
       new Field({gameType:"Doubles",weather:WEATHER[context.weather],
         terrain:TERRAIN[context.field_effects.find(e=>Object.hasOwn(TERRAIN,e))],
         attackerSide:sideField(context.side_effects[attacker.side]),defenderSide:sideField(context.side_effects[defender.side])}));
@@ -63,7 +68,7 @@ function outcomes(attacker,defender,move,context){
     if(values.some(x=>x>0)&&!!result.rawDesc?.isCritical!==critical)return null;
     rolls.push(...values);
   }
-  if(MISS.has(id(move)))rolls.push(0);
+  if(MISS.has(id(move))||(SPREAD_MISS.has(id(move))&&!(id(move)==="blizzard"&&["Snowscape","Hail"].includes(context.weather))))rolls.push(0);
   const distinct=[...new Set(rolls)].sort((a,b)=>a-b);
   return distinct.length<=LIMITS.rolls?distinct:null;
 }
@@ -86,9 +91,20 @@ function profileBound(p,q,board,roster){
     ties.set(k,(ties.get(k)||0)+1);
   }
   let orders=1;for(const n of ties.values())for(let i=2;i<=n;i++)orders*=i;
-  const branches=actions.map(a=>a.kind==="protect"?a.success_outcomes.length:
-    new Set(a.damage_by_target[recipients.get(a.target_slot)].map(x=>Math.max(0,roster.get(recipients.get(a.target_slot)).hp-x))).size)
-    .sort((a,b)=>b-a);
+  const clipped=(rolls,rid)=>new Set(rolls.map(x=>Math.max(0,roster.get(rid).hp-x))).size;
+  const branches=actions.map(a=>{
+    if(a.kind==="protect")return a.success_outcomes.length;
+    if(a.target_slots){
+      const ids=a.target_slots.map(s=>recipients.get(s));
+      const single=Math.max(...ids.map(r=>clipped(a.single_damage_by_target[r],r)));
+      const spread=ids.length===2?ids.reduce((n,r)=>n*clipped(a.damage_by_target[r],r),1):1;
+      // Two targets alive, one alive, or none; protecting a recipient
+      // never raises the max branch product.
+      return Math.max(1,single,spread);
+    }
+    const rid=recipients.get(a.target_slot);
+    return clipped(a.damage_by_target[rid],rid);
+  }).sort((a,b)=>b-a);
   let product=1,prefixSum=0;
   for(const n of branches){product*=n;prefixSum+=product;}
   return orders*(prefixSum+product);
@@ -175,10 +191,15 @@ function buildReplayJoint(turn,actionEvidence,perspective){
       for(const e of aligned[0].actions){
         if(e?.status!=="conditional"||!SOURCES.has(e.source))continue;
         const mid=id(e.move),m=gen.moves.get(mid);
-        if(!m||((e.kind!=="protect"||mid!=="protect")&&(e.kind!=="attack"||!JOINT_DIRECT.has(mid))))continue;
-        if(e.kind==="attack"&&(!board.has(e.target_slot)||e.target_slot.startsWith(a.side)))continue;
-        if(e.kind==="protect"&&e.target_slot!=null&&e.target_slot!==a.slot)continue;
-        const key=mid+":"+(e.kind==="attack"?e.target_slot:a.slot);
+        const spread=JOINT_SPREAD.has(mid),targets=[...board.keys()].filter(k=>!k.startsWith(a.side)).sort();
+        if(!m||((e.kind!=="protect"||mid!=="protect")&&(e.kind!=="attack"||!JOINT_DIRECT.has(mid)&&!spread)))continue;
+        if(e.kind==="attack"){
+          if(spread){
+            if(e.target_slot!=null||!Array.isArray(e.target_slots)||JSON.stringify([...e.target_slots].sort())!==JSON.stringify(targets))continue;
+          }else if(e.target_slots!=null||!board.has(e.target_slot)||e.target_slot.startsWith(a.side))continue;
+        }
+        if(e.kind==="protect"&&(e.target_slots!=null||e.target_slot!=null&&e.target_slot!==a.slot))continue;
+        const key=mid+":"+(e.kind==="attack"?(spread?targets.join(","):e.target_slot):a.slot);
         if(seen.has(key))continue;
         seen.add(key);
         const priority=m.priority??0;
@@ -186,6 +207,18 @@ function buildReplayJoint(turn,actionEvidence,perspective){
         const action={slot:a.slot,eligible:true,kind:e.kind,move:m.name,effective_priority:priority};
         if(e.kind==="protect"){
           actions.push({...action,success_outcomes:[true,false]});continue;
+        }
+        if(spread){
+          const damage_by_target={},single_damage_by_target={};
+          for(const target of targets){
+            for(const rid of [target,...(eligibleReserves.get(target)||[])]){
+              const defender=rosterById.get(rid);
+              const single=outcomes(a,defender,m.name,context,1),reduced=outcomes(a,defender,m.name,context,2);
+              if(!single||!reduced)return unavailable("A possible spread recipient lacks supported target-specific damage; no partial assumption.");
+              single_damage_by_target[rid]=single;damage_by_target[rid]=reduced;
+            }
+          }
+          actions.push({...action,target_slots:targets,damage_by_target,single_damage_by_target});continue;
         }
         const damage=outcomes(a,board.get(e.target_slot),m.name,context);
         if(!damage)continue;

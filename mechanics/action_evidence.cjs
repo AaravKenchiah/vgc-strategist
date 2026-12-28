@@ -2,7 +2,7 @@
 // Preturn evidence only, never a reconstructed legal action list or simulation.
 const {toID}=require("@smogon/calc");
 const {gen}=require("./champions.cjs");
-const {JOINT_DIRECT,NO_SECONDARY}=require("./replay_moves.cjs");
+const {JOINT_DIRECT,JOINT_SPREAD,NO_SECONDARY,SPREAD_NO_SECONDARY}=require("./replay_moves.cjs");
 const {priorityDetail,priorityPrevention}=require("./priority.cjs");
 
 const MODE="preturn-conditional-evidence";
@@ -16,7 +16,7 @@ const ASSUMPTIONS=Object.freeze([
   "No candidate is certified legal. Unknown PP, move locks, effects, trapping, random action failure and hidden battle state are not reconstructed.",
   "Unknown items and abilities are explicitly treated as absent or neutral in a hypothetical scenario, not as confirmed absent. Known and suspected restrictions are withheld.",
   "Previously revealed reserves require a prior observed entry and subsequent living switch-out with stable identity. Preview-only members are not assumed brought.",
-  "Only the fixed-hit direct attack allowlist (optional secondary effects conditioned on not triggering) and Protect are enumerated; other moves are not modeled. Switch evidence may support a separate neutral scenario, not a reconstructed legal action.",
+  "Only the fixed-hit single-target and opponent-only spread attack allowlists (optional secondary effects conditioned on not triggering) and Protect are enumerated; other moves are not modeled. Switch evidence may support a separate neutral scenario, not a reconstructed legal action.",
   "The current turn's events, later turns and the completed battle outcome are not consulted."
 ]);
 const id=x=>typeof x==="string"?toID(x):"";
@@ -185,8 +185,8 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
     if(state.ability==null)general.push("Unknown ability is treated as neutral for this hypothetical scenario.");
     const offered=[...known.entries()].slice(0,LIMITS.moves_per_actor);
     for(const [mid,k] of offered){
-      const md=gen.moves.get(mid),protect=mid==="protect";
-      if(!protect&&!JOINT_DIRECT.has(mid)){
+      const md=gen.moves.get(mid),protect=mid==="protect",spread=JOINT_SPREAD.has(mid);
+      if(!protect&&!JOINT_DIRECT.has(mid)&&!spread){
         unsupported_moves.push({move:k.name,source:k.source,reason:"Outside the fixed-hit direct-attack/Protect allowlist."});continue;
       }
       const reasons=[...actorReasons];
@@ -199,6 +199,23 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
       if(protect&&record?.suspects.has("taunt"))reasons.push("Earlier directed Taunt attempt may prevent Protect; success/duration are unknown.");
       if(k.source==="earlier observed")reasons.push(...(seen.size>4?["Earlier executed moves exceed a normal four-move set."]:[]));
       const detail=priorityDetail(md,mon,a.dex,state,context,evidence);
+      // Spread attacks are one action against all current opposing occupants,
+      // not one selectable move per target. No priority-modifying spread moves
+      // are supported; any uncertain/blocked target prevents this comparison.
+      if(spread){
+        const local=[...reasons];let definitelyBlocked=blocked;
+        if(md?.target!=="allAdjacentFoes")local.push("Pinned targeting differs from the opponent-only spread allowlist.");
+        if(!contextIncomplete)for(const target of opposing){
+          const prevention=priorityPrevention(md,detail,a,target,context,evidence,true);
+          if(prevention.status==="blocked"){definitelyBlocked=true;local.push(...prevention.reasons);}
+          else if(prevention.status==="uncertain")local.push(...prevention.reasons);
+        }
+        if(opposing.length)actions.push({kind:"attack",move:md?.name||k.name,target_slots:opposing.map(t=>t.slot).sort(),source:k.source,
+          status:contextIncomplete?"unsupported":definitelyBlocked?"blocked":local.length?"unsupported":"conditional",
+          reasons:local.concat(general,["Conditional opponent-only spread attack."],
+            SPREAD_NO_SECONDARY.has(mid)?["Conditional no-secondary-effect branch; outcomes with a triggered effect are not evaluated."]:[])});
+        continue;
+      }
       for(const target of protect?[a]:opposing){
         const local=[...reasons];let definitelyBlocked=blocked;
         if(!protect&&!contextIncomplete){

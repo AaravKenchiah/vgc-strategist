@@ -136,3 +136,13 @@ test("incomplete persistent context retains candidates but withholds conditional
     assert.equal(x.status,"unsupported");assert.match(x.reasons.join(" "),/persistent-effect context is incomplete/);
   }
 });
+test("opponent-only spread move appears once for all targets; allied-target spread withheld",()=>{
+  const ss={...sheets,p1:[{...sheets.p1[0],moves:["Rock Slide","Hyper Voice","Surf","Snarl"]}]};
+  const r=buildActionEvidence(turn(1,board),ss,new Map(),"p1");
+  const attacks=actions(r,"p1a","attack");
+  assert.equal(attacks.length,2);
+  assert.ok(attacks.every(a=>a.status==="conditional"&&a.target_slot===undefined));
+  assert.ok(attacks.every(a=>JSON.stringify(a.target_slots)===JSON.stringify(["p2a","p2b"])));
+  assert.ok(attacks.find(a=>a.move==="Rock Slide").reasons.some(x=>x.includes("no-secondary-effect")));
+  assert.deepEqual(actor(r,"p1a").unsupported_moves.map(m=>m.move).sort(),["Snarl","Surf"]);
+});

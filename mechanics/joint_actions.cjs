@@ -2,18 +2,18 @@
 // Explicit hypothetical paired-action scenarios; no replay-derived legality or win estimates.
 const {toID}=require("@smogon/calc");
 const {gen}=require("./champions.cjs");
-const {JOINT_DIRECT}=require("./replay_moves.cjs");
+const {JOINT_DIRECT,JOINT_SPREAD}=require("./replay_moves.cjs");
 const MODE="explicit-paired-actions-v1";
 const LIMITS=Object.freeze({choices_per_side:16,profile_pairs:64,roster_per_side:6,rolls:128,
   transitions:250000,states:20000,hp:1000,damage:10000,speed:10000});
 const ASSUMPTIONS=Object.freeze([
   "Caller supplies exact hypothetical current/max HP, eligible choices, fixed effective priorities and effective speed intervals. Nothing here certifies legal replay actions.",
   "Voluntary switches happen before moves, simultaneously for this model; no hazards, entry effects, trapping, interception, replacement or other switch mechanics.",
-  "Attacks target the supplied opposing active slot after switches; a fainted target is not retargeted. Damage outcomes are supplied separately for every possible recipient identity.",
+  "Single-target attacks target the supplied opposing active slot after switches; a fainted target is not retargeted. Opponent-only spread attacks target all living opposing occupants. Damage outcomes are supplied separately for every possible recipient identity and, for spread, alive target count.",
   "Each supplied discrete damage outcome is possible; zero can represent a miss or other no-damage outcome. No odds, roll weights, or hit probabilities are inferred.",
   "Protect can succeed or fail as explicitly supplied; a successful Protect blocks supported direct attacks with no bypass. No consecutive-use odds are inferred.",
   "Speed within each effective priority bracket is ordered by supplied intervals and Trick Room; either tie order is allowed. Fainted actors do not act.",
-  "Damage outcome sets stay fixed through a turn. Attacks with optional secondary effects are conditioned on not triggering. No recoil, healing, spread, flinch, status, stat changes, dynamic effects, redirection, or end-of-turn mechanics.",
+  "Damage outcome sets stay fixed through a turn except selecting between supplied one-target and two-target spread rolls. Attacks with optional secondary effects are conditioned on not triggering. No recoil, healing, allied-target spread, flinch, status, stat changes, dynamic effects, redirection, or end-of-turn mechanics.",
   "Results are conditional HP/KO envelopes over the supplied profiles, not exhaustive game outcomes, win probabilities or move grades. Counts of distinct states are not frequencies."
 ]);
 class ScenarioError extends Error{constructor(code,message){super(message);this.code=code;}}
@@ -54,7 +54,7 @@ function normalize(input){
         requireCondition(object(a)&&slots.includes(a.slot)&&!usedSlots.has(a.slot)&&a.eligible===true,"Each slot needs one explicitly eligible action.");usedSlots.add(a.slot);
         const actor=active.get(a.slot);
         if(a.kind==="switch"){
-          requireCondition(a.target_slot==null&&a.damage_by_target==null&&a.move==null&&a.effective_priority==null&&a.success_outcomes==null,"Switch specifies an entrant, not move or attack fields.");
+          requireCondition(a.target_slot==null&&a.target_slots==null&&a.damage_by_target==null&&a.single_damage_by_target==null&&a.move==null&&a.effective_priority==null&&a.success_outcomes==null,"Switch specifies an entrant, not move or attack fields.");
           const entrant=byId.get(a.entrant_id);
           requireCondition(entrant!==undefined&&actors[entrant].side===s&&actors[entrant].slot===null&&!entrants.has(entrant),"Switch entrants must be distinct living reserves on the same side.");
           entrants.add(entrant);
@@ -66,23 +66,31 @@ function normalize(input){
           requireCondition(a.move==null||(typeof a.move==="string"&&toID(a.move)==="protect"),"Protect action cannot name another move.");
           requireCondition(a.entrant_id==null,"Protect cannot specify a switch entrant.");
           requireCondition(Array.isArray(a.success_outcomes)&&a.success_outcomes.length>=1&&a.success_outcomes.length<=2&&a.success_outcomes.every(x=>typeof x==="boolean")&&new Set(a.success_outcomes).size===a.success_outcomes.length,"Specify possible Protect success outcomes as distinct true/false values.");
-          requireCondition(a.target_slot==null&&a.damage_by_target==null,"Protect is self-directed and has no damage.");
+          requireCondition(a.target_slot==null&&a.target_slots==null&&a.damage_by_target==null&&a.single_damage_by_target==null,"Protect is self-directed and has no damage.");
           return {kind:"protect",slot:a.slot,actor,move:"Protect",priority:a.effective_priority,success:[...a.success_outcomes]};
         }
         requireCondition(a.entrant_id==null&&a.success_outcomes==null,"Attack cannot specify switch or Protect fields.");
         const id=typeof a.move==="string"?toID(a.move):"",m=gen.moves.get(id);
-        requireCondition(m&&JOINT_DIRECT.has(id),"Attack outside the supported single-target fixed-damage set.","unsupported_move");
-        requireCondition(slot(a.target_slot)&&active.has(a.target_slot)&&!a.target_slot.startsWith(s),"Attack must select a currently occupied enemy slot.");
-        requireCondition(object(a.damage_by_target),"Supply damage outcomes by recipient ID, including relevant switch entrants.");
-        const damage=new Map();
-        for(const [recipient,rolls] of Object.entries(a.damage_by_target)){
-          const index=byId.get(recipient);
-          requireCondition(index!==undefined&&actors[index].side!==s,"Damage recipient must be a known enemy roster member.");
-          requireCondition(Array.isArray(rolls)&&rolls.length>=1&&rolls.length<=LIMITS.rolls&&rolls.every(x=>int(x,0,LIMITS.damage)),"Supply one to 128 nonnegative integer damage outcomes for each recipient.");
-          damage.set(index,sortNumbers(rolls));
-        }
-        requireCondition(damage.size>=1,"Missing recipient damage outcomes.");
-        return {kind:"attack",slot:a.slot,actor,move:m.name,priority:a.effective_priority,target_slot:a.target_slot,damage};
+        const spread=JOINT_SPREAD.has(id),target_slots=[...active.keys()].filter(k=>!k.startsWith(s)).sort();
+        requireCondition(m&&(JOINT_DIRECT.has(id)||spread&&m.target==="allAdjacentFoes"),"Attack outside the supported fixed-damage set.","unsupported_move");
+        if(spread){
+          requireCondition(a.target_slot==null&&Array.isArray(a.target_slots)&&JSON.stringify([...a.target_slots].sort())===JSON.stringify(target_slots),"Spread must target every currently occupied opposing slot.");
+        }else requireCondition(a.target_slots==null&&a.single_damage_by_target==null&&slot(a.target_slot)&&active.has(a.target_slot)&&!a.target_slot.startsWith(s),"Attack must select a currently occupied enemy slot.");
+        const readDamage=values=>{
+          requireCondition(object(values),"Supply damage outcomes by recipient ID, including relevant switch entrants.");
+          const damage=new Map();
+          for(const [recipient,rolls] of Object.entries(values)){
+            const index=byId.get(recipient);
+            requireCondition(index!==undefined&&actors[index].side!==s,"Damage recipient must be a known enemy roster member.");
+            requireCondition(Array.isArray(rolls)&&rolls.length>=1&&rolls.length<=LIMITS.rolls&&rolls.every(x=>int(x,0,LIMITS.damage)),"Supply one to 128 nonnegative integer damage outcomes for each recipient.");
+            damage.set(index,sortNumbers(rolls));
+          }
+          requireCondition(damage.size>=1,"Missing recipient damage outcomes.");
+          return damage;
+        };
+        return {kind:"attack",slot:a.slot,actor,move:m.name,priority:a.effective_priority,
+          ...(spread?{target_slots,damage:readDamage(a.damage_by_target),single:readDamage(a.single_damage_by_target)}:
+            {target_slot:a.target_slot,damage:readDamage(a.damage_by_target)})};
       }).sort((a,b)=>a.slot.localeCompare(b.slot));
       return {id:p.id,actions};
     });
@@ -112,7 +120,7 @@ function merge(e,source){extend(e,source.min);extend(e,source.max);}
 function publicAction(a,actors){
   if(a.kind==="switch")return {kind:a.kind,slot:a.slot,actor_id:actors[a.actor].id,entrant_id:actors[a.entrant].id};
   return {kind:a.kind,slot:a.slot,actor_id:actors[a.actor].id,move:a.move,effective_priority:a.priority,
-    ...(a.kind==="attack"?{target_slot:a.target_slot}:{success_outcomes:a.success})};
+    ...(a.kind==="attack"?(a.target_slots?{target_slots:a.target_slots}:{target_slot:a.target_slot}):{success_outcomes:a.success})};
 }
 function profile(own,opp,scenario,budget){
   const {actors,perspective,trick_room}=scenario;
@@ -124,6 +132,14 @@ function profile(own,opp,scenario,budget){
   // estimate for the outgoing Pokémon, even if Protect might block the attack.
   const resolved=moves.map(a=>{
     if(a.kind!=="attack")return a;
+    if(a.target_slots){
+      const targets=a.target_slots.map(slot=>{
+        const target=board.get(slot),rolls=a.damage.get(target),single=a.single.get(target);
+        requireCondition(rolls!==undefined&&single!==undefined,"Missing target-specific spread damage outcomes for a supplied response or switch entrant.","missing_damage");
+        return {slot,target,rolls,single};
+      });
+      return {...a,targets};
+    }
     const target=board.get(a.target_slot),rolls=a.damage.get(target);
     requireCondition(rolls!==undefined,"Missing target-specific damage outcomes for a supplied response or switch entrant.","missing_damage");
     return {...a,target,rolls};
@@ -142,6 +158,21 @@ function profile(own,opp,scenario,budget){
         if(a.kind==="protect"){
           for(const success of a.success)add(s.hp,success?s.guard|(1<<a.actor):s.guard);
           continue;
+        }
+        if(a.targets){
+          // Determine the spread penalty from all living opposing recipients
+          // at the start of the move, including ones with successful Protect.
+          // Resolve all recipients as one move; no intervening action effects.
+          const living=a.targets.filter(t=>s.hp[t.target]>0);
+          const hits=living.filter(t=>!(s.guard&(1<<t.target)));
+          const walk=(i,hp)=>{
+            if(i===hits.length){add(hp,s.guard);return;}
+            const t=hits[i],rolls=living.length===1?t.single:t.rolls;
+            for(const remaining of new Set(rolls.map(d=>Math.max(0,s.hp[t.target]-d)))){
+              const changed=[...hp];changed[t.target]=remaining;walk(i+1,changed);
+            }
+          };
+          walk(0,s.hp);continue;
         }
         if(s.hp[a.target]===0||(s.guard&(1<<a.target))){add(s.hp,s.guard);continue;}
         // All overkill rolls have the same successor. Enumerate that state only
@@ -171,7 +202,11 @@ function profile(own,opp,scenario,budget){
   return {opponent_choice_id:opp.id,opponent_actions:opp.actions.map(a=>publicAction(a,actors)),
     active_slots:[...board.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([slot,i])=>({slot,recipient_id:actors[i].id})),
     feasible_move_orders:orders.map(order=>order.map(a=>a.slot)),
-    resolved_attacks:resolved.filter(a=>a.kind==="attack").map(a=>({slot:a.slot,target_slot:a.target_slot,recipient_id:actors[a.target].id,damage_outcomes:a.rolls})),
+    resolved_attacks:resolved.filter(a=>a.kind==="attack").flatMap(a=>a.targets?a.targets.map(t=>({
+      slot:a.slot,target_slot:t.slot,recipient_id:actors[t.target].id,
+      damage_outcomes:a.targets.length===1?t.single:sortNumbers([...t.rolls,...t.single]),
+      damage_outcomes_by_living_target_count:a.targets.length===1?{1:t.single}:{1:t.single,2:t.rolls}
+    })):[{slot:a.slot,target_slot:a.target_slot,recipient_id:actors[a.target].id,damage_outcomes:a.rolls}]),
     remaining_hp:remaining,by_side:total,
     hp_exchange,ko_exchange,distinct_hp_outcomes:outcomes.size};
 }
