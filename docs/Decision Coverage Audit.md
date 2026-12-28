@@ -98,3 +98,13 @@ information, damage or opponent choices, or predictive performance. Remaining
 stop reasons include missing supported actor actions (82), unavailable
 conditional evidence (39), missing catalog entries (32), and unsupported
 field context (23). No prospective outcomes were inspected.
+
+## December 28 bounded profile search
+
+On the same historical 24-game, 199-turn sample (no imported sets), 145
+turns retained conditional action evidence and 11 supported paired scenarios
+(previously 7): BO1 1/109, BO3 10/90. Four turns used the new bounded
+diverse-profile selection and four the existing non-spread retry. All 34
+raw-prefix checks matched, including all 11 supported paired turns.
+Coverage is still low; this measures availability and independence from
+current/future log actions, not move quality or model accuracy.

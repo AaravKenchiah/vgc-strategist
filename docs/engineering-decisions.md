@@ -436,3 +436,17 @@ pre-turn comparison; no inferred misplay or causal change in win probability.
 Validate every historical turn with an available paired simulation against its
 raw earlier prefix, plus one fixed midpoint per replay. Prefix equality is a
 targeted anti-hindsight check, not a guarantee of legality or simulator accuracy.
+
+## Bounded fallback search and separate mixed-build scenario (December 28)
+
+Keep the original sampled rectangle and non-spread retry to preserve existing
+comparisons. When neither fits, use cached conservative computational bounds
+on a small deterministic subset, choose a feasible shared opponent-response
+rectangle, and grow by action diversity. Exhaustive enumeration is too costly;
+policy-based response ranking is not yet validated. A bounded computational
+selection can favor cheap outcomes and is not representative of play.
+
+Do not silently replace neutral scenarios with actual-set arithmetic. Expose
+a separate optional imported-vs-neutral scenario, fail closed for missing
+stat allocations and unsupported effects, and label assumptions distinctly.
+Do not use prospective outcomes to tune the probability model or selections.

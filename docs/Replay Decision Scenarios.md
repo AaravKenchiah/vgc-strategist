@@ -42,3 +42,30 @@ against the entire eligible pool. This is computational selection, not a
 ranking. Incomplete optional spread candidates are individually withheld;
 their omitted count is disclosed separately from eligible profile counts.
 There is no truncation of damage outcomes within an included comparison.
+
+## Bounded support and imported-build extension
+
+Opening-turn Fake Out is supported only when conditional pre-turn evidence
+establishes an opening active actor and the move (from a matched import or
+team sheet). A positive hit on an unprotected target prevents a later action
+that turn in the neutral scenario. A miss/immunity, prior action, or Protect
+does not imply cancellation. Later re-entry eligibility and flinch-preventing
+abilities/items are not reconstructed. Other secondary effects remain
+conditioned on no proc.
+
+If the original profile sample and non-spread retry both fail, a third bounded
+selection considers at most 16 evenly spaced candidate profiles per side.
+It selects a feasible two-own/one-opponent rectangle using work bounds, then
+expands by side balance and action-signature diversity subject to the same
+20,000-transition limit and four-per-side ceiling. Every own choice is
+evaluated against the same included opponent profiles; no outcome, inferred
+likelihood or utility ranking is used. Omitted profiles remain unevaluated.
+
+An additional optional imported-vs-neutral result uses complete matched
+level-50 active player builds (nature and all six Stat Points) only when
+supported static held items/abilities and observed context permit it.
+Opponent stats remain hypothetical neutral builds; earlier-observed opponent
+reserve switches can be modeled, but own reserve switches, Fake Out, new Mega
+choices and unsupported dynamic effects are excluded. This does not replace
+the neutral baseline or alter fitted probability estimates. Missing/incomplete
+builds are withheld with an explicit reason.

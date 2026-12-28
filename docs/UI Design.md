@@ -304,3 +304,15 @@ speed modifiers. Unknown future choices are not promoted to recommendations.
 A focused UI skill search informed progressive disclosure and actionable
 feedback; 68 frontend tests pass. Actual browser and mobile rendering/FPS
 remain unverified because installed browser executables are unavailable.
+
+## Separate build scenarios (December 28)
+
+Keep the forest replay experience intact. Inside detailed paired scenarios,
+a native labeled selector separates neutral-versus-neutral from imported-player
+versus neutral-opponent results when a matched import is present. Default to
+the available neutral result, then available imported result; reset selection on
+turn change. Explicitly distinguish unavailable builds, conditional flinch,
+recipient damage and computational profile selection. Do not merge the two
+result sets or advertise either as a best move. The selector wraps at narrow
+widths and has a 44px target; DOM interaction tests pass. Visual layout and
+actual browser performance still require validation.

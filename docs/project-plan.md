@@ -99,6 +99,9 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [x] Compose supported Choice Specs and Assault Vest modifiers with reference parity; add bounded reserve-switch scenarios and rerun historical coverage audit.
 - [x] Withhold conditional calculations when unresolved recorded effects are active; add 26 explicit fixed-hit/no-secondary-proc moves, four terrains and supported miss branches.
 - [x] Add bounded opponent-only spread damage, fallback under the transition cap, conditional speed items/Quick Feet, and evidence-first coaching.
+- [x] Model narrow opening-turn Fake Out flinch and a deterministic bounded profile-search fallback.
+- [x] Add separate conditional complete imported-active-build versus neutral-opponent comparisons.
+- [ ] Model new Tailwind and Helping Hand actions, general status/interruptions, dynamic modifiers, and plausible opponent build ranges.
 - [ ] Generate replay-validated legal paired moves, switches, targets and plausible opponent responses; separate bad luck from strategic mistakes in coaching.
 
 The January 18 target is a usable retrospective review MVP with transparent evidence and exploratory probability estimates. Full counterfactual move grading is a stretch goal, not a prerequisite for delivery.

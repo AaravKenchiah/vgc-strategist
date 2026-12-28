@@ -89,6 +89,14 @@ events and pre-turn conditional comparisons. The frozen probability models
 remain unchanged. No further prospective checkpoint was due on December 28.
 Live browser behavior and PostgreSQL integration remain unverified.
 
+## December 28 support-action extension
+
+Opening-turn conditional Fake Out, a bounded profile-search fallback, and a
+separate optional complete imported-build comparison have been added. The
+historical sample now supports paired scenarios on 11/199 turns with all 34
+prefix checks matching. Tailwind-setting, Helping Hand, full dynamic statuses
+and verified opponent build ranges remain future work. See [[Replay Decision Scenarios]].
+
 ## Planned scope
 
 - Completed replay upload and player perspective selection, public turn timeline, event evidence and review opportunities.

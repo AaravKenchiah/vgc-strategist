@@ -563,3 +563,35 @@ updated: 2026-12-25
 - Next priorities: narrow supported status/field and missing species
   catalog handling, better bounded opponent profile selection, reliable
   desktop/mobile validation and later independent prospective evaluation.
+
+## 2026-12-28 | Conditional support moves and supplied builds
+
+- Delegated simulation, mechanics and independent UI/QA; technical lead
+  integrated a bounded computational profile selector and ran the
+  historical audit. Opening-turn Fake Out now models conditional flinch
+  after a positive hit, including Protect, immunity, execution order and
+  switched recipients. No later entry or real flinch immunity inference.
+- Added an optional matched complete imported player-build variant with
+  supported static item and ability effects, including incoming Assault Vest
+  special-defense calculations, observed compatible Mega forms and observed
+  Unburden. Opposing builds remain neutral; no own reserve switches, Fake Out
+  or unmodeled dynamic effects in the mixed variant. UI has a separate labeled
+  build selector in detailed analysis; forest layout remains unchanged.
+- Bounded diverse response selection retains the existing samples and only
+  retries when needed. Same historical audit: 145/199 conditional-evidence
+  turns, 11/199 paired turns (1 BO1, 10 BO3), previously 7/199. Four diverse
+  and four non-spread fallback turns; 34/34 raw-prefix checks matched,
+  including 11 available paired comparisons. No claim of action quality.
+- Tests: 189/189 JavaScript passed. Full Python suite (mechanics, model and
+  Spark enabled): 160 discovered, 155 passed, five PostgreSQL skipped.
+  Final review-mechanics suite separately passed 14/14, including one new
+  imported-build contract test added after full-suite discovery. Twelve
+  real-model format/perspective comparisons identical with and without
+  mechanics. Actual desktop/mobile browser rendering and FPS not verified.
+- Private seal verified; four of 34 receipts complete, none due December 28;
+  next UTC day eligible December 29, final context closes January 12.
+  No prospective outcomes analyzed, probability retraining or AWS changes.
+- Next: extend field-setting/support moves (Tailwind and Helping Hand),
+  action interruptions and entry tracking; evaluate plausible opponent
+  build ranges and improve remaining low paired coverage before attempting
+  strategic action rankings. Continue prospective collection only when due.

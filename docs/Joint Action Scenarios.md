@@ -93,3 +93,13 @@ when the attack starts (Protect does not reduce it); damage rolls branch
 independently per living unprotected recipient. A prior KO can leave one
 recipient, selecting the full-power array. No friendly fire, redirection,
 secondary-proc outcomes or likelihoods are modeled.
+
+## Opening Fake Out extension
+
+Explicit Fake Out input requires confirmed opening-entry eligibility and
+neutral priority 3. The fixed-damage engine tracks a per-turn flinch flag
+when a positive hit lands; a later action by that target is skipped. Switch
+recipients, Protect, immunity/zero damage and already executed actions retain
+their ordinary conditional behavior. No flinch-preventing item/ability or
+later re-entry inference is supported. Tailwind-setting, Helping Hand and
+general status application remain outside this engine.
