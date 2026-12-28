@@ -510,16 +510,16 @@ const COACH_KNOWN_SOURCES=new Set(["imported team","team sheet","earlier observe
 function coachComparison(t,focusSlots){
   const alt=t.mechanics?.alternatives, joint=t.mechanics?.joint_scenarios;
   const own=report.perspective, other=own==="p1"?"p2":"p1";
-  const ownMoves=(t.events||[]).filter(e=>e.kind==="move"&&e.slot?.startsWith(own));
+  const ownMoves=(t.events||[]).filter(e=>e?.kind==="move"&&e.slot?.startsWith(own));
   const range=d=>Number.isFinite(d?.min)&&Number.isFinite(d?.max)&&d.min>=0&&d.max>=d.min;
   const rangeText=d=>d.min.toFixed(1)+"–"+d.max.toFixed(1)+"%";
   if(alt?.available){
     // Protect checks contain a retrospective opponent hit, but the option
     // itself comes from the server's pre-turn known move filter.
-    const checks=alt.mode==="conditional-same-target"?(alt.protection_checks||[]).filter(c=>c.actor&&c.actor_slot?.startsWith(own)&&c.attacker&&c.move&&c.assumption):[];
+    const checks=alt.mode==="conditional-same-target"?(alt.protection_checks||[]).filter(c=>c?.actor&&c.actor_slot?.startsWith(own)&&c.attacker&&c.move&&c.assumption):[];
     const protection=checks.find(c=>focusSlots.includes(c.actor_slot))||(!focusSlots.length?checks[0]:null);
     const protectExample=c=>{
-      const scenario=(c.scenarios||[]).find(s=>range(s.normal)&&range(s.critical));
+      const scenario=(c.scenarios||[]).find(s=>range(s?.normal)&&range(s?.critical));
       const comparison=scenario?" "+(scenario.label||"Conditional scenario")+": ordinary hit "+rangeText(scenario.normal)+", critical hit "+rangeText(scenario.critical)+" of full HP.":"";
       return {type:"Protect what-if",text:c.actor+" · Protect against "+c.attacker+"'s "+c.move+(c.observed_critical?" (recorded critical hit)":""),
         scope:"Protect was known before the turn. The incoming hit is retrospective, not a prediction."+comparison+" "+c.assumption,
@@ -534,7 +534,7 @@ function coachComparison(t,focusSlots){
         seen.add(c.move);return true;
       });
     };
-    const groups=(alt.groups||[]).filter(g=>g.actor&&g.actor_slot?.startsWith(own)&&g.target&&g.target_slot?.startsWith(other)&&candidates(g).length>=2);
+    const groups=(alt.groups||[]).filter(g=>g?.actor&&g.actor_slot?.startsWith(own)&&g.target&&g.target_slot?.startsWith(other)&&candidates(g).length>=2);
     // Match actual logged actor, species, named target slot and move only
     // against current-form pre-turn scenarios. Never relabel a newly revealed
     // move as an option the player could have compared from known evidence.
@@ -556,10 +556,10 @@ function coachComparison(t,focusSlots){
     if(checks.length)return protectExample(checks[0]);
   }
   if(joint?.available&&joint.mode==="replay-neutral-joint-v1"){
-    const first=(joint.choices||[]).find(c=>c.your_actions?.length===2&&c.your_actions.every(a=>a.slot?.startsWith(own)));
+    const first=(joint.choices||[]).find(c=>c?.your_actions?.length===2&&c.your_actions.every(a=>a?.slot?.startsWith(own)));
     if(first){
       const roster=joint.roster||[];
-      const name=(id,slot)=>roster.find(r=>id?r.id===id:slot&&r.slot===slot)?.species;
+      const name=(id,slot)=>roster.find(r=>r&&(id?r.id===id:slot&&r.slot===slot))?.species;
       const actions=first.your_actions.map(a=>{
         const actor=name(a.actor_id,a.slot);
         if(!actor)return null;
@@ -582,7 +582,7 @@ function coachComparison(t,focusSlots){
 }
 function coachRecordedActions(t){
   const side=report.perspective;
-  return (t.events||[]).filter(e=>e.kind==="move"&&e.slot?.startsWith(side)&&e.species&&e.move).slice(0,2).map(e=>{
+  return (t.events||[]).filter(e=>e?.kind==="move"&&e.slot?.startsWith(side)&&e.species&&e.move).slice(0,2).map(e=>{
     const target=/^p[12][ab]$/.test(e.target_slot||"")?" → "+(e.target_slot.startsWith(side)?"your":"opponent")+" slot "+e.target_slot.at(-1).toUpperCase():"";
     return e.species+" used "+e.move+target;
   });
@@ -590,9 +590,9 @@ function coachRecordedActions(t){
 function renderCoach(t,next){
   $("coach-turn").textContent="Turn "+t.turn;
   const opponent=report.perspective==="p1"?"p2":"p1";
-  const ownFaints=(t.events||[]).filter(e=>e.kind==="faint"&&e.slot?.slice(0,2)===report.perspective);
-  const enemyFaints=(t.events||[]).filter(e=>e.kind==="faint"&&e.slot?.slice(0,2)===opponent);
-  const points=t.review_points||[];
+  const ownFaints=(t.events||[]).filter(e=>e?.kind==="faint"&&e.slot?.slice(0,2)===report.perspective);
+  const enemyFaints=(t.events||[]).filter(e=>e?.kind==="faint"&&e.slot?.slice(0,2)===opponent);
+  const points=(t.review_points||[]).filter(Boolean);
   const drop=report.probability_model.available&&Number.isFinite(t.change_to_next_turn)&&t.change_to_next_turn<0;
   const critical=points.find(p=>p.category==="critical_hit_received");
   const missed=points.find(p=>p.category==="missed_move");
