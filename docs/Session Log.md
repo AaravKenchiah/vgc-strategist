@@ -449,3 +449,54 @@ updated: 2026-12-25
   optional skips). Historical audit elapsed 27.07 seconds; not a benchmark.
 - Next: collect each eligible day under the fixed protocol, implement and test
   common unsupported field/move mechanics, and measure actual browser playback.
+
+## 2026-12-28 | Independent full-project QA (test-only)
+
+- Independent website, mechanics and data/ML QA workstreams plus lead integration.
+- Core automated regression: 146/146 JavaScript tests passed; 144 Python tests
+  passed with seven optional skips. Independently enabled both skipped native
+  Spark round-trip tests: 15/15 lake tests passed (13 overlap with core suite).
+  Unique automated totals: 292 passed, five PostgreSQL tests still unrun
+  (no local PostgreSQL server/binaries). No actual paid AWS calls.
+- Live loopback HTTP: 12/12 concurrent demo uploads using the two real trusted
+  portable model artifacts, both perspectives, all three supported formats,
+  mechanics enabled. Equivalent probability arrays across formats; complementary
+  perspectives and no fabricated terminal estimate. Median 0.449 s, max 0.624 s
+  (synthetic six-turn demo, four concurrency workers; not UI frame time).
+  Eight invalid/unauthorized requests rejected as expected. Independent QA also
+  confirmed valid six-member team, perspective mismatch rejected, and unsupported
+  format disables models/mechanics.
+- Mechanics: independent brute-force comparisons of 200 synthetic joint cases
+  and 2,028 combined Choice Specs/Assault Vest reference combinations matched.
+  Historical rerun: 136/199 turns with conditional evidence, 2/199 joint
+  scenarios (unchanged), 24/24 middle-turn prefix checks matched. This is not
+  independent prediction or live-game validation.
+- Data: strictly manifest-checked historical merged set, 513 unique raw records,
+  503 parser-accepted (415 BO3, 88 BO1); no prospective records inspected.
+  Actual isolated synthetic Airflow DAG completed in 61.68 s, all five local
+  tasks successful, both AWS tasks gated/skipped. Spark emitted non-fatal socket
+  ResourceWarnings. Private seal verified, 0/34 collection checkpoints
+  completed, four due, 30 not yet due as of Dec 28 UTC. Premature sources command
+  correctly refuses.
+- Security: current index (145 files) and current branch local history
+  (600 distinct path/blob associations) yielded zero flags under the limited
+  high-confidence credential/private-path heuristic. Not a comprehensive
+  security guarantee. No code, AWS configuration, or private artifacts changed.
+- Findings to fix next:
+  1. Untracked field/side effects can be dropped from turn context; a synthetic
+     Water Pledge side-start is counted as untracked but not represented in
+     start_context. Joint scenarios may be given incomplete context rather than
+     explicitly withheld. Design a separate non-frozen mechanics context guard;
+     do not modify sealed parser/feature code during the holdout.
+  2. Team match badge remains stale after a successfully matched p1 replay is
+     re-analyzed as p2 and the backend returns roster mismatch; clear/reset
+     the badge and preserve the error, add regression. Older browsers without
+     Popover API may also fail base-stat interaction; compatibility check.
+  3. Direct fresh_holdout evaluate CLI does not itself enforce all 34 collector
+     checkpoints/adjacent-context gate. Documented sources wrapper correctly
+     enforces it; use that wrapper, defer sealed-code hardening until after
+     prospective evaluation.
+- Visual and performance verification remains open: local Chromium executable
+  absent, cloud Chrome cannot reach loopback, and WebKitGTK has no display.
+  Verify responsive layout, sprite alignment/animation, keyboard/focus,
+  actual profile persistence and frame timings in a real desktop/mobile browser.
