@@ -162,6 +162,8 @@ def count_turn(row, counts):
         counts["joint_included_opponent_profiles"]+=e["opponent_included"]
         counts["joint_omitted_own_profiles"]+=e["omitted_own"]
         counts["joint_omitted_opponent_profiles"]+=e["omitted_opponent"]
+        counts["joint_non_spread_budget_fallback_turns"]+=int(e.get("budget_fallback")=="non_spread")
+        counts["joint_withheld_incomplete_spread_candidates"]+=e.get("withheld_spread_candidates",0)
     any_reserves=False
     for a in evidence["actors"]:
         counts["actor_instances"]+=1

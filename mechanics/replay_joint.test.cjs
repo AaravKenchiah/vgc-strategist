@@ -263,3 +263,45 @@ test("independent spread roll products respect deterministic bounded replay budg
     assert.ok(r.enumeration.omitted_own+r.enumeration.omitted_opponent>0);
   }else{assert.match(r.reason,/budget/);assert.deepEqual(r.choices,[]);}
 });
+test("overbudget optional spread profiles cannot suppress feasible original direct comparison",()=>{
+  const t=base();
+  t.start={p1a:mon("Salamence"),p1b:mon("Primarina"),p2a:mon("Rillaboom"),p2b:mon("Dragonite")};
+  const e=evidence(Object.entries(t.start).map(([s,m])=>actor(s,m.species,[
+    {kind:"attack",move:"Air Cutter",target_slots:Object.keys(t.start).filter(k=>k.slice(0,2)!==s.slice(0,2)),source:"earlier observed",status:"conditional"},
+    ...(s==="p1a"?[attack("Dragon Claw","p2a")]:[]),protect(s)
+  ])));
+  const result=buildReplayJoint(t,e,"p1");
+  assert.equal(result.available,true,result.reason);
+  assert.equal(result.enumeration.budget_fallback,"non_spread");
+  assert.equal(result.enumeration.own_total,6);
+  assert.equal(result.enumeration.opponent_total,4);
+  assert.equal(result.enumeration.omitted_own,4);assert.equal(result.enumeration.omitted_opponent,3);
+  assert.ok(result.assumptions.some(x=>x.includes("computational filtering")));
+  const old=structuredClone(e);
+  for(const a of old.actors)a.actions=a.actions.filter(m=>!m.target_slots);
+  const direct=buildReplayJoint(t,old,"p1");
+  assert.equal(direct.available,true,direct.reason);
+  // IDs remain those of the full expanded enumeration; choice and outcomes
+  // are invariant to the optional branch once it is computationally filtered.
+  const comparable=r=>r.choices.map(c=>({...c,choice_id:null,responses:c.responses.map(x=>({...x,opponent_choice_id:null}))}));
+  assert.deepEqual(comparable(result),comparable(direct));
+  assert.equal(result.transitions,direct.transitions);
+  assert.ok(result.transitions<=TRANSITION_CAP);
+  assert.deepEqual(buildReplayJoint(t,e,"p1"),result);
+});
+test("an incomplete optional spread calculation is withheld without losing independent direct comparisons",(tc)=>{
+  const t=base(),e=two();
+  e.actors[0].actions.push({kind:"attack",move:"Air Cutter",target_slots:["p2a"],source:"earlier observed",status:"conditional"});
+  const original=gen.moves.get.bind(gen.moves);
+  // Simulate a pinned-data mismatch in the optional spread candidate only.
+  tc.mock.method(gen.moves,"get",id=>{
+    const m=original(id);return id==="aircutter"?{...m,target:"any"}:m;
+  });
+  const result=buildReplayJoint(t,e,"p1");
+  assert.equal(result.available,true,result.reason);
+  assert.equal(result.enumeration.withheld_spread_candidates,1);
+  assert.equal(result.enumeration.own_total,2);
+  assert.ok(result.assumptions.some(x=>x.includes("incomplete profiles")));
+  const direct=buildReplayJoint(t,two(),"p1");
+  assert.deepEqual(result.choices,direct.choices);
+});

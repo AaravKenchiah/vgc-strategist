@@ -60,7 +60,7 @@ test("imported set offers four moves at turn one and uses supplied stats; oppone
   assert.equal(r.boards[0].speed.max,112);
   assert.equal(r.boards[1].imported_set,undefined);
   const damage=r.choices[0].options.find(m=>m.name==="Flare Blitz").targets[0].damage;
-  assert.equal(damage.scenario,"Imported stats, conditional item/ability vs neutral opponent");
+  assert.equal(damage.scenario,"Imported attacker stats, conditional item/ability vs neutral opponent; unknown item/ability treated as neutral, full-HP mechanics");
   assert.ok(damage.min>baseline.choices[0].options[0].targets[0].damage.min);
 });
 test("M-D supplement accepts new item and species, tolerates blank lines inside a set",()=>{

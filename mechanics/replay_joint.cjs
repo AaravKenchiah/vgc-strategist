@@ -182,7 +182,7 @@ function buildReplayJoint(turn,actionEvidence,perspective){
     }
     if([...rosterById.values()].some(a=>[...rosterById.values()].filter(x=>x.side===a.side).length>4))
       return unavailable("An observed active/reserve identity exceeds the four-Pokémon battle roster.");
-    const lists=new Map();
+    const lists=new Map();let withheldSpread=0;
     for(const a of [...board.values()].sort((a,b)=>a.slot.localeCompare(b.slot))){
       const aligned=actionEvidence.actors.filter(e=>e.slot===a.slot&&id(e.species)===id(a.species));
       if(aligned.length!==1||!Array.isArray(aligned[0].actions)||aligned[0].actions.length>128)
@@ -210,14 +210,20 @@ function buildReplayJoint(turn,actionEvidence,perspective){
         }
         if(spread){
           const damage_by_target={},single_damage_by_target={};
-          for(const target of targets){
-            for(const rid of [target,...(eligibleReserves.get(target)||[])]){
-              const defender=rosterById.get(rid);
-              const single=outcomes(a,defender,m.name,context,1),reduced=outcomes(a,defender,m.name,context,2);
-              if(!single||!reduced)return unavailable("A possible spread recipient lacks supported target-specific damage; no partial assumption.");
-              single_damage_by_target[rid]=single;damage_by_target[rid]=reduced;
+          let complete=true;
+          try{
+            outer:for(const target of targets){
+              for(const rid of [target,...(eligibleReserves.get(target)||[])]){
+                const defender=rosterById.get(rid);
+                const single=outcomes(a,defender,m.name,context,1),reduced=outcomes(a,defender,m.name,context,2);
+                if(!single||!reduced){complete=false;break outer;}
+                single_damage_by_target[rid]=single;damage_by_target[rid]=reduced;
+              }
             }
-          }
+          }catch{complete=false;}
+          // An incomplete spread candidate is never simulated. The independent
+          // direct/protect/switch scenarios can still be supported.
+          if(!complete){withheldSpread++;continue;}
           actions.push({...action,target_slots:targets,damage_by_target,single_damage_by_target});continue;
         }
         const damage=outcomes(a,board.get(e.target_slot),m.name,context);
@@ -245,15 +251,27 @@ function buildReplayJoint(turn,actionEvidence,perspective){
       omitted_own:allOwn.length,omitted_opponent:allOpp.length};
     if(allOwn.length<2)return unavailable("Fewer than two supported paired choices are known for the selected side.");
     if(!allOpp.length)return unavailable("No supported paired opponent response is known before the turn.");
-    let n=Math.min(PROFILE_CAP,allOwn.length),m=Math.min(PROFILE_CAP,allOpp.length);
-    let own,other;
-    for(;;){
-      own=sampled(allOwn,n);other=sampled(allOpp,m);
-      if(workBound(own,other,board,rosterById)<=TRANSITION_CAP)break;
-      if(m>1&&(m>=n||n===2))m--;
-      else if(n>2)n--;
-      else return unavailable("Conditional damage branches exceed the bounded per-turn scenario budget; no partial result.");
+    const choose=(ownPool,oppPool)=>{
+      if(ownPool.length<2||!oppPool.length)return null;
+      let n=Math.min(PROFILE_CAP,ownPool.length),m=Math.min(PROFILE_CAP,oppPool.length);
+      for(;;){
+        const own=sampled(ownPool,n),other=sampled(oppPool,m);
+        if(workBound(own,other,board,rosterById)<=TRANSITION_CAP)return {own,other,n,m};
+        if(m>1&&(m>=n||n===2))m--;
+        else if(n>2)n--;
+        else return null;
+      }
+    };
+    const nonSpread=p=>p.actions.every(a=>!a.target_slots);
+    let selected=choose(allOwn,allOpp),budgetFallback=false;
+    if(!selected&&(!allOwn.every(nonSpread)||!allOpp.every(nonSpread))){
+      // Reuse the original ordering and sampling on the direct/protect/switch
+      // subset; count omitted profiles against the full expanded pools.
+      selected=choose(allOwn.filter(nonSpread),allOpp.filter(nonSpread));
+      budgetFallback=!!selected;
     }
+    if(!selected)return unavailable("Conditional damage branches exceed the bounded per-turn scenario budget; no partial result.");
+    const {own,other,n,m}=selected;
     const roster=[...rosterById.values()].sort((a,b)=>a.id.localeCompare(b.id))
       .map(({boosts,status,...a})=>a);
     const compared=compareJointActions({mode:ENGINE_MODE,fixed_effects_confirmed:true,
@@ -262,8 +280,13 @@ function buildReplayJoint(turn,actionEvidence,perspective){
     if(!compared.available)return unavailable(compared.reason||"Joint engine declined these scenarios.");
     if(compared.transitions>TRANSITION_CAP)return unavailable("Conditional scenario exceeded the replay transition cap; no partial result.");
     enumeration={...enumeration,own_included:n,opponent_included:m,
-      omitted_own:allOwn.length-n,omitted_opponent:allOpp.length-m};
-    return {...compared,mode:MODE,assumptions:[...ASSUMPTIONS,...compared.assumptions],roster,enumeration};
+      omitted_own:allOwn.length-n,omitted_opponent:allOpp.length-m,
+      ...(budgetFallback?{budget_fallback:"non_spread"}:{}),
+      ...(withheldSpread?{withheld_spread_candidates:withheldSpread}:{})};
+    return {...compared,mode:MODE,assumptions:[...ASSUMPTIONS,
+      ...(budgetFallback?["Spread-inclusive sample exceeded the computation budget. Retried the deterministically sampled non-spread profiles only; omitted counts refer to all eligible profiles. This is computational filtering, not an action ranking."]:[]),
+      ...(withheldSpread?["A spread candidate lacking complete recipient-specific rolls was withheld; its incomplete profiles are not included in eligible totals."]:[]),
+      ...compared.assumptions],roster,enumeration};
   }catch{return unavailable("Conditional scenario construction or calculation failed; no result inferred.");}
 }
 module.exports={buildReplayJoint,MODE,PROFILE_CAP,TRANSITION_CAP};
