@@ -13,7 +13,7 @@ const ASSUMPTIONS=Object.freeze([
   "Each supplied discrete damage outcome is possible; zero can represent a miss or other no-damage outcome. No odds, roll weights, or hit probabilities are inferred.",
   "Protect can succeed or fail as explicitly supplied; a successful Protect blocks supported direct attacks with no bypass. No consecutive-use odds are inferred.",
   "Speed within each effective priority bracket is ordered by supplied intervals and Trick Room; either tie order is allowed. Fainted actors do not act.",
-  "Damage outcome sets stay fixed through a turn except selecting between supplied one-target and two-target spread rolls. Attacks with optional secondary effects are conditioned on not triggering. No recoil, healing, allied-target spread, flinch, status, stat changes, dynamic effects, redirection, or end-of-turn mechanics.",
+  "Damage outcome sets stay fixed through a turn except selecting between supplied one-target and two-target spread rolls. Attacks with optional secondary effects are conditioned on not triggering. No recoil, healing, allied-target spread, status, stat changes, dynamic effects, redirection, or end-of-turn mechanics. Opening-entry Fake Out flinches on positive damage under the explicitly neutral, no-flinch-immunity assumptions. Other flinch triggers are not modeled.",
   "Results are conditional HP/KO envelopes over the supplied profiles, not exhaustive game outcomes, win probabilities or move grades. Counts of distinct states are not frequencies."
 ]);
 class ScenarioError extends Error{constructor(code,message){super(message);this.code=code;}}
@@ -54,7 +54,7 @@ function normalize(input){
         requireCondition(object(a)&&slots.includes(a.slot)&&!usedSlots.has(a.slot)&&a.eligible===true,"Each slot needs one explicitly eligible action.");usedSlots.add(a.slot);
         const actor=active.get(a.slot);
         if(a.kind==="switch"){
-          requireCondition(a.target_slot==null&&a.target_slots==null&&a.damage_by_target==null&&a.single_damage_by_target==null&&a.move==null&&a.effective_priority==null&&a.success_outcomes==null,"Switch specifies an entrant, not move or attack fields.");
+          requireCondition(a.target_slot==null&&a.target_slots==null&&a.damage_by_target==null&&a.single_damage_by_target==null&&a.move==null&&a.effective_priority==null&&a.success_outcomes==null&&a.opening_entry_confirmed==null,"Switch specifies an entrant, not move or attack fields.");
           const entrant=byId.get(a.entrant_id);
           requireCondition(entrant!==undefined&&actors[entrant].side===s&&actors[entrant].slot===null&&!entrants.has(entrant),"Switch entrants must be distinct living reserves on the same side.");
           entrants.add(entrant);
@@ -66,13 +66,15 @@ function normalize(input){
           requireCondition(a.move==null||(typeof a.move==="string"&&toID(a.move)==="protect"),"Protect action cannot name another move.");
           requireCondition(a.entrant_id==null,"Protect cannot specify a switch entrant.");
           requireCondition(Array.isArray(a.success_outcomes)&&a.success_outcomes.length>=1&&a.success_outcomes.length<=2&&a.success_outcomes.every(x=>typeof x==="boolean")&&new Set(a.success_outcomes).size===a.success_outcomes.length,"Specify possible Protect success outcomes as distinct true/false values.");
-          requireCondition(a.target_slot==null&&a.target_slots==null&&a.damage_by_target==null&&a.single_damage_by_target==null,"Protect is self-directed and has no damage.");
+          requireCondition(a.target_slot==null&&a.target_slots==null&&a.damage_by_target==null&&a.single_damage_by_target==null&&a.opening_entry_confirmed==null,"Protect is self-directed and has no damage.");
           return {kind:"protect",slot:a.slot,actor,move:"Protect",priority:a.effective_priority,success:[...a.success_outcomes]};
         }
         requireCondition(a.entrant_id==null&&a.success_outcomes==null,"Attack cannot specify switch or Protect fields.");
         const id=typeof a.move==="string"?toID(a.move):"",m=gen.moves.get(id);
-        const spread=JOINT_SPREAD.has(id),target_slots=[...active.keys()].filter(k=>!k.startsWith(s)).sort();
-        requireCondition(m&&(JOINT_DIRECT.has(id)||spread&&m.target==="allAdjacentFoes"),"Attack outside the supported fixed-damage set.","unsupported_move");
+        const spread=JOINT_SPREAD.has(id),fakeOut=id==="fakeout",target_slots=[...active.keys()].filter(k=>!k.startsWith(s)).sort();
+        requireCondition(m&&(JOINT_DIRECT.has(id)||spread&&m.target==="allAdjacentFoes"||fakeOut),"Attack outside the supported fixed-damage set.","unsupported_move");
+        requireCondition(fakeOut?a.opening_entry_confirmed===true&&a.effective_priority===3:a.opening_entry_confirmed==null,
+          "Fake Out requires explicitly confirmed opening-entry eligibility and neutral base priority 3.","unsupported_move");
         if(spread){
           requireCondition(a.target_slot==null&&Array.isArray(a.target_slots)&&JSON.stringify([...a.target_slots].sort())===JSON.stringify(target_slots),"Spread must target every currently occupied opposing slot.");
         }else requireCondition(a.target_slots==null&&a.single_damage_by_target==null&&slot(a.target_slot)&&active.has(a.target_slot)&&!a.target_slot.startsWith(s),"Attack must select a currently occupied enemy slot.");
@@ -88,7 +90,7 @@ function normalize(input){
           requireCondition(damage.size>=1,"Missing recipient damage outcomes.");
           return damage;
         };
-        return {kind:"attack",slot:a.slot,actor,move:m.name,priority:a.effective_priority,
+        return {kind:"attack",slot:a.slot,actor,move:m.name,priority:a.effective_priority,flinch:fakeOut,
           ...(spread?{target_slots,damage:readDamage(a.damage_by_target),single:readDamage(a.single_damage_by_target)}:
             {target_slot:a.target_slot,damage:readDamage(a.damage_by_target)})};
       }).sort((a,b)=>a.slot.localeCompare(b.slot));
@@ -120,7 +122,7 @@ function merge(e,source){extend(e,source.min);extend(e,source.max);}
 function publicAction(a,actors){
   if(a.kind==="switch")return {kind:a.kind,slot:a.slot,actor_id:actors[a.actor].id,entrant_id:actors[a.entrant].id};
   return {kind:a.kind,slot:a.slot,actor_id:actors[a.actor].id,move:a.move,effective_priority:a.priority,
-    ...(a.kind==="attack"?(a.target_slots?{target_slots:a.target_slots}:{target_slot:a.target_slot}):{success_outcomes:a.success})};
+    ...(a.kind==="attack"?(a.target_slots?{target_slots:a.target_slots}:{target_slot:a.target_slot,...(a.flinch?{conditional_flinch:true}:{})}):{success_outcomes:a.success})};
 }
 function profile(own,opp,scenario,budget){
   const {actors,perspective,trick_room}=scenario;
@@ -149,14 +151,14 @@ function profile(own,opp,scenario,budget){
   const hp0=actors.map(a=>a.hp),outcomes=new Map();
   const tick=()=>requireCondition(++budget.transitions<=LIMITS.transitions,"Scenario exceeded transition budget; no partial results.","limit");
   for(const order of orders){
-    let states=new Map([[hp0.join(",")+":0",{hp:hp0,guard:0}]]);
+    let states=new Map([[hp0.join(",")+":0:0",{hp:hp0,guard:0,flinch:0}]]);
     for(const a of order){
       const next=new Map();
-      const add=(hp,guard)=>{tick();next.set(hp.join(",")+":"+guard,{hp,guard});requireCondition(next.size<=LIMITS.states,"Scenario exceeded state budget; no partial results.","limit");};
+      const add=(hp,guard,flinch)=>{tick();next.set(hp.join(",")+":"+guard+":"+flinch,{hp,guard,flinch});requireCondition(next.size<=LIMITS.states,"Scenario exceeded state budget; no partial results.","limit");};
       for(const s of states.values()){
-        if(s.hp[a.actor]===0){add(s.hp,s.guard);continue;}
+        if(s.hp[a.actor]===0||(s.flinch&(1<<a.actor))){add(s.hp,s.guard,s.flinch);continue;}
         if(a.kind==="protect"){
-          for(const success of a.success)add(s.hp,success?s.guard|(1<<a.actor):s.guard);
+          for(const success of a.success)add(s.hp,success?s.guard|(1<<a.actor):s.guard,s.flinch);
           continue;
         }
         if(a.targets){
@@ -166,7 +168,7 @@ function profile(own,opp,scenario,budget){
           const living=a.targets.filter(t=>s.hp[t.target]>0);
           const hits=living.filter(t=>!(s.guard&(1<<t.target)));
           const walk=(i,hp)=>{
-            if(i===hits.length){add(hp,s.guard);return;}
+            if(i===hits.length){add(hp,s.guard,s.flinch);return;}
             const t=hits[i],rolls=living.length===1?t.single:t.rolls;
             for(const remaining of new Set(rolls.map(d=>Math.max(0,s.hp[t.target]-d)))){
               const changed=[...hp];changed[t.target]=remaining;walk(i+1,changed);
@@ -174,12 +176,12 @@ function profile(own,opp,scenario,budget){
           };
           walk(0,s.hp);continue;
         }
-        if(s.hp[a.target]===0||(s.guard&(1<<a.target))){add(s.hp,s.guard);continue;}
+        if(s.hp[a.target]===0||(s.guard&(1<<a.target))){add(s.hp,s.guard,s.flinch);continue;}
         // All overkill rolls have the same successor. Enumerate that state only
         // once per input state, so the replay adapter's distinct-clipped branch
         // bound is conservative; the damage-outcome evidence remains unchanged.
         const nextHp=new Set(a.rolls.map(damage=>Math.max(0,s.hp[a.target]-damage)));
-        for(const remaining of nextHp){const hp=[...s.hp];hp[a.target]=remaining;add(hp,s.guard);}
+        for(const remaining of nextHp){const hp=[...s.hp];hp[a.target]=remaining;add(hp,s.guard,a.flinch&&remaining<s.hp[a.target]?s.flinch|(1<<a.target):s.flinch);}
       }
       states=next;
     }
@@ -206,7 +208,7 @@ function profile(own,opp,scenario,budget){
       slot:a.slot,target_slot:t.slot,recipient_id:actors[t.target].id,
       damage_outcomes:a.targets.length===1?t.single:sortNumbers([...t.rolls,...t.single]),
       damage_outcomes_by_living_target_count:a.targets.length===1?{1:t.single}:{1:t.single,2:t.rolls}
-    })):[{slot:a.slot,target_slot:a.target_slot,recipient_id:actors[a.target].id,damage_outcomes:a.rolls}]),
+    })):[{slot:a.slot,target_slot:a.target_slot,recipient_id:actors[a.target].id,damage_outcomes:a.rolls,...(a.flinch?{flinch_on_positive_hit:true}:{})}]),
     remaining_hp:remaining,by_side:total,
     hp_exchange,ko_exchange,distinct_hp_outcomes:outcomes.size};
 }

@@ -423,6 +423,10 @@ function analyze(input) {
     const decisionTurn={turn:t.turn,start:t.start,start_context:t.start_context};
     row.action_evidence=buildActionEvidence(decisionTurn,input.sheets,imported,side,priorTurns);
     row.joint_scenarios=buildReplayJoint(decisionTurn,row.action_evidence,side);
+    // Only a matched supplied team can request the separately labeled mixed
+    // build variant. It receives the same strict pre-turn evidence as neutral.
+    // Never replace or silently reinterpret the original neutral comparison.
+    if(imported.size)row.joint_imported_scenarios=buildReplayJoint(decisionTurn,row.action_evidence,side,{mixed:true,imported});
     result.push(row);
     priorTurns.push({turn:t.turn,start:t.start,start_context:t.start_context,events:t.events});
     for(const e of t.events.filter(e=>e.kind==="move")){

@@ -16,7 +16,7 @@ const ASSUMPTIONS=Object.freeze([
   "No candidate is certified legal. Unknown PP, move locks, effects, trapping, random action failure and hidden battle state are not reconstructed.",
   "Unknown items and abilities are explicitly treated as absent or neutral in a hypothetical scenario, not as confirmed absent. Known and suspected restrictions are withheld.",
   "Previously revealed reserves require a prior observed entry and subsequent living switch-out with stable identity. Preview-only members are not assumed brought.",
-  "Only the fixed-hit single-target and opponent-only spread attack allowlists (optional secondary effects conditioned on not triggering) and Protect are enumerated; other moves are not modeled. Switch evidence may support a separate neutral scenario, not a reconstructed legal action.",
+  "Only the fixed-hit single-target and opponent-only spread attack allowlists (optional secondary effects conditioned on not triggering) and Protect are enumerated, plus Fake Out only for a living opening-turn actor; other moves are not modeled. Switch evidence may support a separate neutral scenario, not a reconstructed legal action.",
   "The current turn's events, later turns and the completed battle outcome are not consulted."
 ]);
 const id=x=>typeof x==="string"?toID(x):"";
@@ -185,13 +185,14 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
     if(state.ability==null)general.push("Unknown ability is treated as neutral for this hypothetical scenario.");
     const offered=[...known.entries()].slice(0,LIMITS.moves_per_actor);
     for(const [mid,k] of offered){
-      const md=gen.moves.get(mid),protect=mid==="protect",spread=JOINT_SPREAD.has(mid);
-      if(!protect&&!JOINT_DIRECT.has(mid)&&!spread){
+      const md=gen.moves.get(mid),protect=mid==="protect",spread=JOINT_SPREAD.has(mid),fakeOut=mid==="fakeout";
+      if(!protect&&!JOINT_DIRECT.has(mid)&&!spread&&!fakeOut){
         unsupported_moves.push({move:k.name,source:k.source,reason:"Outside the fixed-hit direct-attack/Protect allowlist."});continue;
       }
       const reasons=[...actorReasons];
       let blocked=false;
       if(!md)reasons.push("Move is absent from the pinned Champions data.");
+      if(fakeOut&&turn.turn!==1)reasons.push("Fake Out first-action entry eligibility is not established after the opening turn.");
       if(protect&&ownItem==="assaultvest"&&!itemDisabled&&!contextIncomplete){
         if(state.ability&&state.ability_source!=="uncertain"){blocked=true;reasons.push("Reported active Assault Vest prevents selecting Protect.");}
         else reasons.push("Assault Vest may prevent Protect; ability/item suppression is unresolved.");
@@ -224,8 +225,11 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
           else if(prevention.status==="uncertain")local.push(...prevention.reasons);
         }
         actions.push({kind:protect?"protect":"attack",move:md?.name||k.name,target_slot:target.slot,source:k.source,
+          ...(fakeOut&&turn.turn===1?{opening_entry:true,conditional_flinch:true}:{}),
           status:contextIncomplete?"unsupported":definitelyBlocked?"blocked":local.length?"unsupported":"conditional",
-          reasons:local.concat(general,NO_SECONDARY.has(mid)?["Conditional no-secondary-effect branch; outcomes with a triggered effect are not evaluated."]:[])});
+          reasons:local.concat(general,
+            fakeOut&&turn.turn===1?["Opening-turn Fake Out: conditional flinch if a positive hit reaches an unprotected target without flinch immunity; actual item/ability immunity is not simulated."]:[],
+            NO_SECONDARY.has(mid)?["Conditional no-secondary-effect branch; outcomes with a triggered effect are not evaluated."]:[])});
       }
     }
     // Switch evidence requires explicit earlier living switch-out, stable identity,

@@ -305,3 +305,65 @@ test("an incomplete optional spread calculation is withheld without losing indep
   const direct=buildReplayJoint(t,two(),"p1");
   assert.deepEqual(result.choices,direct.choices);
 });
+test("opening Fake Out uses pinned rolls, does not flinch immunity, and refuses unverified later entry",()=>{
+  const t=base();t.turn=1;t.start.p1a=mon("Incineroar");t.start.p2a=mon("Rillaboom");
+  const e=evidence([actor("p1a","Incineroar",[attack("Fake Out","p2a",{source:"team sheet",opening_entry:true}),protect("p1a")]),
+    actor("p2a","Rillaboom",[attack("Power Gem","p1a")])]);
+  const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+  const choice=r.choices.find(c=>c.your_actions[0].move==="Fake Out"),q=choice.responses[0];
+  assert.equal(choice.your_actions[0].conditional_flinch,true);
+  const hit=q.resolved_attacks[0];
+  const expected=[false,true].flatMap(isCrit=>calculate(gen,neutral("Incineroar"),neutral("Rillaboom"),
+    new Move(gen,"Fake Out",{isCrit}),new Field({gameType:"Doubles"})).damage);
+  assert.deepEqual(hit.damage_outcomes,[...new Set(expected)].sort((a,b)=>a-b));
+  assert.equal(q.remaining_hp.find(x=>x.id==="p1a").hp.min,neutral("Incineroar").maxHP());
+  t.start.p2a=mon("Gengar");e.actors[1].species="Gengar";
+  const immune=buildReplayJoint(t,e,"p1");assert.equal(immune.available,true,immune.reason);
+  const noHit=immune.choices.find(c=>c.your_actions[0].move==="Fake Out").responses[0];
+  assert.deepEqual(noHit.resolved_attacks[0].damage_outcomes,[0]);
+  assert.ok(noHit.remaining_hp.find(x=>x.id==="p1a").hp.max<neutral("Incineroar").maxHP());
+  t.turn=2;assert.equal(buildReplayJoint(t,e,"p1").available,false);
+  t.turn=1;delete e.actors[0].actions[0].opening_entry;
+  assert.equal(buildReplayJoint(t,e,"p1").available,false);
+});
+test("mixed paired variant uses matched own SP/nature and neutral opponent without replacing baseline",()=>{
+  const t=base();t.start.p1a=mon("Incineroar");
+  const e=evidence([actor("p1a","Incineroar",[attack("High Horsepower","p2a"),protect("p1a")]),
+    actor("p2a","Salamence",[attack("Dragon Claw","p1a"),protect("p2a")])]);
+  const points={hp:16,atk:32,def:2,spa:0,spd:0,spe:16};
+  const imported=new Map([["incineroar",{species:"Incineroar",level:50,nature:"Adamant",sp:points,item:"Expert Belt",ability:"Intimidate"}]]);
+  const neutralResult=buildReplayJoint(t,e,"p1");
+  const mixed=buildReplayJoint(t,e,"p1",{mixed:true,imported});
+  assert.equal(mixed.available,true,mixed.reason);
+  assert.equal(mixed.mode,"replay-imported-vs-neutral-joint-v1");
+  const own=mixed.roster.find(x=>x.slot==="p1a"),opp=mixed.roster.find(x=>x.slot==="p2a");
+  const user=new Pokemon(gen,"Incineroar",{level:50,nature:"Adamant",evs:points,item:"Expert Belt",ability:"Intimidate"});
+  assert.equal(own.max_hp,user.maxHP());assert.equal(own.speed.min,user.rawStats.spe);
+  assert.equal(own.build_source,"matched imported");
+  assert.equal(opp.max_hp,neutral("Salamence").maxHP());assert.equal(opp.build_source,"neutral opponent");
+  assert.equal(own.build,undefined);
+  const incoming=mixed.choices.find(x=>x.your_actions[0].move==="High Horsepower")
+    .responses.find(x=>x.opponent_actions[0].move==="Dragon Claw").resolved_attacks.find(x=>x.slot==="p2a");
+  const expected=[false,true].flatMap(isCrit=>calculate(gen,neutral("Salamence"),user,
+    new Move(gen,"Dragon Claw",{isCrit}),new Field({gameType:"Doubles"})).damage);
+  assert.deepEqual(incoming.damage_outcomes,[...new Set(expected)].sort((a,b)=>a-b));
+  const missing=buildReplayJoint(t,e,"p1",{mixed:true,imported:new Map()});
+  assert.equal(missing.available,false);assert.match(missing.reason,/complete supplied|current matched/);
+  assert.deepEqual(buildReplayJoint(t,e,"p1"),neutralResult);
+});
+test("mixed variant avoids current/future getters, own reserve build and Fake Out",()=>{
+  const t=base();t.start.p1a=mon("Incineroar");t.turn=2;
+  const own=actor("p1a","Incineroar",[attack("Power Gem","p2a"),protect("p1a")]);
+  own.reserve_evidence=[{species:"Gengar",hp_fraction:.6,last_seen_turn:1,switched_out_turn:1,last_known_status:null,source:"earlier observed reserve"}];
+  own.actions.push({kind:"switch",entrant_species:"Gengar",status:"conditional",source:"earlier observed reserve"});
+  const e=evidence([own,actor("p2a","Salamence",[protect("p2a")])]);
+  const imported=new Map([["incineroar",{species:"Incineroar",level:50,nature:"Adamant",sp:{hp:0,atk:32,def:2,spa:0,spd:0,spe:32},item:"",ability:"Intimidate"}]]);
+  for(const key of ["events","end","end_context","winner"])Object.defineProperty(t,key,{get(){throw Error("future access");}});
+  const r=buildReplayJoint(t,e,"p1",{mixed:true,imported});
+  assert.equal(r.available,true,r.reason);assert.ok(r.roster.every(a=>a.species!=="Gengar"));
+  assert.ok(r.choices.every(c=>c.your_actions[0].kind!=="switch"));
+  t.turn=1;own.actions.push(attack("Fake Out","p2a",{source:"team sheet",opening_entry:true}));
+  const mixed=buildReplayJoint(t,e,"p1",{mixed:true,imported});assert.equal(mixed.available,true,mixed.reason);
+  assert.ok(mixed.choices.every(c=>c.your_actions[0].move!=="Fake Out"));
+  const neutral=buildReplayJoint(t,e,"p1");assert.ok(neutral.choices.some(c=>c.your_actions[0].move==="Fake Out"));
+});

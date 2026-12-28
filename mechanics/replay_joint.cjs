@@ -4,7 +4,9 @@ const {Pokemon,Move,Field,calculate,toID}=require("@smogon/calc");
 const {gen}=require("./champions.cjs");
 const {JOINT_DIRECT,JOINT_SPREAD,MISS,SPREAD_MISS}=require("./replay_moves.cjs");
 const {compareJointActions,MODE:ENGINE_MODE,LIMITS}=require("./joint_actions.cjs");
+const {selectBudgetedProfiles}=require("./profile_selection.cjs");
 const MODE="replay-neutral-joint-v1";
+const MIXED_MODE="replay-imported-vs-neutral-joint-v1";
 const PROFILE_CAP=4;
 const TRANSITION_CAP=20000; // conservative upper bound, per replay turn
 const SOURCES=new Set(["imported team","team sheet","earlier observed"]);
@@ -17,13 +19,23 @@ const STATUS=new Set(["","brn","psn","tox"]);
 const ASSUMPTIONS=Object.freeze([
   "Hypothetical neutral builds on both sides: level 50, Serious nature, zero Stat Points, no held items or abilities, in the observed current species/form. Actual sets (even imported or revealed ones), ability/item effects, including redirection and activation, are deliberately NOT used.",
   "Each observed HP fraction is rounded to hypothetical maximum HP (minimum one HP for a living actor). These are assumed integers, not exact replay HP or actual set calculations.",
-  "Only supported attacks, Protect and narrow reserve switches from conditional pre-turn evidence are included; PP, move legality and new Mega Evolution choices are not reconstructed. A narrow hypothetical switch is considered only for a previously observed living reserve with stable identity, known displayed HP and last known supported status.",
+  "Only supported attacks, Protect, opening-turn Fake Out and narrow reserve switches from conditional pre-turn evidence are included; PP, move legality and new Mega Evolution choices are not reconstructed. A narrow hypothetical switch is considered only for a previously observed living reserve with stable identity, known displayed HP and last known supported status.",
   "Uses observed standard stat stages, ordinary weather, one recorded terrain, supported screens, Tailwind and Trick Room. Damage and grounded terrain interactions use neutral species typing and no ability/item. Other recorded field effects, incomplete persistent-effect context and action-disrupting status conditions are withheld. Hidden effects remain unknown.",
   "Fixed single-target and opponent-only spread attacks use discrete normal and critical rolls. Named inaccurate attacks include a no-damage miss branch (Blizzard except in recorded snow/hail); other attacks assume connection. Moves with optional secondary effects are conditioned on NO proc (including no flinch, status, or stat changes). Secondary-trigger outcomes are NOT evaluated. Protect may succeed or fail. No likelihood is supplied.",
+  "Fake Out is included only for an observed living opening-turn actor with pre-turn move evidence. Its positive hit on a living unprotected target causes flinch in this neutral scenario; flinch prevents only a later action this turn. Abilities/items that prevent flinch are not included. Later entry eligibility is not inferred.",
   "Spread attacks target all living opposing occupants when the action begins, using the pinned doubles spread modifier when two are alive and single-target damage when one is alive. Protect blocks only its recipient; independent rolls/misses per recipient. No friendly fire or spread redirection.",
   "Reserve entries assume their last publicly known status and HP fraction are unchanged while benched, zero stat stages, and no hazards, trapping, entry/exit effects or interception. Attack rolls are recalculated for each possible incoming recipient.",
   "No recoil, healing, redirection, retargeting, forced replacement, item/ability triggers, or end-of-turn effects. Future damage rolls remain fixed; these are not predictions of the actual next turn.",
   "At most four deterministically sampled paired choices per side, possibly fewer for the computation bound. Omitted choices and all unknown/unsupported actions are unexamined, not ranked; no opponent response is inferred from this turn's events."
+]);
+const MIXED_ASSUMPTIONS=Object.freeze([
+  "Conditional mixed-build scenario: matched complete imported active player builds with supported static item/ability effects and pre-turn observations; opponents use hypothetical neutral Serious level-50 zero-SP builds with no held item or ability. Opponent real sets are not inferred.",
+  ASSUMPTIONS[1],
+  "Supported attacks and Protect are from conditional pre-turn evidence. New Mega Evolution, Fake Out, own reserve switches, and unknown/unverified effects are not simulated. Opponent reserve switch recipients, when supported, use neutral builds.",
+  "Uses observed stat stages, ordinary weather, one recorded terrain, supported screens, Tailwind and Trick Room. Unsupported persistent context, active builds and dynamic effects withhold the mixed variant.",
+  ASSUMPTIONS[4],ASSUMPTIONS[6],ASSUMPTIONS[7],
+  "No recoil, healing, redirection, retargeting, forced replacement, dynamic item/ability triggers, or end-of-turn effects. Supported static build effects are fixed for this hypothetical turn.",
+  ASSUMPTIONS[9]
 ]);
 const emptyEnumeration=()=>({own_total:0,opponent_total:0,own_included:0,opponent_included:0,omitted_own:0,omitted_opponent:0});
 const isInt=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
@@ -42,6 +54,7 @@ function contextOf(turn){
   return c;
 }
 function makeMon(actor){
+  if(actor.build)return require("./joint_builds.cjs").jointBuildPokemon(actor);
   return new Pokemon(gen,actor.species,{level:50,nature:"Serious",evs:{...ZERO},
     ability:"No Ability",item:"",boosts:{...actor.boosts},status:actor.status});
 }
@@ -57,10 +70,13 @@ function outcomes(attacker,defender,move,context,spreadCount=null){
     // Preserve doubles screen/other field mechanics; only the targeting
     // modifier changes when one opposing target is living.
     if(spreadCount!==null&&attack.target!=="allAdjacentFoes")return null;
-    const result=calculate(gen,a,d,spreadCount===1?new Move(gen,move,{isCrit:critical,overrides:{target:"any"}}):attack,
-      new Field({gameType:"Doubles",weather:WEATHER[context.weather],
+    const damageMove=spreadCount===1?new Move(gen,move,{isCrit:critical,overrides:{target:"any"}}):attack;
+    const field=new Field({gameType:"Doubles",weather:WEATHER[context.weather],
         terrain:TERRAIN[context.field_effects.find(e=>Object.hasOwn(TERRAIN,e))],
-        attackerSide:sideField(context.side_effects[attacker.side]),defenderSide:sideField(context.side_effects[defender.side])}));
+        attackerSide:sideField(context.side_effects[attacker.side]),defenderSide:sideField(context.side_effects[defender.side])});
+    const result=attacker.build||defender.build?require("./joint_builds.cjs").jointBuildDamage(a,d,damageMove,field):
+      calculate(gen,a,d,damageMove,field);
+    if(!result)return null;
     const values=Array.isArray(result.damage)?result.damage:[result.damage];
     if(!values.length||!values.every(v=>isInt(v,0,LIMITS.damage)))return null;
     // A type immunity is zero in either case. For nonzero outcomes verify the
@@ -113,9 +129,10 @@ function workBound(own,opp,board,roster){
   let n=0;for(const p of own)for(const q of opp){n+=profileBound(p,q,board,roster);if(n>TRANSITION_CAP)return n;}
   return n;
 }
-function buildReplayJoint(turn,actionEvidence,perspective){
+function buildReplayJoint(turn,actionEvidence,perspective,options={}){
+  const mixed=options.mixed===true,mode=mixed?MIXED_MODE:MODE,assumptions=mixed?MIXED_ASSUMPTIONS:ASSUMPTIONS;
   let enumeration=emptyEnumeration();
-  const unavailable=reason=>({available:false,mode:MODE,reason,assumptions:[...ASSUMPTIONS],
+  const unavailable=reason=>({available:false,mode,reason,assumptions:[...assumptions],
     roster:[],choices:[],enumeration});
   try{
     if(turn?.start_context?.mechanics_context_complete===false)
@@ -125,7 +142,7 @@ function buildReplayJoint(turn,actionEvidence,perspective){
       return unavailable("No aligned conditional pre-turn action evidence.");
     const context=contextOf(turn);
     if(!context)return unavailable("Unknown or unsupported recorded weather, field or side effect in this turn.");
-    const board=new Map();
+    const board=new Map(),builds=mixed?require("./joint_builds.cjs"):null;
     for(const [s,m] of Object.entries(turn.start)){
       if(!slot(s)||!m)return unavailable("Incomplete active board.");
       if(m.fainted===true||m.hp_fraction===0)continue;
@@ -137,10 +154,18 @@ function buildReplayJoint(turn,actionEvidence,perspective){
       if(!dex)return unavailable("An active species or form is absent from the Champions catalog.");
       const side=s.slice(0,2),actor={id:s,slot:s,side,species:dex.name,hp_fraction:m.hp_fraction,
         boosts:Object.fromEntries(STATS.map(k=>[k,m.boosts[k]])),status:m.status??""};
-      const neutral=makeMon(actor),max_hp=neutral.maxHP();
+      if(mixed){
+        const result=builds.jointBuildFor(actor,m,perspective,options.imported,context);
+        if(!result.ok)return unavailable(result.reason||"A complete supported matched player build is unavailable.");
+        actor.build=result.build;
+        actor.build_source=side===perspective?"matched imported":"neutral opponent";
+      }
+      const neutral=makeMon(actor);
+      if(!neutral)return unavailable("A complete supported matched player build is unavailable.");
+      const max_hp=neutral.maxHP();
       const hp=Math.max(1,Math.round(max_hp*m.hp_fraction));
       const b=actor.boosts.spe;
-      const effective=Math.max(1,Math.floor(neutral.rawStats.spe*(b>=0?(2+b)/2:2/(2-b))))*
+      const effective=mixed?builds.jointBuildSpeed(actor,context):Math.max(1,Math.floor(neutral.rawStats.spe*(b>=0?(2+b)/2:2/(2-b))))*
         (context.side_effects[side].includes("Tailwind")?2:1);
       if(!isInt(max_hp,1,LIMITS.hp)||!isInt(hp,1,max_hp)||!isInt(effective,1,LIMITS.speed))
         return unavailable("Neutral HP or speed could not be constructed.");
@@ -153,6 +178,7 @@ function buildReplayJoint(turn,actionEvidence,perspective){
     const rosterById=new Map(board),eligibleReserves=new Map();
     const activeSpecies=new Set([...board.values()].map(a=>a.side+":"+id(a.species)));
     for(const a of board.values()){
+      if(mixed&&a.side===perspective)continue; // own benched item/ability state cannot be established
       const aligned=actionEvidence.actors.filter(e=>e.slot===a.slot&&id(e.species)===id(a.species));
       if(aligned.length!==1||!Array.isArray(aligned[0].actions)||aligned[0].actions.length>128)continue;
       const switches=aligned[0].actions.filter(e=>e?.kind==="switch"&&e.status==="conditional"&&e.source==="earlier observed reserve");
@@ -169,7 +195,13 @@ function buildReplayJoint(turn,actionEvidence,perspective){
         const candidate={id:rid,slot:null,side:a.side,species:dex.name,hp_fraction:r.hp_fraction,
           last_seen_turn:r.last_seen_turn,switched_out_turn:r.switched_out_turn,
           boosts:Object.fromEntries(STATS.map(k=>[k,0])),status:r.last_known_status??""};
-        const max_hp=makeMon(candidate).maxHP(),hp=Math.max(1,Math.round(max_hp*candidate.hp_fraction));
+        if(mixed){
+          const result=builds.jointBuildFor(candidate,null,perspective,options.imported,context);
+          if(!result.ok)continue;
+          candidate.build=result.build;candidate.build_source="neutral opponent";
+        }
+        const nm=makeMon(candidate);if(!nm)continue;
+        const max_hp=nm.maxHP(),hp=Math.max(1,Math.round(max_hp*candidate.hp_fraction));
         if(!isInt(max_hp,1,LIMITS.hp)||!isInt(hp,1,max_hp))continue;
         const record={...candidate,hp,max_hp};
         const existing=rosterById.get(rid);
@@ -191,8 +223,9 @@ function buildReplayJoint(turn,actionEvidence,perspective){
       for(const e of aligned[0].actions){
         if(e?.status!=="conditional"||!SOURCES.has(e.source))continue;
         const mid=id(e.move),m=gen.moves.get(mid);
-        const spread=JOINT_SPREAD.has(mid),targets=[...board.keys()].filter(k=>!k.startsWith(a.side)).sort();
-        if(!m||((e.kind!=="protect"||mid!=="protect")&&(e.kind!=="attack"||!JOINT_DIRECT.has(mid)&&!spread)))continue;
+        const spread=JOINT_SPREAD.has(mid),fakeOut=mid==="fakeout",targets=[...board.keys()].filter(k=>!k.startsWith(a.side)).sort();
+        if(!m||((e.kind!=="protect"||mid!=="protect")&&(e.kind!=="attack"||!JOINT_DIRECT.has(mid)&&!spread&&!fakeOut)))continue;
+        if(fakeOut&&(mixed||turn.turn!==1||e.source==="earlier observed"||e.opening_entry!==true))continue;
         if(e.kind==="attack"){
           if(spread){
             if(e.target_slot!=null||!Array.isArray(e.target_slots)||JSON.stringify([...e.target_slots].sort())!==JSON.stringify(targets))continue;
@@ -234,7 +267,7 @@ function buildReplayJoint(turn,actionEvidence,perspective){
           if(!rolls)return unavailable("A possible reserve recipient lacks supported target-specific damage; no partial assumption.");
           damage_by_target[rid]=rolls;
         }
-        actions.push({...action,target_slot:e.target_slot,damage_by_target});
+        actions.push({...action,target_slot:e.target_slot,damage_by_target,...(fakeOut?{opening_entry_confirmed:true}:{} )});
       }
       for(const rid of eligibleReserves.get(a.slot)||[])actions.push({slot:a.slot,eligible:true,kind:"switch",entrant_id:rid});
       actions.sort((x,y)=>(x.kind==="switch"?"~"+x.entrant_id:id(x.move)+":"+(x.target_slot??""))
@@ -263,17 +296,21 @@ function buildReplayJoint(turn,actionEvidence,perspective){
       }
     };
     const nonSpread=p=>p.actions.every(a=>!a.target_slots);
-    let selected=choose(allOwn,allOpp),budgetFallback=false;
+    let selected=choose(allOwn,allOpp),budgetFallback=null;
     if(!selected&&(!allOwn.every(nonSpread)||!allOpp.every(nonSpread))){
       // Reuse the original ordering and sampling on the direct/protect/switch
       // subset; count omitted profiles against the full expanded pools.
       selected=choose(allOwn.filter(nonSpread),allOpp.filter(nonSpread));
-      budgetFallback=!!selected;
+      budgetFallback=selected?"non_spread":null;
+    }
+    if(!selected){
+      selected=selectBudgetedProfiles(allOwn,allOpp,(p,q)=>profileBound(p,q,board,rosterById),TRANSITION_CAP);
+      if(selected)budgetFallback="bounded_diverse";
     }
     if(!selected)return unavailable("Conditional damage branches exceed the bounded per-turn scenario budget; no partial result.");
     const {own,other,n,m}=selected;
     const roster=[...rosterById.values()].sort((a,b)=>a.id.localeCompare(b.id))
-      .map(({boosts,status,...a})=>a);
+      .map(({boosts,status,build,...a})=>a);
     const compared=compareJointActions({mode:ENGINE_MODE,fixed_effects_confirmed:true,
       perspective,trick_room:context.field_effects.includes("Trick Room"),roster,
       own_choices:own,opponent_choices:other});
@@ -281,12 +318,13 @@ function buildReplayJoint(turn,actionEvidence,perspective){
     if(compared.transitions>TRANSITION_CAP)return unavailable("Conditional scenario exceeded the replay transition cap; no partial result.");
     enumeration={...enumeration,own_included:n,opponent_included:m,
       omitted_own:allOwn.length-n,omitted_opponent:allOpp.length-m,
-      ...(budgetFallback?{budget_fallback:"non_spread"}:{}),
+      ...(budgetFallback?{budget_fallback:budgetFallback}:{}),
       ...(withheldSpread?{withheld_spread_candidates:withheldSpread}:{})};
-    return {...compared,mode:MODE,assumptions:[...ASSUMPTIONS,
-      ...(budgetFallback?["Spread-inclusive sample exceeded the computation budget. Retried the deterministically sampled non-spread profiles only; omitted counts refer to all eligible profiles. This is computational filtering, not an action ranking."]:[]),
+    return {...compared,mode,assumptions:[...assumptions,
+      ...(budgetFallback==="non_spread"?["Spread-inclusive sample exceeded the computation budget. Retried the deterministically sampled non-spread profiles only; omitted counts refer to all eligible profiles. This is computational filtering, not an action ranking."]:[]),
+      ...(budgetFallback==="bounded_diverse"?["Original deterministic samples exceeded the computation budget. Bounded diverse fallback searches at most 16 spaced profiles per side for a feasible shared response set, selecting by work and action diversity, not outcomes or likelihood. Omitted profiles are not evaluated."]:[]),
       ...(withheldSpread?["A spread candidate lacking complete recipient-specific rolls was withheld; its incomplete profiles are not included in eligible totals."]:[]),
       ...compared.assumptions],roster,enumeration};
   }catch{return unavailable("Conditional scenario construction or calculation failed; no result inferred.");}
 }
-module.exports={buildReplayJoint,MODE,PROFILE_CAP,TRANSITION_CAP};
+module.exports={buildReplayJoint,MODE,MIXED_MODE,PROFILE_CAP,TRANSITION_CAP};

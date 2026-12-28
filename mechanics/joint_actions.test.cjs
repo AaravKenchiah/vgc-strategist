@@ -188,3 +188,40 @@ test("simultaneous opposing switches replace both spread recipients without touc
   const fail=structuredClone(s);delete fail.own_choices[0].actions[0].single_damage_by_target.g;
   assert.equal(compareJointActions(fail).available,false);
 });
+const fake=(slot,target_slot,damage_by_target)=>({...atk(slot,"Fake Out",target_slot,damage_by_target,3),opening_entry_confirmed:true});
+test("opening Fake Out positive damage prevents target's later action; zero damage does not",()=>{
+  const roster=[mon("a","p1","p1a",100,80),mon("b","p2","p2a",100,150)];
+  const own=[choice("flinch",fake("p1a","p2a",{b:[0,20]}))];
+  const opp=[choice("reply",atk("p2a","Dragon Claw","p1a",{a:[50]}))];
+  const r=compareJointActions(input(roster,own,opp));assert.equal(r.available,true,r.reason);
+  const q=r.choices[0].responses[0];
+  assert.deepEqual(hp(q,"a"),{min:50,max:100});assert.deepEqual(hp(q,"b"),{min:80,max:100});
+  assert.equal(q.distinct_hp_outcomes,2);
+  assert.equal(q.resolved_attacks[0].flinch_on_positive_hit,true);
+  assert.equal(r.choices[0].your_actions[0].conditional_flinch,true);
+  const hit=structuredClone(own);hit[0].actions[0].damage_by_target.b=[20];
+  const certain=compareJointActions(input(roster,hit,opp)).choices[0].responses[0];
+  assert.deepEqual(hp(certain,"a"),{min:100,max:100});
+});
+test("Fake Out honors Protect, faster Fake Out and Trick Room; switched target cannot attack",()=>{
+  const roster=[mon("a","p1","p1a",100,80),mon("b","p2","p2a",100,150),mon("c","p2",null,100)];
+  const own=[choice("flinch",fake("p1a","p2a",{b:[20],c:[30]}))];
+  const protect=compareJointActions(input(roster,own,[choice("guard",guard("p2a"))])).choices[0].responses[0];
+  assert.deepEqual(hp(protect,"b"),{min:100,max:100});
+  const both=[choice("reply",fake("p2a","p1a",{a:[15]}))];
+  const faster=compareJointActions(input(roster,own,both)).choices[0].responses[0];
+  assert.deepEqual(hp(faster,"a"),{min:85,max:85});assert.deepEqual(hp(faster,"b"),{min:100,max:100});
+  const reversed=compareJointActions(input(roster,own,both,{trick_room:true})).choices[0].responses[0];
+  assert.deepEqual(hp(reversed,"a"),{min:100,max:100});assert.deepEqual(hp(reversed,"b"),{min:80,max:80});
+  const sw=compareJointActions(input(roster,own,[choice("switch",swap("p2a","c"))])).choices[0].responses[0];
+  assert.deepEqual(hp(sw,"c"),{min:70,max:70});assert.deepEqual(hp(sw,"b"),{min:100,max:100});
+});
+test("Fake Out explicit scenario fails closed without first-entry scope or base priority",()=>{
+  const roster=[mon("a","p1","p1a",100,80),mon("b","p2","p2a",100,150)];
+  const source=input(roster,[choice("flinch",fake("p1a","p2a",{b:[20]}))],[choice("reply",guard("p2a"))]);
+  for(const modify of [a=>delete a.opening_entry_confirmed,a=>a.opening_entry_confirmed=false,a=>a.effective_priority=0,
+    a=>a.move="Dragon Claw"]){
+    const s=structuredClone(source);modify(s.own_choices[0].actions[0]);
+    const r=compareJointActions(s);assert.equal(r.available,false);assert.deepEqual(r.choices,[]);
+  }
+});

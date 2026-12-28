@@ -146,3 +146,13 @@ test("opponent-only spread move appears once for all targets; allied-target spre
   assert.ok(attacks.find(a=>a.move==="Rock Slide").reasons.some(x=>x.includes("no-secondary-effect")));
   assert.deepEqual(actor(r,"p1a").unsupported_moves.map(m=>m.move).sort(),["Snarl","Surf"]);
 });
+test("Fake Out opening-turn candidate requires source and withholds uncertain later entry age",()=>{
+  const ss={...sheets,p1:[{...sheets.p1[0],moves:["Fake Out","Protect","Head Smash"]}]};
+  const first=buildActionEvidence(turn(1,board),ss,new Map(),"p1");
+  const fake=actions(first,"p1a","attack").filter(x=>x.move==="Fake Out");
+  assert.equal(fake.length,2);
+  assert.ok(fake.every(a=>a.status==="conditional"&&a.opening_entry===true&&a.conditional_flinch));
+  const later=buildActionEvidence(turn(2,board),ss,new Map(),"p1",[turn(1,board,[])]);
+  const subsequent=actions(later,"p1a","attack").filter(x=>x.move==="Fake Out");
+  assert.ok(subsequent.every(x=>x.status==="unsupported"&&x.opening_entry===undefined));
+});
