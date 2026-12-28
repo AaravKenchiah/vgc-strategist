@@ -418,3 +418,21 @@ context close, serializes evaluation against collection, and passes only
 those exact source paths to the frozen evaluator. The legacy evaluator is
 not hardened until after the prospective window; the wrapper is the
 required workflow, not a security boundary.
+
+### Preserve bounded simulations as mechanics expand
+
+Spread multiplicity increases possible outcomes. Use the pinned doubles
+reference separately for one and two living recipients, with independent
+roll branches and recipient-specific switch maps. When expanded deterministic
+sampling exceeds the transition cap, retry only the original non-spread
+profiles. Count omitted eligible profiles across both sets and withhold
+incomplete optional spread actions. Do not increase the global budget,
+truncate actual outcomes in included profiles, or rank moves.
+
+### Coaching evidence and full-prefix checks
+
+Display factual moves and interruptions separately from a conditional
+pre-turn comparison; no inferred misplay or causal change in win probability.
+Validate every historical turn with an available paired simulation against its
+raw earlier prefix, plus one fixed midpoint per replay. Prefix equality is a
+targeted anti-hindsight check, not a guarantee of legality or simulator accuracy.

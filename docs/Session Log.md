@@ -528,3 +528,38 @@ updated: 2026-12-25
   Final context closes Jan 12 UTC; no evaluation yet.
 - No cloud resources changed. Browser and PostgreSQL verification remain
   outstanding.
+
+## 2026-12-28 | Conditional decision coaching expansion
+
+- Three delegated workstreams (simulation, mechanics, UI) and technical-lead
+  integration. Conditional opponent-only spread moves (seven) now have
+  independent recipient damage/miss outcomes, Protect and switch handling,
+  with the one-/two-target modifier determined at attack execution.
+- Historical audit initially fell to 3/199 paired turns because the enlarged
+  outcome space exceeded the fixed runtime cap; deterministic non-spread
+  fallback restored four supported turns. Final sample: 145/199 with
+  conditional evidence (previously 139), 7/199 paired scenarios (unchanged),
+  4 fallback turns. All 31 earlier-prefix comparisons matched, including
+  all seven available paired results. This is not a predictive accuracy or
+  move legality benchmark.
+- Added conditional speed items and Quick Feet with exact pinned-reference
+  modifier rounding and supported reported item/ability damage assumptions.
+  180 speed combinations cross-checked against reference. Individual scenario
+  calculations retain neutral-stat/full-HP and unknown-item assumptions;
+  the paired engine still deliberately ignores actual item/ability effects.
+- The forest sidebar separates recorded own moves, randomness/interruption
+  context, one pre-turn conditional comparison and a question for the next
+  game. No move grades/causal claims. Current-turn/future move evidence is
+  not allowed as alternative provenance. Detailed speed and spread labels
+  reflect the new mechanics. 68 frontend tests passed; no working browser
+  executable or display, so animation smoothness and visual layout are not
+  validated.
+- Final regression: 171 JavaScript tests passed; 159 Python discovered,
+  154 passed, five PostgreSQL tests skipped; Spark and model suites enabled.
+  Twelve BO1/BO3 replay-format/perspective checks with the real portable
+  models passed and matched mechanics-off reports exactly. No cloud changes.
+  Private seal verified, four receipts completed, none due, 30 future.
+  No prospective outcomes parsed or training performed.
+- Next priorities: narrow supported status/field and missing species
+  catalog handling, better bounded opponent profile selection, reliable
+  desktop/mobile validation and later independent prospective evaluation.

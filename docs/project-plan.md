@@ -98,6 +98,7 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [x] Integrate bounded pre-turn candidate evidence and neutral paired scenarios (not legal actions or move ratings); see [[Replay Decision Scenarios]].
 - [x] Compose supported Choice Specs and Assault Vest modifiers with reference parity; add bounded reserve-switch scenarios and rerun historical coverage audit.
 - [x] Withhold conditional calculations when unresolved recorded effects are active; add 26 explicit fixed-hit/no-secondary-proc moves, four terrains and supported miss branches.
+- [x] Add bounded opponent-only spread damage, fallback under the transition cap, conditional speed items/Quick Feet, and evidence-first coaching.
 - [ ] Generate replay-validated legal paired moves, switches, targets and plausible opponent responses; separate bad luck from strategic mistakes in coaching.
 
 The January 18 target is a usable retrospective review MVP with transparent evidence and exploratory probability estimates. Full counterfactual move grading is a stretch goal, not a prerequisite for delivery.

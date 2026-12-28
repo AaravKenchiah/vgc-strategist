@@ -4,7 +4,7 @@ tags:
   - vgc
   - project
 status: in-progress
-updated: 2026-12-25
+updated: 2026-12-28
 ---
 
 # VGC Strategist
@@ -75,6 +75,19 @@ Historical paired-action coverage rose to 7/199; the engine still does not
 evaluate every legal action or grade moves. The guarded prospective evaluation
 command requires all 34 verified checkpoints. Visual browser performance still
 needs verification.
+
+## December 28 coaching expansion
+
+Added seven opponent-only spread moves with recipient-specific conditional
+damage and an explicit computational fallback; paired scenario coverage
+remains 7/199 while conditional action evidence rises to 145/199. All 31
+historical raw-prefix checks match, including seven available paired turns.
+Individual mechanics now incorporate conditional reported item/ability
+damage effects and Choice Scarf, Iron Ball and Quick Feet speed handling.
+The forest sidebar separates actual logged actions, random/interrupting
+events and pre-turn conditional comparisons. The frozen probability models
+remain unchanged. No further prospective checkpoint was due on December 28.
+Live browser behavior and PostgreSQL integration remain unverified.
 
 ## Planned scope
 

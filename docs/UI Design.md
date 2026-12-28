@@ -291,3 +291,16 @@ JavaScript syntax and whitespace checks pass. Browser executable checks
 found a Chromium launcher but no installed binary; Playwright is present
 without its Chromium executable. Actual browser layout, interactions and
 animation smoothness remain unverified in this environment.
+
+## December 28 evidence-first coaching
+
+The existing woodland arena is unchanged. The selected-turn sidebar now
+separates recorded own actions, random/interrupting events, a review question,
+and one supported conditional comparison. It prioritizes an actual-known
+same-target move comparison only when the actor, move and starting target
+slot align with pre-turn evidence; an actual incoming hit is retrospective.
+The UI also labels paired HP/KO envelopes, spread targets and conditional
+speed modifiers. Unknown future choices are not promoted to recommendations.
+A focused UI skill search informed progressive disclosure and actionable
+feedback; 68 frontend tests pass. Actual browser and mobile rendering/FPS
+remain unverified because installed browser executables are unavailable.

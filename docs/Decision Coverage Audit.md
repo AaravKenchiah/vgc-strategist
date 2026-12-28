@@ -73,3 +73,28 @@ context withheld action evidence on 28 BO1 and 62 BO3 turns (may overlap with
 stop reasons). This is more conservative, not necessarily more complete.
 No prospective logs, predictive accuracy, legal move ranking, or live-game
 parity were evaluated.
+
+## December 28 spread expansion and full-available-prefix rerun
+
+Same 24 games/199 physical turns, elapsed 38.98 seconds (not a controlled
+performance benchmark). Added seven opponent-only spread moves. An initial
+integrated run lost four available paired turns because the extra damage
+branches exceeded the computation budget. A deterministic non-spread
+fallback restored those four without increasing the limit.
+
+| Measure | BO1 | BO3 | Total |
+|---|---:|---:|---:|
+| Conditional action evidence | 61/109 | 84/90 | 145/199 |
+| Joint scenarios | 0/109 | 7/90 | 7/199 |
+| Non-spread budget fallback | 0 | 4 | 4 |
+| Earlier-prefix equality | 12/12 | 19/19 | 31/31 |
+| Available joint prefix equality | 0/0 | 7/7 | 7/7 |
+
+Compared to the preceding checkpoint, candidate evidence increased by six
+physical turns; joint coverage stayed at 3.5%. The prefix test now covers
+all available paired scenarios as well as predetermined midpoints. All
+checks passed. It does not prove correctness of legal action lists, hidden
+information, damage or opponent choices, or predictive performance. Remaining
+stop reasons include missing supported actor actions (82), unavailable
+conditional evidence (39), missing catalog entries (32), and unsupported
+field context (23). No prospective outcomes were inspected.

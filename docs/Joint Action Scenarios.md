@@ -66,7 +66,7 @@ Only the preexisting narrow nine-attack allowlist is accepted. Effective priorit
 - HP exchange = enemy absolute HP lost minus own absolute HP lost; KO exchange = enemy KOs minus own KOs. These extrema are computed from individual joint outcomes (not subtracting separately minimized marginals), then enveloped across the supplied response profiles. Positive favors the selected perspective under this particular metric; different max HP values can make raw HP exchange a poor board-quality measure.
 - Number of distinct ending roster HP vectors. This is **not** an outcome frequency or likelihood.
 
-The across-supplied-response HP/KO envelopes do not rank choices or measure win probability. The outcomes exclude dynamic item and ability effects, weather/terrain effects, switching interactions, redirection, spread attacks, changing damage, recoil, status, secondary effects and end-of-turn effects. A fainted actor cannot act; an attack that targets an already fainted occupant is ignored in this hypothetical model rather than retargeted. Therefore these scenarios are not complete legal Champions turn simulations, even though supported isolated effects can be compared.
+The across-supplied-response HP/KO envelopes do not rank choices or measure win probability. The outcomes exclude dynamic item and ability effects, weather/terrain effects, switching interactions, redirection, friendly-fire and non-allowlisted spread attacks, changing damage, recoil, status, secondary effects and end-of-turn effects. A fainted actor cannot act; an attack that targets an already fainted occupant is ignored in this hypothetical model rather than retargeted. Therefore these scenarios are not complete legal Champions turn simulations, even though supported isolated effects can be compared.
 
 Bounds are 16 choices per side, 64 joint profile pairs, six living members per side, 128 supplied damage outcomes per recipient, 250,000 transitions and 20,000 states. Exceeding a bound returns an unavailable result without partial evidence.
 
@@ -81,4 +81,15 @@ Synthetic regression tests cover paired response comparison, switch recipients a
 Before connecting these scenarios to a real replay, independently verify legal actions and exact/conditional state inputs, establish supported outcome sets from the damage engine and enumerate plausible opponent responses without hindsight-only knowledge. If those inputs cannot be established, keep comparison in the explicit-scenario sandbox. No replay probabilities, private assets or deployed artifacts change.
 
 
-A separate neutral replay adapter now provides limited conditional comparisons with strictly pre-turn evidence, not verified legal options or real-build simulations. See [[Replay Decision Scenarios]]. The standalone sandbox still supports explicitly supplied switches, but replay switching is not simulated.
+A separate neutral replay adapter now provides limited conditional comparisons with strictly pre-turn evidence, not verified legal options or real-build simulations. See [[Replay Decision Scenarios]]. Both the explicit engine and the neutral replay adapter support narrowly scoped switches and opponent-only spread attacks. Neither reconstructs all selectable actions.
+
+## Opponent-only spread extension
+
+For an allowlisted spread move, provide `target_slots` containing every occupied
+opponent slot, `damage_by_target` for two living recipients and
+`single_damage_by_target` for one. Both maps must cover every possible
+switch recipient for the paired profile. The recipient count is determined
+when the attack starts (Protect does not reduce it); damage rolls branch
+independently per living unprotected recipient. A prior KO can leave one
+recipient, selecting the full-power array. No friendly fire, redirection,
+secondary-proc outcomes or likelihoods are modeled.
