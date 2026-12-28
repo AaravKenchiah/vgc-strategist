@@ -36,14 +36,20 @@ Repeat collection for the next eligible day. The command exits without a network
 
 Run `python -m src.prospective_collect sources` once the adjacent day has closed (January 12 UTC or later). This validates every pair, receipt, UTC boundary and seal binding and lists the exact 34 completed raw checkpoint paths. Review collection counts only, not outcomes or model results. If a full collection is missing, this command refuses to list sources for evaluation.
 
-To pass the complete list to the previously frozen single-use evaluation command, use Bash:
+Use the guarded evaluation entry point rather than invoking the underlying
+frozen evaluator directly:
 
-```bash
-list=$(python -m src.prospective_collect sources) || exit 1
-args=()
-while IFS= read -r source; do args+=(--source "$source"); done <<< "$list"
-python -m src.fresh_holdout evaluate "${args[@]}"
+```sh
+python -m src.prospective_collect evaluate
 ```
+
+It verifies the private seal, revalidates all 34 source receipts after obtaining
+the collector lock, and invokes the unchanged, single-use frozen evaluator
+with exactly those paths. It refuses before the adjacent context closes or if
+any receipt is incomplete or tampered with. There is no user-supplied
+`--source` option on this wrapper. The direct frozen evaluation CLI remains
+available internally for historical reproducibility, so this is an operational
+guard, not a security boundary; do not call it directly during this protocol.
 
 The established audit's separate eligibility checks still apply; no performance metrics are available yet. A completed source with zero saved games remains a valid empty collection checkpoint, not evidence of sufficient evaluation coverage. If data or group count is insufficient, report that honestly; do not extend or resample the frozen window. The prospective window is separate from a later historical exploration project toward 1,000 battles: any dataset expansion used for training must not include these prospective logs before final evaluation, and further experimentation on them would invalidate their status as untouched evidence.
 

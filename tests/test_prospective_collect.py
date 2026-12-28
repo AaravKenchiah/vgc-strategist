@@ -3,11 +3,13 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import Mock
+import sys
 
 from src.collect_replays import CollectionError, FORMATS, TITLES
 from src.prospective_collect import (
     START, END, FIRST_DAY, LAST_DAY, LIMIT, MAX_PAGES, days, midnight, due,
-    collect_day_domain, completed_path, check_completed, next_day, sources, status,
+    collect_day_domain, completed_path, check_completed, next_day, sources, status, evaluate_collected, ROOT,
     new_state, search_page, load_state, save_state, envelope, atomic_json,
 )
 
@@ -157,6 +159,33 @@ class ProspectiveCollectionTests(unittest.TestCase):
             atomic_json(path/"records_manifest.json",{})
             with self.assertRaisesRegex(ValueError,"checkpoint mismatch"):
                 check_completed(path,DAY,DOMAIN,SEAL)
+
+    def test_evaluate_wrapper_requires_all_receipts_and_exact_fixed_sources(self):
+        with TemporaryDirectory() as d:
+            root=Path(d)/"collection"
+            run=Mock()
+            with self.assertRaisesRegex(ValueError,"context"):
+                evaluate_collected(root,SEAL,NOW,run=run)
+            self.assertFalse(root.exists())
+            after=datetime.combine(END+timedelta(days=1),datetime.min.time(),tzinfo=timezone.utc)
+            with self.assertRaisesRegex(ValueError,"incomplete"):
+                evaluate_collected(root,SEAL,after,run=run)
+            run.assert_not_called()
+            for day in days():
+                for domain in FORMATS:
+                    collect_day_domain(Fake([[]]),root,day,domain,SEAL,after)
+            evaluate_collected(root,SEAL,after,run=run)
+            expected=[sys.executable,"-m","src.fresh_holdout","evaluate"]
+            for day in days():
+                for domain in FORMATS:
+                    expected.extend(("--source",str(completed_path(root,day,domain)/"records.json")))
+            run.assert_called_once_with(expected,check=True,cwd=ROOT)
+            # Fail closed before invoking the frozen evaluator on a tampered receipt.
+            run.reset_mock()
+            atomic_json(completed_path(root,LAST_DAY,DOMAIN)/"records_manifest.json",{"bad":"value"})
+            with self.assertRaises(ValueError):
+                evaluate_collected(root,SEAL,after,run=run)
+            run.assert_not_called()
 
     def test_no_sources_until_every_day_and_context_closed(self):
         with TemporaryDirectory() as d:

@@ -14,15 +14,23 @@ Initial freeze completed before the window with 88 BO1 games / 88 groups / 693 t
 
 ## Collect and evaluate once
 
-After the test window closes, use the normal checkpoint format with companion manifest; the audit validates timestamps and content hashes. Keep test logs private. Provide the full collected sample for the window, including any earlier/later siblings in the same source, rather than prefiltering individual games or dropping failures.
+After the full collection and adjacent context close (January 12 UTC or later),
+use the guarded prospective collector entry point:
 
 ```sh
-python -m src.fresh_holdout evaluate \
-  --source data/raw/future-md-bo1.json \
-  --source data/raw/future-md-bo3.json
+python -m src.prospective_collect evaluate
 ```
 
-The filenames above are examples and do not exist yet. Evaluation is blocked before the end date, for no unseen accepted games, or if either domain has fewer than 25 independent accepted groups after reconstruction. This minimum is only a floor, not a guarantee of reliable estimates. Only one aggregate report is created in ignored processed data; no metric is reported on the current historical checkpoints. No AWS or network operations are performed by this research command.
+See [[Prospective Collection]] for the fixed schedule and receipt validation.
+It passes all 34 verified checkpoints to the unchanged frozen evaluator.
+The legacy direct `fresh_holdout evaluate --source ...` CLI checks January 11
+and eligible groups but does not independently enforce the full collection
+schedule; do not use it directly for this prospective protocol. Evaluation is
+blocked if either domain has fewer than 25 independent accepted groups after
+reconstruction. This minimum is only a floor, not a guarantee of reliable
+estimates. Only one aggregate report is created in ignored processed data; no
+metric is reported on the current historical checkpoints. No AWS or network
+operations are performed by this research command.
 
 Exclusion checks reject all known historical IDs, normalized log fingerprints, and historical BO3 series markers, including markers recoverable from rejected old records. The audit excludes any supplied series with a historical member, a sibling outside the interval, parser/domain rejection, or duplicate/ambiguous game evidence. The fingerprint ignores chat, timestamps and BO3 markup so trivially rewrapped duplicate logs are also excluded. This is intentionally conservative; it cannot detect entirely omitted siblings, arbitrary edited/renamed logs or recurrent players/teams not marked as the same series.
 

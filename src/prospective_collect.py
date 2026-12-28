@@ -5,6 +5,8 @@ from datetime import date, datetime, time, timedelta, timezone
 import json
 from pathlib import Path
 import re
+import subprocess
+import sys
 import tempfile
 
 from src.collect_replays import BASE, FORMATS, TITLES, PAGE_SIZE, CollectionError, ReplayClient, is_public
@@ -296,6 +298,24 @@ def sources(root,seal_digest,now):
     return paths
 
 
+def evaluate_collected(root, seal_digest, now, *, run=subprocess.run):
+    """Invoke the frozen evaluator only with all 34 verified collector sources.
+
+    The caller supplies the current UTC time and a verified seal digest.
+    This orchestration layer does not score, parse or select log outcomes.
+    """
+    sources(root, seal_digest, now)  # fail before creating a lock/directory
+    with exclusive(root):
+        paths = sources(root, seal_digest, now)
+        command = [sys.executable, "-m", "src.fresh_holdout", "evaluate"]
+        for path in paths:
+            command.extend(("--source", str(path)))
+        try:
+            run(command, check=True, cwd=ROOT)
+        except subprocess.CalledProcessError:
+            raise ValueError("frozen evaluator refused or failed; follow its audit output") from None
+
+
 def status(root, seal_digest, now):
     """Report schedule and verified completion only; no writes or outcome parsing."""
     if now.tzinfo is None:
@@ -327,7 +347,7 @@ def status(root, seal_digest, now):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command",choices=("collect","sources","status"))
+    parser.add_argument("command",choices=("collect","sources","status","evaluate"))
     args=parser.parse_args()
     now=datetime.now(timezone.utc)
     # Collection and source listing remain gated. Explicit status only verifies local integrity.
@@ -337,6 +357,9 @@ def main():
         seal_digest=verify_seal()
         if args.command=="status":
             print(json.dumps(status(DIRECTORY,seal_digest,now),indent=2))
+            return
+        if args.command=="evaluate":
+            evaluate_collected(DIRECTORY,seal_digest,now)
             return
         if args.command=="sources":
             for path in sources(DIRECTORY,seal_digest,now):
