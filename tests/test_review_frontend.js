@@ -1712,3 +1712,95 @@ test("invalid or oversized sprite index fails closed",async()=>{
   assert.throws(()=>run('validatedSpritePack({front:Array(20001).fill("a"),back:[],icon:[]})'),/Invalid sprite index/);
   assert.throws(()=>run('validatedSpritePack({front:["a"],back:[],icon:null})'),/Invalid sprite index/);
 });
+
+test("coach compares two distinct own profiles against the exact same opponent response, not extrema or rankings",()=>{
+  const {evaluate:run,getElementById:el}=frontend();
+  run(`report={perspective:"p1",probability_model:{available:false}};
+    const actor=(slot,species)=>({id:slot,slot,species});
+    const a=(slot,move,target_slot)=>({kind:target_slot?"attack":"protect",slot,actor_id:slot,move,...(target_slot?{target_slot}:{})});
+    const r=(id,actions,min,max)=>({opponent_choice_id:id,opponent_actions:actions,hp_exchange:{min,max},ko_exchange:{min:-1,max:1}});
+    const opp=[a("p2a","Earth Power","p1a"),a("p2b","Protect")], wrong=[a("p2a","Earth Power","p1b"),a("p2b","Protect")];
+    const first=[a("p1a","Close Combat","p2a"),a("p1b","Protect")];
+    const make=(actions,responses)=>({your_actions:actions,responses,across_supplied_responses:{hp_exchange:{min:-999,max:999}}});
+    const j={available:true,mode:"replay-neutral-joint-v1",roster:[actor("p1a","Sneasler"),actor("p1b","Salamence"),actor("p2a","Heatran"),actor("p2b","Primarina")],
+      choices:[
+      make(first,[r("shared",opp,-15,5)]),
+      make(first,[r("shared",opp,100,100)]),
+      make([a("p1a","Protect"),a("p1b","Hyper Voice","p2a")],[r("shared",opp,-5,25)]),
+      make([a("p1a","Dire Claw","p2a"),a("p1b","Protect")],[r("shared",wrong,200,200)]),
+      make([a("p1a","Protect"),a("p1b","Protect")],[r("shared",[...opp].reverse(),-10,-10)])
+    ]};
+    renderCoach({turn:1,mechanics:{joint_scenarios:j}});`);
+  assert.equal(el("coach-example-title").textContent,"Same-response paired comparison");
+  assert.match(el("coach-example").textContent,/Shared hypothetical opposing response: Heatran · Earth Power → slot P1A.*Primarina · Protect/);
+  const rows=el("coach-contrast").children;
+  assert.equal(rows.length,2);
+  assert.match(boardText(rows[0]),/Sneasler · Close Combat.*Net HP −15 to \+5 HP/);
+  assert.match(boardText(rows[1]),/Sneasler · Protect.*Net HP −10 HP/);
+  assert.doesNotMatch(boardText(el("coach-contrast")),/999|200|Dire Claw|Hyper Voice/);
+  assert.match(el("coach-example-scope").textContent,/not by outcomes.*not probabilities, a ranking/);
+  run(`j.choices=[j.choices[0],j.choices[3]];renderCoach({turn:2,mechanics:{joint_scenarios:j}});`);
+  assert.equal(el("coach-example-title").textContent,"Included paired-action example");
+  assert.equal(el("coach-contrast").hidden,true);
+  assert.equal(el("coach-contrast").children.length,0);
+  assert.match(el("coach-example-scope").textContent,/No aligned second profile/);
+});
+
+test("opponent build sensitivity stays collapsed, distinguishes imported attacker and hypothetical allocation, clears old payload",()=>{
+  const {evaluate:run,getElementById:el}=frontend();
+  run(`const s={mode:"opponent-build-sensitivity-v1",available:true,assumptions:["Hypothetical opponent items excluded"],comparisons:[{
+    attacker_species:"Sneasler",attacker_build:"Matched imported attacker",target_species:"Heatran",move:"Close Combat",target_slot:"p2a",source:"imported team",
+    profiles:[{label:"Neutral baseline",nature:"Serious",sp:{hp:0,def:0},min_percent:50,max_percent:60,min_hp:75,max_hp:90,target_max_hp:150},
+    {label:"Offense + speed investment",nature:"Timid",sp:{hp:2,spe:32},min_percent:41,max_percent:49},
+    {label:"Physical bulk investment",nature:"Impish",sp:{hp:32,def:32},min_percent:32,max_percent:38}]
+  }]};renderOpponentSensitivity(s);`);
+  assert.equal(el("opponent-sensitivity").hidden,false);
+  assert.equal(el("opponent-sensitivity").open,false);
+  assert.match(el("opponent-sensitivity-status").textContent,/illustrative opposing stat allocations.*not actual opposing stats.*exhaustive bounds/);
+  assert.match(boardText(el("opponent-sensitivity-list")),/Matched imported attacker.*Neutral baseline.*Serious.*50\.0–60\.0% · 75–90 HP of 150.*Offense \+ speed investment.*Physical bulk investment.*32\.0–38\.0%/);
+  assert.match(boardText(el("opponent-sensitivity-assumptions")),/Hypothetical opponent items excluded/);
+  run(`renderOpponentSensitivity({...s,available:false,reason:"No supported attack"});`);
+  assert.equal(el("opponent-sensitivity-status").textContent,"No supported attack");
+  assert.equal(el("opponent-sensitivity-list").children.length,0);
+  run(`renderOpponentSensitivity(null);`);
+  assert.equal(el("opponent-sensitivity").hidden,true);
+  assert.equal(el("opponent-sensitivity-status").textContent,"");
+});
+
+test("paired scenario labels allied Helping Hand and recorded replacement Fake Out as conditional",()=>{
+  const {evaluate:run,getElementById:el}=frontend();
+  run(`report={perspective:"p1"}; const r=[{id:"p1a",slot:"p1a",species:"Sneasler"},{id:"p1b",slot:"p1b",species:"Primarina"},{id:"p2a",slot:"p2a",species:"Heatran"}];
+    renderJointScenarios({turn:3,mechanics:{joint_scenarios:{mode:"replay-neutral-joint-v1",available:true,roster:r,choices:[{
+    your_actions:[{kind:"support",slot:"p1b",actor_id:"p1b",move:"Helping Hand",target_slot:"p1a"},{kind:"attack",slot:"p1a",actor_id:"p1a",move:"Fake Out",target_slot:"p2a",conditional_flinch:true,entry_scope:"recorded replacement"}],
+    responses:[{resolved_support:[{slot:"p1b",target_slot:"p1a",recipient_id:"p1a",move:"Helping Hand"}],resolved_attacks:[{slot:"p1a",target_slot:"p2a",recipient_id:"p2a",damage_outcomes:[5,10],damage_outcomes_with_helping_hand:[9,10]}]}]
+    }]}}});`);
+  const text=boardText(el("joint-choices"));
+  assert.match(text,/Helping Hand → Sneasler.*Conditional allied support/);
+  assert.match(text,/first-action-after-recorded-replacement flinch/);
+  assert.match(text,/Helping Hand recipient Sneasler.*not guaranteed activation/);
+  assert.match(text,/conditional Helping Hand damage values 9 to 10 HP/);
+});
+
+test("paralysis labels distinguish possible move interruption from a switch and omit odds",()=>{
+  const {evaluate:run,getElementById:el}=frontend();
+  run(`report={perspective:"p1",probability_model:{available:false}};
+    const scenario={mode:"replay-neutral-joint-v1",available:true,roster:[
+      {id:"p1a",slot:"p1a",species:"Sneasler",paralyzed:true,speed:{min:40,max:50}},
+      {id:"p1b",slot:"p1b",species:"Primarina"},
+      {id:"p2a",slot:"p2a",species:"Heatran"},
+      {id:"reserve",slot:null,species:"Salamence",paralyzed:true}
+    ],choices:[{your_actions:[
+      {kind:"attack",slot:"p1a",actor_id:"p1a",move:"Close Combat",target_slot:"p2a"},
+      {kind:"protect",slot:"p1b",actor_id:"p1b",move:"Protect"}
+    ]},{your_actions:[
+      {kind:"switch",slot:"p1a",actor_id:"p1a",entrant_id:"reserve"},
+      {kind:"protect",slot:"p1b",actor_id:"p1b",move:"Protect"}
+    ]}]};
+    const t={turn:3,mechanics:{joint_scenarios:scenario}};renderJointScenarios(t);renderCoach(t);`);
+  assert.match(boardText(el("joint-roster-list")),/Conditional speed: 40 to 50.*Scenario paralysis: recorded.*speed already adjusted.*without odds.*Switches are unaffected/);
+  assert.match(boardText(el("joint-roster-list")),/Scenario paralysis: earlier observed/);
+  const choices=el("joint-choices").children.filter(n=>n.tagName==="DETAILS");
+  assert.match(boardText(choices[0]),/Paralysis: possible move interruption or execution, not weighted/);
+  assert.doesNotMatch(boardText(choices[1]),/Paralysis: possible move interruption/);
+  assert.match(el("coach-example-scope").textContent,/Recorded paralysis supplies possible move interruption or execution branches without odds/);
+});

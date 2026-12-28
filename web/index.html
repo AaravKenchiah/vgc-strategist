@@ -111,6 +111,7 @@
           <section id="coach-example-section" class="coach-check coach-conditional" aria-labelledby="coach-example-title" hidden>
             <h3 id="coach-example-title">Conditional comparison</h3>
             <p id="coach-example"></p>
+            <ul id="coach-contrast" class="coach-contrast" hidden></ul>
             <p id="coach-example-scope" class="hint"></p>
           </section>
           <p id="coach-limit" class="hint coach-limit" hidden></p>
@@ -259,6 +260,12 @@
           <details class="mechanics-detail">
             <summary>Known moves and damage ranges</summary>
             <h3>Known and observed move options</h3><div id="mechanics-choices"></div>
+          </details>
+          <details id="opponent-sensitivity" class="mechanics-detail" hidden>
+            <summary>Opponent build sensitivity</summary>
+            <p id="opponent-sensitivity-status" class="hint"></p>
+            <div id="opponent-sensitivity-list" class="mechanics-grid"></div>
+            <ul id="opponent-sensitivity-assumptions" class="hint"></ul>
           </details>
           <details class="mechanics-detail">
             <summary>Observed move order</summary>
