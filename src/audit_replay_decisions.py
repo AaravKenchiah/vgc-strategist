@@ -21,6 +21,7 @@ HISTORICAL_SOURCES = (
 GAMES_PER_FORMAT = 12
 SALT = "vgc-decision-coverage-audit-v1"
 KEYS = ("action_evidence", "joint_scenarios")
+SENSITIVITY_KEY = "opponent_build_sensitivity"
 
 # Closed reason vocabulary: never echo unknown output/exception text, private
 # species/move names, replay identifiers, or logs into aggregate audit artifacts.
@@ -41,6 +42,8 @@ JOINT_REASONS = {
     "An observed active/reserve identity exceeds the four-Pokémon battle roster.": "invalid_reserve_roster",
     "A possible reserve recipient lacks supported target-specific damage; no partial assumption.": "unsupported_reserve_damage",
     "A possible spread recipient lacks supported target-specific damage; no partial assumption.": "unsupported_spread_damage",
+    "A candidate Helping Hand lacks supported boosted recipient damage; no partial assumption.": "unsupported_support_damage",
+    "At least one living active Pokémon has no supported conditional attack, Protect, Helping Hand or verified reserve switch.": "actor_has_no_supported_action",
     "Conditional scenario exceeded the replay transition cap; no partial result.": "scenario_budget",
     "Fewer than two supported paired choices are known for the selected side.": "fewer_than_two_own_choices",
     "No supported paired opponent response is known before the turn.": "missing_opponent_choices",
@@ -65,6 +68,10 @@ ACTOR_REASON_PREFIXES = {
     "Reported current ability": "unknown_ability",
     "A reported Choice item": "choice_lock",
     "Recorded sleep/freeze": "sleep_or_freeze",
+    "Unrecognized recorded status": "unsupported_status",
+    "Recorded paralysis": "conditional_paralysis",
+    "Fake Out first-action entry": "unverified_first_action_entry",
+    "Helping Hand target status-move": "uncertain_ally_target",
     "Earlier directed Encore/Disable/Torment": "possible_move_lock",
     "Earlier Imprison": "possible_imprison",
     "Move is absent": "missing_move_catalog",
@@ -165,6 +172,17 @@ def count_turn(row, counts):
         counts["joint_non_spread_budget_fallback_turns"]+=int(e.get("budget_fallback")=="non_spread")
         counts["joint_bounded_diverse_budget_fallback_turns"]+=int(e.get("budget_fallback")=="bounded_diverse")
         counts["joint_withheld_incomplete_spread_candidates"]+=e.get("withheld_spread_candidates",0)
+    if SENSITIVITY_KEY in row:
+        sens=row[SENSITIVITY_KEY]
+        if type(sens.get("available")) is not bool or sens.get("mode")!="opponent-build-sensitivity-v1":
+            raise ValueError("unexpected sensitivity contract")
+        comps=sens.get("comparisons")
+        if not isinstance(comps,list) or bool(comps)!=sens["available"] or len(comps)>4:
+            raise ValueError("invalid sensitivity comparison shape")
+        if any(len(c.get("profiles",[]))!=3 for c in comps):
+            raise ValueError("incomplete sensitivity profiles")
+        counts["sensitivity_available_turns"]+=int(sens["available"])
+        counts["sensitivity_comparisons"]+=len(comps)
     any_reserves=False
     for a in evidence["actors"]:
         counts["actor_instances"]+=1
@@ -174,7 +192,7 @@ def count_turn(row, counts):
         counts["unsupported_move_instances"]+=len(a["unsupported_moves"])
         for action in a["actions"]:
             status=category(action.get("status"),("conditional","unsupported","blocked"))
-            kind=category(action.get("kind"),("attack","protect","switch"))
+            kind=category(action.get("kind"),("attack","protect","switch","support"))
             source=category(action.get("source"),("imported team","team sheet","earlier observed","earlier observed reserve"))
             counts["action_instances"]+=1
             counts["action_status:"+status]+=1
@@ -227,6 +245,8 @@ def audit_one(log,counts):
     counts["games_with_any_evidence"]+=int(any(t["mechanics"]["action_evidence"]["available"] for t in report["turns"]))
     counts["games_with_any_joint"]+=int(any(t["mechanics"]["joint_scenarios"]["available"] for t in report["turns"]))
     for t in report["turns"]:
+        if SENSITIVITY_KEY not in t["mechanics"]:
+            raise ValueError("missing sensitivity contract")
         count_turn(t["mechanics"],counts)
         band="opening" if t["turn"]<=3 else "middle" if t["turn"]<=6 else "late"
         counts["phase_turns:"+band]+=1
@@ -243,12 +263,21 @@ def prefix_check_targets(turns):
     if not turns:
         return []
     middle = len(turns)//2
-    return [t for i,t in enumerate(turns)
-            if i == middle or t["mechanics"]["joint_scenarios"]["available"]]
+    selected=[i for i,t in enumerate(turns)
+              if i == middle or t["mechanics"]["joint_scenarios"]["available"]]
+    # Check one additional available build comparison per game if the
+    # existing paired/midpoint checks have no sensitivity result.
+    if not any(turns[i]["mechanics"].get(SENSITIVITY_KEY,{}).get("available") for i in selected):
+        sample=next((i for i,t in enumerate(turns) if t["mechanics"].get(SENSITIVITY_KEY,{}).get("available")),None)
+        if sample is not None:
+            selected.append(sample)
+    return [turns[i] for i in sorted(selected)]
 
 
 def check_prefix(log, selected, counts):
     joint_available = selected["mechanics"]["joint_scenarios"]["available"]
+    sensitivity_available=bool(selected["mechanics"].get(SENSITIVITY_KEY,{}).get("available"))
+    counts["prefix_checks_sensitivity_attempted"]+=int(sensitivity_available)
     counts["prefix_checks_attempted"]+=1
     counts["prefix_checks_joint_attempted"]+=int(joint_available)
     try:
@@ -257,9 +286,11 @@ def check_prefix(log, selected, counts):
         if (not isinstance(prefix,list) or len(prefix)!=len(payload["turns"])
                 or prefix[-1]["turn"]!=selected["turn"]):
             raise ValueError("misaligned decision result")
-        if all(prefix[-1][k]==selected["mechanics"][k] for k in KEYS):
+        keys=(*KEYS,SENSITIVITY_KEY) if SENSITIVITY_KEY in selected["mechanics"] else KEYS
+        if all(prefix[-1][k]==selected["mechanics"][k] for k in keys):
             counts["prefix_checks_matched"]+=1
             counts["prefix_checks_joint_available"]+=int(joint_available)
+            counts["prefix_checks_sensitivity_matched"]+=int(sensitivity_available)
         else:
             counts["prefix_checks_mismatch"]+=1
     except (ParseError, OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):

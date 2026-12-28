@@ -8,6 +8,7 @@ const {calculateWithOffenseItem,CHOICE_ITEMS}=require("./offense.cjs");
 const {buildReplayAlternatives}=require("./replay_alternatives.cjs");
 const {buildActionEvidence}=require("./action_evidence.cjs");
 const {buildReplayJoint}=require("./replay_joint.cjs");
+const {buildOpponentSensitivity}=require("./opponent_sensitivity.cjs");
 const {basePriority,category,priorityDetail:knownPriorityDetail,priorityPrevention:knownPriorityPrevention,
   weatherSpeedDetail:knownWeatherSpeedDetail,conditionalSpeedModifiers,DIRECT_STATUS}=require("./priority.cjs");
 const WEATHER = {SunnyDay:"Sun",RainDance:"Rain",Sandstorm:"Sand",Snowscape:"Snow",Hail:"Hail",
@@ -423,6 +424,7 @@ function analyze(input) {
     const decisionTurn={turn:t.turn,start:t.start,start_context:t.start_context};
     row.action_evidence=buildActionEvidence(decisionTurn,input.sheets,imported,side,priorTurns);
     row.joint_scenarios=buildReplayJoint(decisionTurn,row.action_evidence,side);
+    row.opponent_build_sensitivity=buildOpponentSensitivity(decisionTurn,row.action_evidence,side,imported);
     // Only a matched supplied team can request the separately labeled mixed
     // build variant. It receives the same strict pre-turn evidence as neutral.
     // Never replace or silently reinterpret the original neutral comparison.

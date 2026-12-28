@@ -53,6 +53,27 @@ class DecisionAuditTests(unittest.TestCase):
         self.assertEqual([t["turn"] for t in prefix_check_targets(turns)], [1,3,5])
         self.assertEqual(prefix_check_targets([]), [])
 
+    def test_additional_sensitivity_prefix_when_middle_and_pairs_unavailable(self):
+        turns=[{"turn":i+1,"mechanics":{"joint_scenarios":{"available":False},
+                     "opponent_build_sensitivity":{"available":i in (0,4)}}} for i in range(5)]
+        self.assertEqual([t["turn"] for t in prefix_check_targets(turns)],[1,3])
+        turns[2]["mechanics"]["opponent_build_sensitivity"]["available"]=True
+        self.assertEqual([t["turn"] for t in prefix_check_targets(turns)],[3])
+
+    def test_sensitivity_counts_only_aggregate_shape(self):
+        row={"action_evidence":{"available":True,"mode":"preturn-conditional-evidence","actors":[]},
+             "joint_scenarios":{"available":False,"mode":"replay-neutral-joint-v1"},
+             "opponent_build_sensitivity":{"available":True,"mode":"opponent-build-sensitivity-v1",
+                  "comparisons":[{"profiles":[{}, {}, {}],"attacker_species":"private marker"}]}}
+        counts=Counter()
+        count_turn(row,counts)
+        self.assertEqual(counts["sensitivity_available_turns"],1)
+        self.assertEqual(counts["sensitivity_comparisons"],1)
+        self.assertNotIn("private marker",str(counts))
+        row["opponent_build_sensitivity"]["comparisons"][0]["profiles"].pop()
+        with self.assertRaisesRegex(ValueError,"incomplete sensitivity"):
+            count_turn(row,Counter())
+
     @patch("src.audit_replay_decisions.run_calculator")
     @patch("src.audit_replay_decisions.prefix_payload")
     def test_available_prefix_match_and_mismatch_counts(self, build, calculate):

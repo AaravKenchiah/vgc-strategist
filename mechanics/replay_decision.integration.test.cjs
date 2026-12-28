@@ -18,7 +18,7 @@ const input=turns=>({perspective:"p1",sheets,turns});
 test("integrated decision results are invariant to selected-turn and future actions",()=>{
   const a=analyze(input([t(1,[move("p2a","Dragonite","Extreme Speed","p1a")]),t(2)]));
   const b=analyze(input([t(1,[move("p2a","Dragonite","Hydro Pump","p1b")]),t(2,[move("p1a","Salamence","Earthquake","p2a")]),t(3)]));
-  for(const key of ["action_evidence","joint_scenarios"]){
+  for(const key of ["action_evidence","joint_scenarios","opponent_build_sensitivity"]){
     assert.ok(a[0][key]);
     assert.deepEqual(a[0][key],b[0][key]);
   }
@@ -39,6 +39,7 @@ test("supported decision board offers bounded paired profiles through review int
     p2:[{species:"Salamence",moves:["Dragon Claw","Protect"]}]};
   const [r]=analyze({perspective:"p1",sheets:known,turns:[{turn:1,start:only,start_context:context,events:[]}]});
   assert.equal(r.joint_scenarios.available,true,r.joint_scenarios.reason);
+  assert.equal(r.opponent_build_sensitivity.available,true,r.opponent_build_sensitivity.reason);
   assert.equal(r.joint_scenarios.choices.length,2);
   assert.ok(r.joint_scenarios.choices.every(c=>c.responses.length===2));
 });
