@@ -141,3 +141,25 @@ overlay gives 145/199 evidence turns, 17/199 paired turns (BO1 1, BO3 16),
 Missing-catalog declines dropped from 33 to 23; all 44 prefix checks
 matched, including 17 paired and 32 sensitivity cases. Elapsed 43.17s
 (not a controlled benchmark). No model catalog or holdout data changed.
+
+## December 28 dynamic Tailwind follow-up
+
+Same historical 24-game/199-turn sample:
+
+| Measure | BO1 | BO3 | Total |
+|---|---:|---:|---:|
+| Conditional action evidence | 61/109 | 84/90 | 145/199 |
+| Paired scenarios | 1/109 | 17/90 | 18/199 |
+| Included dynamic Tailwind | 0 | 4 | 4 |
+| Conditional Tailwind action instances | 2 | 8 | 10 |
+| Opponent stat sensitivity | 21/109 | 65/90 | 86/199 |
+| Sensitivity attack comparisons | 55 | 157 | 212 |
+| Raw-prefix equality | 16/16 | 29/29 | 45/45 |
+| Available paired prefix equality | 1/1 | 17/17 | 18/18 |
+| Available sensitivity prefix equality | 7/7 | 26/26 | 33/33 |
+
+Elapsed 61.93s alongside other tests, not a controlled benchmark.
+Conditional paired coverage is still only 9.0% of physical turns; this is
+not predictive accuracy or evidence of optimality. Candidate and included
+counts are separate: computational selection can omit Tailwind profiles.
+No prospective replay outcomes inspected.

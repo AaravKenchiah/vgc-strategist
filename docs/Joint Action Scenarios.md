@@ -118,3 +118,19 @@ outcomes with no assigned odds. Switches stay available. Both extensions
 are bounded by the existing deterministic response sampling and transition
 limits. New Tailwind activation, which changes in-turn ordering, remains
 withheld. No action quality or legal-choice claim is made.
+
+## December 28 — bounded dynamic Tailwind follow-up
+
+Supersedes the earlier omission of new Tailwind actions only in the neutral
+exact-speed variant. Tailwind is an ordinary-priority own-side support move.
+For profiles that contain this action, enumerate orders satisfying descending
+priority, then check each next scheduled slot against the remaining actors'
+current effective exact speeds as the hypothetical state changes. Successful
+setup changes the side bitmask, does not stack, and respects Trick Room.
+Speeds with Tailwind are calculated before paralysis rounding. Fainting,
+conditional Fake Out flinch and paralysis interruption prevent activation.
+Schedules may include skipped action placeholders; no branch odds, duration
+or subsequent-turn field state is inferred. The original interval-order
+solver stays in use for static profiles. A conservative factorial bound by
+priority group and branch products retains the 20,000-transition cap; expensive
+profiles can be omitted. Mixed imported builds do not gain dynamic Tailwind.

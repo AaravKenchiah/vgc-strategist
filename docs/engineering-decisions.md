@@ -462,3 +462,14 @@ opponent stats or assigning a distribution. The coach may contrast two
 included actions only under the same opposing response, selected in
 report order, not by outcomes. Existing model artifacts, feature contract,
 prospective seal and AWS resources remain unchanged.
+
+## December 28 — isolated review metadata and exact dynamic ordering
+
+Use a small local review overlay for independently verified Latias/Latios
+species, stones and signature moves. Keep the sealed inference catalog and
+features untouched. For neutral Tailwind profiles, retain the original
+static solver for all other cases and require exact speeds, a per-state
+side mask, priority-consistent orders and pre-paralysis speed rounding.
+Expand the conservative branch-work estimate (factorials of priority
+groups) without raising the transition cap. Conditional interruption and
+successful activation remain discrete, unweighted hypotheses.

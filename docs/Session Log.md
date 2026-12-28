@@ -635,3 +635,28 @@ updated: 2026-12-25
 - Fixed historical audit: 17/199 paired, 86/199 sensitivity, 212 attack
   comparisons; 44/44 prefix checks matched. Missing-catalog declines
   fell from 33 to 23. Still no validation of strategic action quality.
+
+## December 28 — dynamic Tailwind checkpoint
+
+- Neutral ordinary-priority Tailwind is now a side-target action with
+  exact-speed dynamic ordering, a nonstacking side-state bitmask and
+  conservative priority-group factorial work bound. Trick Room, ties,
+  prior KO, conditional Fake Out and paralysis interruption are tested.
+  Existing active Tailwind is not refreshable in replay candidates; the
+  mixed build variant still excludes new Tailwind. Cap unchanged at
+  20,000 transitions.
+- UI labels conditional side targets, speed and scheduled order, not
+  guaranteed execution. Audit counts included Tailwind profiles separately
+  from candidate support instances.
+- 221/221 JavaScript tests passed (147 mechanics, 74 frontend). Full Python
+  suite with model, mechanics and Spark enabled: 164 discovered, 159 passed,
+  five skipped because PostgreSQL is unavailable. Twelve real-model upload
+  cases preserved identical nonmechanics outputs.
+- Historical audit: 18/199 paired, including four dynamic Tailwind turns;
+  145/199 evidence, 86/199 build sensitivity, 212 attack comparisons,
+  45/45 prefix checks, including all 18 paired and 33 sensitivity cases.
+- Frozen seal verified. No prospective outcomes, model training, private
+  replay publication, paid services or AWS changes. Browser/FPS and actual
+  in-game validation remain pending. Next: broader catalog coverage,
+  additional dynamic mechanics, legal decision reconstruction, and
+  prospective collection as dates become eligible.

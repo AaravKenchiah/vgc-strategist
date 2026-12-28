@@ -331,3 +331,11 @@ conditional mechanics, and no odds are invented. No additional analytics
 dashboard or arena layout change. DOM regression tests verify selection,
 stale panel clearing and uncertainty labels; desktop/mobile browser
 rendering remains pending.
+
+## Dynamic Tailwind
+
+Side-wide support targets are labeled by the selected perspective rather
+than an individual Pokémon. The coach and detailed profile show conditional
+same-priority order change, and the roster can show exact hypothetical speed
+with Tailwind. The UI makes clear that schedules may contain skipped actions
+and do not guarantee activation. No additional layout or arena changes.

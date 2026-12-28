@@ -103,7 +103,8 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [x] Add separate conditional complete imported-active-build versus neutral-opponent comparisons.
 - [x] Add conditional Helping Hand, strictly proven later-entry Fake Out, neutral paralysis branches and discrete opponent-build sensitivity examples.
 - [x] Compare two own paired profiles against the same included opponent response in the compact coach.
-- [ ] Model new Tailwind actions, other status/interruptions, dynamic modifiers and independently validated opponent build ranges.
+- [x] Add neutral exact-speed conditional Tailwind with dynamic within-priority order, Trick Room, ties and interruption branches.
+- [ ] Model other status/interruptions, dynamic imported-build modifiers and independently validated opponent build ranges.
 - [ ] Generate replay-validated legal paired moves, switches, targets and plausible opponent responses; separate bad luck from strategic mistakes in coaching.
 
 The January 18 target is a usable retrospective review MVP with transparent evidence and exploratory probability estimates. Full counterfactual move grading is a stretch goal, not a prerequisite for delivery.

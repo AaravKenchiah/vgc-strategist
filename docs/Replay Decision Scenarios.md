@@ -92,3 +92,14 @@ otherwise the attacker is explicitly neutral. Opponents have no assumed
 item or ability in all profiles. These are examples, not estimated hidden
 sets, actual damage, probabilities, exhaustive limits or action rankings.
 No current or later turn events determine candidates or comparison order.
+
+## Dynamic Tailwind follow-up
+
+Ordinary-priority own-side Tailwind is now an additional pre-turn candidate
+when its source and context are supported. Existing same-side Tailwind,
+uncertain ability/priority, incomplete field state and possible restrictions
+withhold the candidate. The exact neutral speed path permits a hypothetical
+successful activation to reorder remaining same-priority moves, while
+interruption branches leave speed unchanged. See [[Joint Action Scenarios]].
+No duration, actual activation odds, Prankster/Gale Wings alternative,
+imported-build dynamic interaction or inferred legal choice is supplied.

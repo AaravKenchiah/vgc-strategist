@@ -116,3 +116,10 @@ The tracked Markdown files in this folder and the Git history are durable projec
 This repository is public. Do not store personal information, credentials, or private datasets here.
 
 **Latest mechanics checkpoint (December 28):** Conditional Helping Hand, strictly proven later-entry Fake Out, neutral paralysis interruption, bounded opponent-build sensitivity and same-response coaching contrasts are implemented. See [[Replay Decision Scenarios]], [[Decision Coverage Audit]] and [[UI Design]]. The frozen inference and prospective holdout are unchanged. Next: broaden supported catalog/actions, dynamic turn ordering and browser verification.
+
+**Follow-up:** Verified Latias/Latios review catalog and neutral dynamic
+Tailwind are now supported. On the unchanged historical sample, paired
+availability is 18/199, up from 11/199 before this work; sensitivity is
+86/199, and all 45 tested earlier prefixes match. The next major gaps
+are broader catalog support, dynamic imported-build mechanics, actual
+legal-action reconstruction and browser/device validation.
