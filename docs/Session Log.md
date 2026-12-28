@@ -621,3 +621,17 @@ updated: 2026-12-25
   December 28. No holdout outcomes evaluated, AWS changes, new services,
   or probability retraining. Continue expanding catalog coverage and
   dynamic action ordering independently of the sealed models.
+
+## December 28 — review catalog follow-up
+
+- Verified exact Latias, Latios, their Mega forms, Mega Stones and
+  two signature moves against Champions-specific sources and the pinned
+  reference. A separate fixed review overlay leaves the sealed catalog
+  untouched. Conditional signature damage is supported; unmodeled
+  secondaries stay excluded from paired actions. See [[Mechanics Review]].
+- 213/213 JavaScript integration/frontend tests passed, including three
+  catalog tests. Twelve real-model uploads preserved identical nonmechanics
+  payloads. Seal verified (4/34 receipts, none due on Dec 28).
+- Fixed historical audit: 17/199 paired, 86/199 sensitivity, 212 attack
+  comparisons; 44/44 prefix checks matched. Missing-catalog declines
+  fell from 33 to 23. Still no validation of strategic action quality.

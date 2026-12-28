@@ -126,3 +126,21 @@ when known Klutz or Magic Room disables the item. No legal action, redirection,
 accuracy, protection, HP-sensitive actual damage or outcome prediction is certified.
 The new calculations do not alter the probability model. Reference-parity and
 synthetic regression tests are not live-game validation.
+
+## Review-only catalog expansion (December 28)
+
+The frozen Champions and matchup-model catalogs remain unchanged. A finite
+local overlay adds Latias, Latios, both Mega forms, Latiasite, Latiosite,
+Mist Ball and Luster Purge from the pinned reference, checked against
+Champions-specific metadata. Generation 0 Stat Point calculations and
+mechanics are preserved. Levitate, compatible Mega-form imports and static
+signature move damage ranges are tested. The signature moves still have
+unmodeled stat-drop secondaries and are not added to the paired fixed-hit
+allowlist. Soul Dew and other unverified or unsupported entries remain
+unknown. No blanket fallback to another generation.
+
+Sources: [M-D Pokédex](https://gamewith.ai/pokemon-champions/en/pokemon?reg=md),
+[Latias Mega](https://championsbattledata.com/pokemon/latias-mega/),
+[Latios Mega](https://championsbattledata.com/pokemon/latios-mega/),
+[Mist Ball](https://www.serebii.net/attackdex-champions/mistball.shtml) and
+[Luster Purge](https://www.serebii.net/attackdex-champions/lusterpurge.shtml).

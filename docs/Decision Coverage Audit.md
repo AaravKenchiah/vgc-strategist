@@ -132,3 +132,12 @@ Elapsed time 48.50s, not a controlled performance benchmark. Prefix
 checks include all paired turns, midpoint turns and at most one additional
 sensitivity turn per game if needed. Neither coverage nor prefix equality
 establishes correctness of strategic choices or probability calibration.
+
+## December 28 review-only catalog follow-up
+
+The same fixed historical sample with the verified Latias/Latios local
+overlay gives 145/199 evidence turns, 17/199 paired turns (BO1 1, BO3 16),
+86/199 sensitivity turns (BO1 21, BO3 65) and 212 sensitivity comparisons.
+Missing-catalog declines dropped from 33 to 23; all 44 prefix checks
+matched, including 17 paired and 32 sensitivity cases. Elapsed 43.17s
+(not a controlled benchmark). No model catalog or holdout data changed.
