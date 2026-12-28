@@ -44,6 +44,7 @@ JOINT_REASONS = {
     "A possible spread recipient lacks supported target-specific damage; no partial assumption.": "unsupported_spread_damage",
     "A candidate Helping Hand lacks supported boosted recipient damage; no partial assumption.": "unsupported_support_damage",
     "At least one living active Pokémon has no supported conditional attack, Protect, Helping Hand or verified reserve switch.": "actor_has_no_supported_action",
+    "At least one living active Pokémon has no supported conditional attack, Protect, Helping Hand, Tailwind or verified reserve switch.": "actor_has_no_supported_action",
     "Conditional scenario exceeded the replay transition cap; no partial result.": "scenario_budget",
     "Fewer than two supported paired choices are known for the selected side.": "fewer_than_two_own_choices",
     "No supported paired opponent response is known before the turn.": "missing_opponent_choices",
@@ -72,9 +73,15 @@ ACTOR_REASON_PREFIXES = {
     "Recorded paralysis": "conditional_paralysis",
     "Fake Out first-action entry": "unverified_first_action_entry",
     "Helping Hand target status-move": "uncertain_ally_target",
+    "Tailwind requires a known living actor": "no_living_setter",
+    "Tailwind side/field context": "unsupported_recorded_effect_context",
+    "Tailwind is already recorded active": "unmodeled_tailwind_refresh",
+    "Neutral Tailwind requires an ordinary priority": "uncertain_support_priority",
     "Earlier directed Encore/Disable/Torment": "possible_move_lock",
     "Earlier Imprison": "possible_imprison",
     "Move is absent": "missing_move_catalog",
+    "Reported active Assault Vest prevents selecting Helping Hand": "assault_vest_blocks_support",
+    "Reported active Assault Vest prevents selecting Tailwind": "assault_vest_blocks_support",
     "Reported active Assault Vest": "assault_vest_blocks_protect",
     "Assault Vest may": "possible_assault_vest_restriction",
     "Earlier directed Taunt": "possible_taunt",
@@ -172,6 +179,16 @@ def count_turn(row, counts):
         counts["joint_non_spread_budget_fallback_turns"]+=int(e.get("budget_fallback")=="non_spread")
         counts["joint_bounded_diverse_budget_fallback_turns"]+=int(e.get("budget_fallback")=="bounded_diverse")
         counts["joint_withheld_incomplete_spread_candidates"]+=e.get("withheld_spread_candidates",0)
+        # Closed predicate: do not collect action identities or strings beyond
+        # the known support move names; count a physical turn only once.
+        def has_tailwind(actions):
+            return any(a.get("kind")=="support" and a.get("move")=="Tailwind" for a in actions)
+        if any(r.get("dynamic_order") is True for c in joint.get("choices",[]) for r in c.get("responses",[])):
+            counts["joint_dynamic_order_turns"]+=1
+        if any(has_tailwind(c.get("your_actions",[])) or
+               any(has_tailwind(r.get("opponent_actions",[])) for r in c.get("responses",[]))
+               for c in joint.get("choices",[])):
+            counts["joint_tailwind_included_turns"]+=1
     if SENSITIVITY_KEY in row:
         sens=row[SENSITIVITY_KEY]
         if type(sens.get("available")) is not bool or sens.get("mode")!="opponent-build-sensitivity-v1":
@@ -200,6 +217,8 @@ def count_turn(row, counts):
             counts["action_source:"+source]+=1
             if status=="conditional":
                 counts["conditional_action_kind:"+kind]+=1
+                if kind=="support" and action.get("move") in ("Tailwind","Helping Hand"):
+                    counts["conditional_support:"+action["move"]]+=1
             if status in ("unsupported","blocked"):
                 reasons={action_reason(r) for r in action.get("reasons",[])}
                 for reason in reasons:

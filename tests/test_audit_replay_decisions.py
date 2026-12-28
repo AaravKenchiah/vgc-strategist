@@ -120,6 +120,22 @@ class DecisionAuditTests(unittest.TestCase):
             "reason":"At least one living active Pokémon has no supported conditional direct attack, Protect or verified reserve switch."}},counts)
         self.assertEqual(counts["joint_unavailable:actor_has_no_supported_action"],1)
 
+    def test_tailwind_included_turn_counts_once_and_support_names_closed(self):
+        tailwind={"kind":"support","move":"Tailwind","status":"conditional","source":"team sheet"}
+        row={"action_evidence":{"available":True,"mode":"preturn-conditional-evidence","actors":[
+                 {"actions":[tailwind,{"kind":"support","move":"private marker","status":"conditional"}],
+                  "unsupported_moves":[],"reserve_evidence":[]}]},
+             "joint_scenarios":{"available":True,"mode":"replay-neutral-joint-v1",
+                  "enumeration":{"own_included":2,"opponent_included":1,"omitted_own":0,"omitted_opponent":0},
+                  "choices":[{"your_actions":[tailwind],"responses":[{"opponent_actions":[tailwind],"dynamic_order":True}]},
+                             {"your_actions":[tailwind],"responses":[]}]}}
+        counts=Counter()
+        count_turn(row,counts)
+        self.assertEqual(counts["joint_tailwind_included_turns"],1)
+        self.assertEqual(counts["joint_dynamic_order_turns"],1)
+        self.assertEqual(counts["conditional_support:Tailwind"],1)
+        self.assertNotIn("private marker",str(counts))
+
     def test_joint_result_requires_evidence_and_counts_profiles(self):
         result={"action_evidence":{"available":True,"mode":"preturn-conditional-evidence","actors":[]},
                 "joint_scenarios":{"available":True,"mode":"replay-neutral-joint-v1",

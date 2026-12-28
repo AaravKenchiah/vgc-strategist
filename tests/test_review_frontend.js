@@ -1804,3 +1804,32 @@ test("paralysis labels distinguish possible move interruption from a switch and 
   assert.doesNotMatch(boardText(choices[1]),/Paralysis: possible move interruption/);
   assert.match(el("coach-example-scope").textContent,/Recorded paralysis supplies possible move interruption or execution branches without odds/);
 });
+
+test("Tailwind labels side targets and conditional dynamic ordering without assigning Pokémon recipients",()=>{
+  const {evaluate:run,getElementById:el}=frontend();
+  run(`report={perspective:"p2",probability_model:{available:false}};
+    const a=(slot,move,target)=>({kind:move==="Tailwind"?"support":"protect",slot,actor_id:slot,move,...(target?{target_side:target}:{})});
+    const your=[a("p2a","Tailwind","p2"),a("p2b","Protect")], opp=[a("p1a","Tailwind","p1"),a("p1b","Protect")];
+    const r={opponent_choice_id:"opposing",opponent_actions:opp,hp_exchange:{min:0,max:1},ko_exchange:{min:0,max:0},dynamic_order:true,feasible_move_orders:[["p2b","p1b","p2a","p1a"],["p2b","p1b","p1a","p2a"]],resolved_support:[
+      {slot:"p2a",move:"Tailwind",target_side:"p2"},{slot:"p1a",move:"Tailwind",target_side:"p1"}]};
+    const j={mode:"replay-neutral-joint-v1",available:true,roster:[
+      {id:"p2a",slot:"p2a",species:"Salamence",speed:{min:120,max:120},speed_with_tailwind:240},{id:"p2b",slot:"p2b",species:"Primarina"},{id:"p1a",slot:"p1a",species:"Whimsicott"},{id:"p1b",slot:"p1b",species:"Heatran"}
+    ],choices:[{your_actions:your,responses:[r]},{your_actions:[a("p2a","Protect"),a("p2b","Protect")],responses:[r]}]};
+    const t={turn:2,mechanics:{joint_scenarios:j,action_evidence:{mode:"preturn-conditional-evidence",actors:[
+      {slot:"p2a",species:"Salamence",actions:[{...your[0],status:"conditional",source:"imported team"}]},
+      {slot:"p1a",species:"Whimsicott",actions:[{...opp[0],status:"conditional",source:"earlier observed"}]}
+    ]}}};renderJointScenarios(t);renderCoach(t);`);
+  const scenarios=boardText(el("joint-choices")),evidence=boardText(el("joint-evidence-list"));
+  assert.match(scenarios,/Salamence \(A\) · Tailwind → your side/);
+  assert.match(scenarios,/Whimsicott \(A\) · Tailwind → opposing side/);
+  assert.match(scenarios,/Conditional side support; if executed, may change remaining same-priority action order/);
+  assert.match(scenarios,/P2A → Your side · Tailwind side support \(not a Pokémon target\).*not guaranteed activation/);
+  assert.match(scenarios,/P1A → Opposing side · Tailwind side support/);
+  assert.match(scenarios,/Conditional dynamic speed order · 2 included scheduled orders.*may include skipped actions and do not establish which moves execute/);
+  assert.match(boardText(el("joint-roster-list")),/Conditional speed with Tailwind: 240 \(not guaranteed activation\)/);
+  assert.doesNotMatch(scenarios,/Tailwind recipient|Tailwind.*Conditional allied support/);
+  assert.match(evidence,/Tailwind → your side.*Tailwind → opposing side/);
+  assert.match(el("coach-example").textContent,/Whimsicott · Tailwind → opposing side/);
+  assert.match(boardText(el("coach-contrast")),/Salamence · Tailwind → your side/);
+  assert.match(el("coach-example-scope").textContent,/Tailwind may change the order of remaining same-priority actions if it executes; activation is not guaranteed/);
+});

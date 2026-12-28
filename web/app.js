@@ -509,6 +509,10 @@ function renderRoster(){
 const COACH_KNOWN_SOURCES=new Set(["imported team","team sheet","earlier observed"]);
 // Compare only profiles with matching response identity AND opposing actions.
 // Report-order selection is independent of the simulated outcome metrics.
+function supportSideTarget(action,perspective){
+  return action?.kind==="support"&&["p1","p2"].includes(action.target_side)?
+    (action.target_side===perspective?"your side":"opposing side"):null;
+}
 function jointCoachExample(joint,own){
   if(!joint?.available||!supportedJointMode(joint.mode))return null;
   const roster=Array.isArray(joint.roster)?joint.roster:[], other=own==="p1"?"p2":"p1";
@@ -524,7 +528,8 @@ function jointCoachExample(joint,own){
       if(!actor)return null;
       if(a.kind==="switch"){const entrant=name(a.entrant_id);return entrant?actor+" switches to "+entrant:null;}
       const slots=Array.isArray(a.target_slots)&&a.target_slots.length?a.target_slots:a.target_slot?[a.target_slot]:[];
-      const target=slots.length?" → "+slots.map(slot=>"slot "+slot.toUpperCase()).join(" + "):"";
+      const targetSide=supportSideTarget(a,own);
+      const target=targetSide?" → "+targetSide:slots.length?" → "+slots.map(slot=>"slot "+slot.toUpperCase()).join(" + "):"";
       return a.move?actor+" · "+a.move+target:null;
     });
     return labels.every(Boolean)?{keys,labels,actions:sorted}:null;
@@ -535,6 +540,8 @@ function jointCoachExample(joint,own){
   const paralysisScope=actions=>actions.some(a=>a.kind!=="switch"&&roster.some(r=>r.paralyzed===true&&(a.actor_id?r.id===a.actor_id:r.slot===a.slot)))?
     " Recorded paralysis supplies possible move interruption or execution branches without odds.":"";
 
+  const tailwindScope=actions=>actions.some(a=>a?.kind==="support"&&a.move==="Tailwind"&&supportSideTarget(a,own))?
+    " Conditional Tailwind may change the order of remaining same-priority actions if it executes; activation is not guaranteed.":"";
   const choices=(joint.choices||[]).map(c=>({choice:c,own:profile(c?.your_actions,own)})).filter(c=>c.own);
   let comparison=null;
   for(const [i,first] of choices.entries()){
@@ -559,14 +566,14 @@ function jointCoachExample(joint,own){
     const {first,second,left,right,opponent}=comparison;
     return {type:"Same-response paired comparison",text:"Shared hypothetical opposing response: "+opponent.labels.join(" + "),
       contrast:[{label:first.own.labels.join(" + "),text:metrics(left)},{label:second.own.labels.join(" + "),text:metrics(right)}],
-      scope:"One included opposing response, under "+assumptions+". Pairs selected in report order, preferring a one-slot change, not by outcomes. Net = opposing loss minus your loss. Envelopes are not probabilities, a ranking, or a prediction of the opponent's choice."+paralysisScope([...first.own.actions,...second.own.actions,...opponent.actions]),
+      scope:"One included opposing response, under "+assumptions+". Pairs selected in report order, preferring a one-slot change, not by outcomes. Net = opposing loss minus your loss. Envelopes are not probabilities, a ranking, or a prediction of the opponent's choice."+paralysisScope([...first.own.actions,...second.own.actions,...opponent.actions])+tailwindScope([...first.own.actions,...second.own.actions,...opponent.actions]),
       question:"What changes when comparing these two pairs against the same opposing response? Consider other included responses and unresolved legal choices before judging the turn.",target:"joint-panel"};
   }
   const first=choices[0];if(!first)return null;
   const hp=first.choice.across_supplied_responses?.hp_exchange,ko=first.choice.across_supplied_responses?.ko_exchange;
   const outcomes=(validExchange(hp)?" Net HP exchange: "+jointRange(hp,"HP",true)+".":"")+(validExchange(ko)?" Net KO exchange: "+jointRange(ko,"Pokémon",true)+".":"");
   return {type:"Included paired-action example",text:first.own.labels.join(" + "),
-    scope:"First included pair in report order under "+assumptions+"."+outcomes+(first.own.actions.some(a=>a.conditional_flinch===true)?" Conditional Fake Out flinch requires a positive hit before the target acts, assuming no flinch immunity.":"")+" No aligned second profile to compare. Check the limited opposing responses; extrema are not probabilities. This is not a recommendation."+paralysisScope([...first.own.actions,...(first.choice.responses||[]).flatMap(r=>r.opponent_actions||[])]),
+    scope:"First included pair in report order under "+assumptions+"."+outcomes+(first.own.actions.some(a=>a.conditional_flinch===true)?" Conditional Fake Out flinch requires a positive hit before the target acts, assuming no flinch immunity.":"")+" No aligned second profile to compare. Check the limited opposing responses; extrema are not probabilities. This is not a recommendation."+paralysisScope([...first.own.actions,...(first.choice.responses||[]).flatMap(r=>r.opponent_actions||[])])+tailwindScope([...first.own.actions,...(first.choice.responses||[]).flatMap(r=>r.opponent_actions||[])]),
     question:"Review this pair against another included pair and inspect their response-specific outcomes. Switch recipients and opposing responses are hypothetical, not guaranteed.",target:"joint-panel"};
 }
 function coachComparison(t,focusSlots){
@@ -1162,7 +1169,8 @@ function renderJointEvidence(evidence,hasJoint,perspective){
       const box=el("div",undefined,"move-option");
       const name=action.kind==="switch"?"Switch to "+action.entrant_species:action.move||human(action.kind);
       const slots=["attack","support"].includes(action.kind)?(Array.isArray(action.target_slots)&&action.target_slots.length?action.target_slots:action.target_slot?[action.target_slot]:[]):[];
-      const target=slots.length?" → "+slots.map(slot=>(bySlot.get(slot)||slot)+" ("+slot.toUpperCase()+")").join(" + "):"";
+      const targetSide=supportSideTarget(action,perspective);
+      const target=targetSide?" → "+targetSide:slots.length?" → "+slots.map(slot=>(bySlot.get(slot)||slot)+" ("+slot.toUpperCase()+")").join(" + "):"";
       box.append(el("strong",name+target),el("p",(label[action.status]||"Unresolved candidate")+" · "+action.source,"hint"));
       for(const reason of action.reasons||[])box.append(el("p",reason,"hint"));
       card.append(box);
@@ -1254,6 +1262,7 @@ function renderJointScenarios(t,requested=null){
     if(mon.slot===null&&Number.isInteger(mon.last_seen_turn))box.append(el("p","Previously observed reserve · last seen turn "+mon.last_seen_turn+(Number.isInteger(mon.switched_out_turn)?" · switched out turn "+mon.switched_out_turn:""),"hint"));
     box.append(el("p","Starting scenario HP: "+mon.hp+" / "+mon.max_hp+(Number.isFinite(mon.hp_fraction)?" · replay "+percent(mon.hp_fraction):"")));
     if(mon.speed)box.append(el("p","Conditional speed: "+jointRange(mon.speed),"hint"));
+    if(Number.isFinite(mon.speed_with_tailwind))box.append(el("p","Conditional speed with Tailwind: "+mon.speed_with_tailwind+" (not guaranteed activation)","hint"));
     if(mon.paralyzed===true)box.append(el("p","Scenario paralysis: "+(mon.slot?"recorded":"earlier observed")+" · speed already adjusted; attempted moves may proceed or be interrupted, without odds. Switches are unaffected.","hint"));
     rosterList.append(box);
   }
@@ -1263,7 +1272,8 @@ function renderJointScenarios(t,requested=null){
     const actor=monLabel(a.actor_id,a.slot);
     if(a.kind==="switch")return actor+" switches to "+monLabel(a.entrant_id);
     const slots=Array.isArray(a.target_slots)&&a.target_slots.length?a.target_slots:a.target_slot?[a.target_slot]:[];
-    const target=slots.length?" → "+slots.map(slot=>monLabel(undefined,slot)+" (starting occupant of "+slot.toUpperCase()+")").join(" + "):"";
+    const targetSide=supportSideTarget(a,perspective);
+    const target=targetSide?" → "+targetSide:slots.length?" → "+slots.map(slot=>monLabel(undefined,slot)+" (starting occupant of "+slot.toUpperCase()+")").join(" + "):"";
     return actor+" · "+(a.move||(a.kind==="protect"?"Protect":human(a.kind)))+target;
   }
   function actionList(actions){
@@ -1275,7 +1285,9 @@ function renderJointScenarios(t,requested=null){
       if(Number.isFinite(a.effective_priority))notes.push("conditional priority "+formatPriority(a.effective_priority));
       if(a.kind!=="switch"&&(byId.get(a.actor_id)||bySlot.get(a.slot))?.paralyzed===true)notes.push("Paralysis: possible move interruption or execution, not weighted");
       if(a.kind==="protect"&&Array.isArray(a.success_outcomes))notes.push("included Protect branches: "+a.success_outcomes.map(x=>x?"success":"failure").join(" / "));
-      if(a.kind==="support")notes.push("Conditional allied support; activation and effect depend on the response");
+      if(a.kind==="support")notes.push(a.move==="Tailwind"&&supportSideTarget(a,perspective)?
+        "Conditional side support; if executed, may change remaining same-priority action order (not guaranteed activation)":
+        "Conditional allied support; activation and effect depend on the response");
       if(a.conditional_flinch===true)notes.push("Conditional "+(a.entry_scope==="recorded replacement"?"first-action-after-recorded-replacement":"opening-turn")+" flinch on positive damage before the target acts, assuming no flinch immunity");
       if(notes.length)item.append(el("p",notes.join(" · "),"hint"));
       list.append(item);
@@ -1310,6 +1322,10 @@ function renderJointScenarios(t,requested=null){
       r.append(rs);
       const rb=el("div",undefined,"joint-response-body");
       rb.append(actionList(response.opponent_actions),exchanges(response.hp_exchange,response.ko_exchange));
+      if(response.dynamic_order===true){
+        const count=Array.isArray(response.feasible_move_orders)?response.feasible_move_orders.length:null;
+        rb.append(el("p","Conditional dynamic speed order"+(count!==null?" · "+count+" included scheduled orders":"")+". Orders may include skipped actions and do not establish which moves execute.","hint"));
+      }
       const sides=el("div",undefined,"joint-side-metrics");
       for(const side of [perspective,opposite]){
         const v=response.by_side?.[side];if(!v)continue;
@@ -1322,7 +1338,12 @@ function renderJointScenarios(t,requested=null){
         routing.append(el("summary","Target routing after switch choices"),el("p","Assignments are hypothetical; they do not guarantee a hit or action execution.","hint"));
         const list=el("ul");
         for(const a of response.active_slots||[])list.append(el("li",a.slot.toUpperCase()+" · "+monLabel(a.recipient_id)));
-        for(const a of response.resolved_support||[])if(a?.slot&&a.target_slot)list.append(el("li",a.slot.toUpperCase()+" → "+a.target_slot.toUpperCase()+" · "+(a.move||"Support")+" recipient "+monLabel(a.recipient_id)+" · hypothetical assignment, not guaranteed activation"));
+        for(const a of response.resolved_support||[]){
+          if(!a?.slot)continue;
+          if(a.move==="Tailwind"&&["p1","p2"].includes(a.target_side)){
+            list.append(el("li",a.slot.toUpperCase()+" → "+sideLabel(a.target_side)+" · Tailwind side support (not a Pokémon target) · remaining same-priority action order may change if it executes; hypothetical assignment, not guaranteed activation"));
+          }else if(a.target_slot)list.append(el("li",a.slot.toUpperCase()+" → "+a.target_slot.toUpperCase()+" · "+(a.move||"Support")+" recipient "+monLabel(a.recipient_id)+" · hypothetical assignment, not guaranteed activation"));
+        }
         for(const a of response.resolved_attacks||[]){
           const rolls=(a.damage_outcomes||[]).filter(Number.isFinite);
           const helped=(a.damage_outcomes_with_helping_hand||[]).filter(Number.isFinite);
