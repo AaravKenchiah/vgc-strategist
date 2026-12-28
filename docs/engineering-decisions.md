@@ -391,3 +391,30 @@ The historical sample still has two paired-scenario turns.
 The collector status command verifies the private frozen seal and completed
 source checkpoints without writing, making network requests or scoring outcomes.
 The fixed collection schedule and single-use evaluation remain unchanged.
+
+### Unresolved recorded effects are not absence
+
+Keep an independent optional mechanics-only context tracker outside the
+frozen parser and model features. Track scoped persistent effects and observed
+temporary effects with conservative lifetime boundaries; withhold conditional
+damage, effective priority, speed, action evidence and pairs when context is
+incomplete. Factual species and recorded events remain visible. This guard
+cannot recover hidden or entirely omitted effects.
+
+### Conditional fixed-hit expansion and terrain
+
+Extend only the replay-linked neutral paired engine with explicitly
+allowlisted attacks. Optional secondary effects are conditioned on no proc;
+include a distinct no-damage miss outcome for selected inaccurate moves.
+Do not infer outcome probabilities or propagate unmodeled stat/status/flinch
+changes. Use pinned calculator terrain interactions for each original and
+hypothetical switched recipient. No change to frozen model features.
+
+### Guarded prospective evaluation workflow
+
+Keep frozen evaluation code and its seal unchanged. Add an operational
+wrapper in the collector that requires all 34 source receipts and adjacent
+context close, serializes evaluation against collection, and passes only
+those exact source paths to the frozen evaluator. The legacy evaluator is
+not hardened until after the prospective window; the wrapper is the
+required workflow, not a security boundary.

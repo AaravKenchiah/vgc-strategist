@@ -500,3 +500,31 @@ updated: 2026-12-25
   absent, cloud Chrome cannot reach loopback, and WebKitGTK has no display.
   Verify responsive layout, sprite alignment/animation, keyboard/focus,
   actual profile persistence and frame timings in a real desktop/mobile browser.
+
+## 2026-12-28 | QA remediation and prospective collection
+
+- Website: reset stale matched-roster state on submission/failure, add a
+  nonmodal base-stat inspector fallback, and recompute only changed playback
+  descriptors (one slot on a single-slot change, two on a swap). Full snapshot
+  reconciliation unchanged. Actual browser rendering and FPS remain unverified.
+- Mechanics: track unresolved recorded effects independently of the frozen
+  parser; withhold conditional calculations while context is incomplete.
+  Add 26 explicit direct attacks, four terrains, selected miss branches and
+  switched-target terrain calculations. The bounded comparison is conditional
+  and does not grade moves or claim legal-action completeness.
+- Same historical audit: 139/199 conditional evidence, 7/199 joint scenarios
+  (0 BO1, 7 BO3), up from 136 and 2 respectively. All 24 middle-turn prefixes
+  matched; none of those prefixes had joint scenarios. Historical coverage,
+  not independent accuracy.
+- Regression: 155/155 JavaScript tests; 157 Python discovered, 152 passed
+  (including Spark), five PostgreSQL integration tests skipped. Twelve live
+  loopback model/replay format/perspective checks passed; adding mechanics
+  did not alter model probabilities.
+- Prospective collection: verified the private seal, collected Dec 26 UTC
+  adjacent context and Dec 27 UTC first scored-window day, each 20 BO1 and
+  20 BO3 records. Four of 34 receipts complete, none due, 30 future. No outcomes
+  parsed or scored. Added the guarded evaluate workflow; early invocation
+  rejected. The sealed legacy entry point remains technically callable.
+  Final context closes Jan 12 UTC; no evaluation yet.
+- No cloud resources changed. Browser and PostgreSQL verification remain
+  outstanding.

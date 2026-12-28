@@ -63,6 +63,19 @@ common unsupported field/move mechanics and actual browser visual/performance
 verification. The private model seal remains intact; read-only prospective
 collection readiness checks are available. See [[Session Log]].
 
+## December 28 checkpoint
+
+QA fixes reset stale team-match status, provide a nonmodal stat-inspector
+fallback, and reduce intermediate playback descriptor work. A separate
+mechanics timeline now tracks unresolved recorded effects and withholds
+conditional calculations while incomplete, without modifying the frozen
+model parser. Replay scenarios support additional direct attacks, conditional
+no-secondary-proc damage, supported miss branches, and four terrains.
+Historical paired-action coverage rose to 7/199; the engine still does not
+evaluate every legal action or grade moves. The guarded prospective evaluation
+command requires all 34 verified checkpoints. Visual browser performance still
+needs verification.
+
 ## Planned scope
 
 - Completed replay upload and player perspective selection, public turn timeline, event evidence and review opportunities.

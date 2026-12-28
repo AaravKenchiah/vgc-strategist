@@ -49,3 +49,27 @@ This is a targeted read-only invariance check, not a proof of leakage absence in
 After adding hypothetical earlier-observed reserve switches, rerunning the exact historical audit on the same 24 games and 199 turns took 27.07 seconds (not a controlled performance benchmark). Conditional evidence coverage remained 49 BO1 and 87 BO3 turns; paired scenarios remained 0 BO1 and 2 BO3 turns. All 24 middle-turn prefix checks still matched, including the one available joint result. No coverage gain was demonstrated by this sample.
 
 The main remaining paired-scenario declines were unsupported field effects (64 turns across formats), missing conditional pre-turn evidence (63), an actor without supported action (43), missing catalog form/species (19), missing HP (4), and fewer than two own choices (4). These counts are exclusive per-turn stop reasons, not a causal attribution of all mechanics limitations. Add commonly occurring field/move mechanics with parity tests before broadening or ranking simulated decisions.
+
+## December 28 guarded mechanics and move expansion rerun
+
+The same 24 historical games and 199 turns were re-audited after adding 26
+explicit moves, terrain handling, selected miss branches, and the independent
+guard for unresolved recorded effects. Elapsed time 39.64 seconds (not a
+controlled performance benchmark).
+
+| Measure | BO1 | BO3 | Total |
+|---|---:|---:|---:|
+| Conditional action evidence | 55/109 | 84/90 | 139/199 |
+| Joint scenarios | 0/109 | 7/90 | 7/199 |
+| Middle-turn prefix equality | 12/12 | 12/12 | 24/24 |
+
+Paired coverage increased from 2 to 7 turns (3.5% of this sample). None of
+the selected middle-turn prefixes had paired scenarios in this run; equality
+checks therefore did not validate an available joint result. The leading
+exclusive stop reasons were an actor without a supported action (82 turns),
+no conditional evidence (45), missing catalog species/form (27), unsupported
+field context (23), and unsupported status (8). Unresolved recorded effect
+context withheld action evidence on 28 BO1 and 62 BO3 turns (may overlap with
+stop reasons). This is more conservative, not necessarily more complete.
+No prospective logs, predictive accuracy, legal move ranking, or live-game
+parity were evaluated.
