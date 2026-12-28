@@ -347,13 +347,28 @@ test("conditional priority evidence distinguishes effective brackets, prevention
   assert.match(flatten(el("mechanics-order")),/No prevention identified by supported checks/);
 });
 
+test("mechanics shows new speed factors and withheld estimates without duplicating legacy explanations",()=>{
+  const {evaluate:run,getElementById:el}=frontend();
+  run(`report={perspective:"p1",mechanics:{available:true}};renderMechanics({turn:1,mechanics:{boards:[
+    {slot:"p1a",species:"Ludicolo",types:["Water","Grass"],base_stats:{spe:70},speed:{min:140,max:244},
+      speed_condition:{multiplier:2,reason:"Legacy Swift Swim"},
+      speed_modifiers:{available:true,modifiers:[{name:"Swift Swim",multiplier:2},{name:"Tailwind",multiplier:2},{name:"Paralysis",multiplier:.5}],paralysis:.5}},
+    {slot:"p2a",species:"Sneasler",types:["Fighting"],base_stats:{spe:120},speed:null,
+      speed_modifiers:{available:false,modifiers:[],reason:"Reported speed item may be suppressed; conditional speed withheld."}}
+  ],pairs:[],choices:[],incoming:[],observed_move_order:[]}});`);
+  const text=boardText(el("mechanics-stats"));
+  assert.match(text,/Conditional speed factors: Swift Swim ×2 · Tailwind ×2 · Paralysis ×0.5/);
+  assert.match(text,/Speed unavailable.*Speed withheld: Reported speed item may be suppressed/);
+  assert.doesNotMatch(text,/Legacy Swift Swim/);
+});
+
 test("replay joint scenarios distinguish paired choices, responses and neutral HP/KO envelopes",()=>{
   const {evaluate,getElementById:el}=frontend();
   evaluate(`report={perspective:"p1"};
     const env=(min,max=min)=>({min,max});
     const own=[{kind:"attack",slot:"p1a",actor_id:"p1a",move:"Close Combat",effective_priority:0,target_slot:"p2a"},
       {kind:"protect",slot:"p1b",actor_id:"p1b",move:"Protect",effective_priority:4,success_outcomes:[true,false]}];
-    const opponent=[{kind:"attack",slot:"p2a",actor_id:"p2a",move:"Earth Power",effective_priority:0,target_slot:"p1a"}];
+    const opponent=[{kind:"attack",slot:"p2a",actor_id:"p2a",move:"Heat Wave",effective_priority:0,target_slots:["p1a","p1b"]}];
     const response={opponent_choice_id:"r1",opponent_actions:opponent,hp_exchange:env(-20,50),ko_exchange:env(-1,1),
       by_side:{p1:{hp_lost:env(30,70),kos:env(0,1),active_alive:env(1,2)},p2:{hp_lost:env(10,120),kos:env(0,1),active_alive:env(1,2)}},
       remaining_hp:[{id:"p1a",side:"p1",max_hp:140,hp:env(70,110)}],distinct_hp_outcomes:5};
@@ -382,6 +397,7 @@ test("replay joint scenarios distinguish paired choices, responses and neutral H
   assert.match(flatten(first),/included Protect branches: success \/ failure/);
   const [, , , r1,r2]=first.children[1].children;
   assert.equal(r1.open,true);assert.equal(r2.open,false);
+  assert.match(flatten(r1),/Heat Wave → Sneasler.*starting occupant of P1A.*Primarina.*starting occupant of P1B/);
   assert.match(flatten(r1),/HP lost: 30 to 70 HP/);
   assert.match(flatten(r1),/Pokémon fainted: 0 to 1/);
   assert.match(flatten(r1),/Ending HP envelopes for this response/);
@@ -436,17 +452,19 @@ test("unavailable joint scenarios expose only labeled pre-turn candidate evidenc
     action_evidence:{mode:"preturn-conditional-evidence",available:true,assumptions:["No current-turn reveals"],
       actors:[{slot:"p2a",species:"Sneasler",ability_source:"imported",item_source:"unknown",
         actions:[{kind:"attack",move:"Close Combat",target_slot:"p1a",source:"imported team",status:"conditional",reasons:["PP unknown"]},
+          {kind:"attack",move:"Rock Slide",target_slots:["p1a","p1b"],source:"earlier observed",status:"conditional",reasons:["PP unknown"]},
           {kind:"protect",move:"Protect",source:"team sheet",status:"blocked",reasons:["Assault Vest restriction"]},
           {kind:"switch",entrant_species:"Primarina",source:"earlier observed reserve",status:"unsupported",reasons:["Trapping unknown"]}],
         unsupported_moves:[{move:"Fake Out",source:"earlier observed",reason:"Outside allowlist"}],
         reserve_evidence:[{species:"Primarina",hp_fraction:.8,switched_out_turn:3}]},
-        {slot:"p1a",species:"Heatran",actions:[],reserve_reason:"No reserve evidence"}]}}});`);
+        {slot:"p1a",species:"Heatran",actions:[],reserve_reason:"No reserve evidence"},{slot:"p1b",species:"Milotic",actions:[]}]}}});`);
   const flatten=n=>[n.textContent,...n.children.flatMap(flatten)].join(" ");
   assert.equal(el("joint-evidence").hidden,false);
   assert.equal(el("joint-choices").children.length,0);
   const text=flatten(el("joint-evidence-list"));
   assert.match(text,/Your Sneasler/);
   assert.match(text,/Close Combat → Heatran/);
+  assert.match(text,/Rock Slide → Heatran \(P1A\) \+ Milotic \(P1B\)/);
   assert.match(text,/Conditional candidate · imported team/);
   assert.match(text,/Conditionally blocked · team sheet/);
   assert.match(text,/Unsupported candidate · earlier observed reserve/);
@@ -1453,16 +1471,17 @@ test("conditional alternatives and detail links open the evidence disclosure wit
 test("turn coach prefers a relevant observed-hit Protect what-if without grading the decision",()=>{
   const {evaluate:run,getElementById:el}=frontend();
   run(`report={perspective:"p1",probability_model:{available:false}};
-    renderCoach({turn:7,events:[{kind:"faint",slot:"p1b",species:"Sneasler"}],review_points:[{category:"critical_hit_received",evidence:{slot:"p1b"}}],mechanics:{alternatives:{available:true,protection_checks:[
+    renderCoach({turn:7,events:[{kind:"faint",slot:"p1b",species:"Sneasler"}],review_points:[{category:"critical_hit_received",evidence:{slot:"p1b"}}],mechanics:{alternatives:{available:true,mode:"conditional-same-target",protection_checks:[
       {actor:"Salamence",actor_slot:"p1a",attacker:"Arcanine",move:"Flare Blitz",assumption:"If selectable and successful, the supported direct hit would be blocked."},
-      {actor:"Sneasler",actor_slot:"p1b",attacker:"Arcanine-Hisui",move:"Extreme Speed",observed_critical:true,assumption:"If legally selectable, activated before the hit and no bypass applied, the hit would be blocked."}
+      {actor:"Sneasler",actor_slot:"p1b",attacker:"Arcanine-Hisui",move:"Extreme Speed",observed_critical:true,scenarios:[{label:"Neutral scenario",normal:{min:40,max:50},critical:{min:60,max:75}}],assumption:"If legally selectable, activated before the hit and no bypass applied, the hit would be blocked."}
     ]}}});`);
   assert.match(el("coach-text").textContent,/Sneasler fainted.*critical hit/);
-  assert.match(el("coach-question").textContent,/supported defensive option.*critical-hit context/);
+  assert.match(el("coach-question").textContent,/Sneasler.*protection while its partner acted.*opponent could choose a different response/);
   assert.equal(el("coach-example-section").hidden,false);
   assert.equal(el("coach-example-title").textContent,"Protect what-if");
   assert.equal(el("coach-example").textContent,"Sneasler · Protect against Arcanine-Hisui's Extreme Speed (recorded critical hit)");
   assert.match(el("coach-example-scope").textContent,/If legally selectable.*no bypass/);
+  assert.match(el("coach-example-scope").textContent,/known before the turn.*retrospective.*ordinary hit 40.0–50.0%.*critical hit 60.0–75.0%/);
   assert.equal(el("coach-limit").hidden,true);
   assert.equal(el("coach-alternatives").href,"#alternative-panel");
   assert.doesNotMatch(el("coach-question").textContent+" "+el("coach-example").textContent,/should have|best move|misplayed/i);
@@ -1471,10 +1490,10 @@ test("turn coach prefers a relevant observed-hit Protect what-if without grading
 test("coach example shows same-target fixed-hit ranges in report order and actual neutral assumptions",()=>{
   const {evaluate:run,getElementById:el}=frontend();
   run(`report={perspective:"p2",probability_model:{available:false}};
-    renderCoach({turn:8,mechanics:{alternatives:{available:true,groups:[{actor:"Sneasler",actor_slot:"p2a",target:"Heatran",form:"current",scenario:"Neutral zero-SP scenario",candidates:[
-      {move:"Dire Claw",damage:{min:5,max:8}},
-      {move:"Close Combat",damage:{min:90,max:115},ally_risk:true},
-      {move:"Fake Out",damage:{min:2,max:4}}
+    renderCoach({turn:8,mechanics:{alternatives:{available:true,groups:[{actor:"Sneasler",actor_slot:"p2a",target:"Heatran",target_slot:"p1a",form:"current",scenario:"Neutral zero-SP scenario",candidates:[
+      {move:"Dire Claw",source:"imported team",damage:{min:5,max:8}},
+      {move:"Close Combat",source:"earlier observed",damage:{min:90,max:115},ally_risk:true},
+      {move:"Fake Out",source:"team sheet",damage:{min:2,max:4}}
     ]}]}}});`);
   assert.equal(el("coach-example-title").textContent,"Same-target damage example");
   assert.match(el("coach-example").textContent,/Dire Claw 5.0–8.0% vs Close Combat 90.0–115.0%/);
@@ -1483,15 +1502,51 @@ test("coach example shows same-target fixed-hit ranges in report order and actua
   assert.match(el("coach-example-scope").textContent,/Possible ally damage not calculated/);
 });
 
+test("coach compares an aligned recorded choice only to pre-turn known options and separates chance",()=>{
+  const {evaluate:run,getElementById:el}=frontend();
+  run(`report={perspective:"p1",probability_model:{available:false}};
+    renderCoach({turn:3,events:[{kind:"move",slot:"p1a",species:"Sneasler",move:"Close Combat",target_slot:"p2a"},{kind:"move",slot:"p2a",species:"Heatran",move:"Protect"}],
+      review_points:[{category:"critical_hit_received",explanation:"Critical hit."},{category:"missed_move",explanation:"A miss."}],
+      mechanics:{alternatives:{available:true,mode:"conditional-same-target",groups:[
+        {actor:"Sneasler",actor_slot:"p1a",target:"Heatran",target_slot:"p2a",form:"current",target_hp_fraction:.6,candidates:[
+          {move:"Mystery",source:"used this turn",damage:{min:100,max:130}},
+          {move:"Dire Claw",source:"earlier observed",damage:{min:15,max:25},threshold:"below"},
+          {move:"Close Combat",source:"imported team",damage:{min:70,max:90},threshold:"at_or_above"}
+        ]}
+      ]}}});`);
+  assert.equal(el("coach-recorded").hidden,false);
+  assert.match(el("coach-recorded-text").textContent,/Sneasler used Close Combat → opponent slot A/);
+  assert.doesNotMatch(el("coach-recorded-text").textContent,/Protect/);
+  assert.equal(el("coach-risk").hidden,false);
+  assert.match(el("coach-risk-text").textContent,/Critical hit recorded.*Miss recorded.*do not grade/);
+  assert.equal(el("coach-example-title").textContent,"Recorded choice vs known option");
+  assert.match(el("coach-example").textContent,/Close Combat.*recorded choice.*vs Dire Claw/);
+  assert.doesNotMatch(el("coach-example").textContent,/Mystery/);
+  assert.match(el("coach-example-scope").textContent,/starting occupant, not necessarily the actual recipient.*60.0%.*Accuracy/);
+  assert.match(el("coach-question").textContent,/Compare Close Combat and Dire Claw/);
+  run(`renderCoach({turn:4,events:[],mechanics:{alternatives:{available:true,groups:[{actor:"Sneasler",actor_slot:"p1a",target:"Heatran",target_slot:"p2a",candidates:[
+    {move:"Dire Claw",source:"earlier observed",damage:{min:1,max:2}},
+    {move:"Dire Claw",source:"team sheet",damage:{min:1,max:2}},
+    {move:"Close Combat",source:"used this turn",damage:{min:20,max:30}},
+    {move:"Protect",damage:{min:0,max:0}}
+  ]}]}}});`);
+  assert.equal(el("coach-example-section").hidden,true);
+  assert.equal(el("coach-recorded").hidden,true);
+  assert.equal(el("coach-risk").hidden,true);
+  assert.equal(el("coach-recorded-text").textContent,"");
+  assert.equal(el("coach-risk-text").textContent,"");
+});
+
 test("coach paired example distinguishes switches and target slots, then clears when unavailable",()=>{
   const {evaluate:run,getElementById:el}=frontend();
   run(`report={perspective:"p1",probability_model:{available:false}};
     renderCoach({turn:9,mechanics:{joint_scenarios:{available:true,mode:"replay-neutral-joint-v1",roster:[
       {id:"p1a",slot:"p1a",species:"Sneasler"},{id:"p1b",slot:"p1b",species:"Salamence"},{id:"reserve",slot:null,species:"Heatran"}
-    ],choices:[{your_actions:[{kind:"switch",actor_id:"p1a",slot:"p1a",entrant_id:"reserve"},{kind:"attack",actor_id:"p1b",slot:"p1b",move:"Draco Meteor",target_slot:"p2a"}]}]}}});`);
+    ],choices:[{your_actions:[{kind:"switch",actor_id:"p1a",slot:"p1a",entrant_id:"reserve"},{kind:"attack",actor_id:"p1b",slot:"p1b",move:"Hyper Voice",target_slots:["p2a","p2b"]}],across_supplied_responses:{hp_exchange:{min:-20,max:40},ko_exchange:{min:-1,max:1}}}]}}});`);
   assert.equal(el("coach-example-title").textContent,"Included paired-action example");
-  assert.match(el("coach-example").textContent,/Sneasler switches to Heatran.*Salamence · Draco Meteor → slot P2A/);
+  assert.match(el("coach-example").textContent,/Sneasler switches to Heatran.*Salamence · Hyper Voice → slot P2A \+ slot P2B/);
   assert.match(el("coach-example-scope").textContent,/First included pair.*not a recommendation/);
+  assert.match(el("coach-example-scope").textContent,/Net HP exchange: −20 to \+40 HP.*Net KO exchange: −1 to \+1 Pokémon/);
   assert.equal(el("coach-alternatives").href,"#joint-panel");
   run(`renderCoach({turn:10,mechanics:{joint_scenarios:{available:false,reason:"Unsupported field effects"}}});`);
   assert.equal(el("coach-example-section").hidden,true);

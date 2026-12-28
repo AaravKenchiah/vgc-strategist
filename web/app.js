@@ -504,43 +504,88 @@ function renderRoster(){
   }
   $("roster-strips").hidden=total===0;
 }
-// One bounded example in report order, never a ranking or replay-derived
-// causal claim. Prefer the directly relevant protection check when available.
+// A compact comparison is evidence, not a best-action search. Show only
+// pre-turn move provenance (or a backend scenario mode with that contract).
+const COACH_KNOWN_SOURCES=new Set(["imported team","team sheet","earlier observed"]);
 function coachComparison(t,focusSlots){
   const alt=t.mechanics?.alternatives, joint=t.mechanics?.joint_scenarios;
+  const own=report.perspective, other=own==="p1"?"p2":"p1";
+  const ownMoves=(t.events||[]).filter(e=>e.kind==="move"&&e.slot?.startsWith(own));
+  const range=d=>Number.isFinite(d?.min)&&Number.isFinite(d?.max)&&d.min>=0&&d.max>=d.min;
+  const rangeText=d=>d.min.toFixed(1)+"–"+d.max.toFixed(1)+"%";
   if(alt?.available){
-    const checks=(alt.protection_checks||[]).filter(c=>c.actor&&c.attacker&&c.move&&c.assumption);
+    // Protect checks contain a retrospective opponent hit, but the option
+    // itself comes from the server's pre-turn known move filter.
+    const checks=alt.mode==="conditional-same-target"?(alt.protection_checks||[]).filter(c=>c.actor&&c.actor_slot?.startsWith(own)&&c.attacker&&c.move&&c.assumption):[];
     const protection=checks.find(c=>focusSlots.includes(c.actor_slot))||(!focusSlots.length?checks[0]:null);
-    const protectExample=c=>({type:"Protect what-if",text:c.actor+" · Protect against "+c.attacker+"'s "+c.move+(c.observed_critical?" (recorded critical hit)":""),scope:c.assumption,target:"alternative-panel"});
+    const protectExample=c=>{
+      const scenario=(c.scenarios||[]).find(s=>range(s.normal)&&range(s.critical));
+      const comparison=scenario?" "+(scenario.label||"Conditional scenario")+": ordinary hit "+rangeText(scenario.normal)+", critical hit "+rangeText(scenario.critical)+" of full HP.":"";
+      return {type:"Protect what-if",text:c.actor+" · Protect against "+c.attacker+"'s "+c.move+(c.observed_critical?" (recorded critical hit)":""),
+        scope:"Protect was known before the turn. The incoming hit is retrospective, not a prediction."+comparison+" "+c.assumption,
+        question:"Could "+c.actor+" use protection while its partner acted? Check selectability and the partner’s options; the opponent could choose a different response.",
+        target:"alternative-panel"};
+    };
     if(protection)return protectExample(protection);
-    const range=d=>Number.isFinite(d?.min)&&Number.isFinite(d?.max)&&d.min>=0&&d.max>=d.min;
-    const groups=(alt.groups||[]).filter(g=>g.actor&&g.target&&(g.candidates||[]).filter(c=>c.move&&range(c.damage)).length>=2);
-    const group=groups.find(g=>focusSlots.includes(g.actor_slot))||groups[0];
+    const candidates=g=>{
+      const seen=new Set();
+      return (g.candidates||[]).filter(c=>{
+        if(!c?.move||seen.has(c.move)||!COACH_KNOWN_SOURCES.has(c.source)||!range(c.damage))return false;
+        seen.add(c.move);return true;
+      });
+    };
+    const groups=(alt.groups||[]).filter(g=>g.actor&&g.actor_slot?.startsWith(own)&&g.target&&g.target_slot?.startsWith(other)&&candidates(g).length>=2);
+    // Match actual logged actor, species, named target slot and move only
+    // against current-form pre-turn scenarios. Never relabel a newly revealed
+    // move as an option the player could have compared from known evidence.
+    const usedMove=g=>g.form==="current"?ownMoves.find(e=>e.slot===g.actor_slot&&e.species===g.actor&&e.target_slot===g.target_slot&&candidates(g).some(c=>c.move===e.move&&c.spread!==true)):null;
+    const group=groups.find(g=>focusSlots.includes(g.actor_slot)&&usedMove(g))||groups.find(g=>usedMove(g))||groups.find(g=>focusSlots.includes(g.actor_slot))||groups[0];
     if(group){
-      const moves=group.candidates.filter(c=>c.move&&range(c.damage)).slice(0,2);
-      const values=moves.map(c=>c.move+" "+c.damage.min.toFixed(1)+"–"+c.damage.max.toFixed(1)+"%");
-      return {type:"Same-target damage example",text:group.actor+" → "+group.target+": "+values.join(" vs "),
-        scope:(group.form==="mega"?"Conditional Mega form. ":"")+(group.scenario?group.scenario+". ":"")+"Fixed-hit ranges as % of full target HP, in report order. No overall outcome, legal-action claim or move grade."+(moves.some(c=>c.ally_risk)?" Possible ally damage not calculated.":""),target:"alternative-panel"};
+      const used=usedMove(group), options=candidates(group);
+      const moves=used?[options.find(c=>c.move===used.move),options.find(c=>c.move!==used.move)]:options.slice(0,2);
+      const values=moves.map((c,i)=>c.move+" "+rangeText(c.damage)+(used&&i===0?" (recorded choice)":""));
+      const hp=Number.isFinite(group.target_hp_fraction)&&group.target_hp_fraction>=0&&group.target_hp_fraction<=1?percent(group.target_hp_fraction):null;
+      const bounds=hp?" Target displayed HP before turn: "+hp+".":" Displayed target HP unknown.";
+      const thresholdText={below:"below",overlap:"overlaps",at_or_above:"reaches"};
+      const thresholds=hp?moves.filter(c=>thresholdText[c.threshold]).map(c=>c.move+" "+thresholdText[c.threshold]+" displayed HP").join("; "):"";
+      return {type:used?"Recorded choice vs known option":"Same-target damage example",text:group.actor+" → "+group.target+": "+values.join(" vs "),
+        scope:(group.form==="mega"?"Conditional Mega form. ":"")+(group.scenario?group.scenario+". ":"")+"Fixed-hit ranges as % of full target HP."+(used?" Recorded choice listed first; the other option is in report order. Both ranges use the target slot’s starting occupant, not necessarily the actual recipient.":" In report order.")+bounds+(thresholds?" In this scenario: "+thresholds+".":"")+" Known sources: "+moves.map(c=>c.source).join(" / ")+". Accuracy, retaliation, switches and legal selection are unresolved; no overall outcome or move grade."+(moves.some(c=>c.spread)?" Spread ranges describe the named target only.":"")+(moves.some(c=>c.ally_risk)?" Possible ally damage not calculated.":""),
+        question:"Compare "+moves[0].move+" and "+moves[1].move+" on the starting target. Check damage, speed and the partner’s plan; damage alone cannot grade a decision.",
+        target:"alternative-panel"};
     }
     if(checks.length)return protectExample(checks[0]);
   }
   if(joint?.available&&joint.mode==="replay-neutral-joint-v1"){
-    const first=(joint.choices||[]).find(c=>c.your_actions?.length===2);
+    const first=(joint.choices||[]).find(c=>c.your_actions?.length===2&&c.your_actions.every(a=>a.slot?.startsWith(own)));
     if(first){
       const roster=joint.roster||[];
-      const name=(id,slot)=>roster.find(r=>r.id===id||slot&&r.slot===slot)?.species;
+      const name=(id,slot)=>roster.find(r=>id?r.id===id:slot&&r.slot===slot)?.species;
       const actions=first.your_actions.map(a=>{
         const actor=name(a.actor_id,a.slot);
         if(!actor)return null;
         if(a.kind==="switch"){
           const entrant=name(a.entrant_id);return entrant?actor+" switches to "+entrant:null;
         }
-        return a.move?actor+" · "+a.move+(a.target_slot?" → slot "+a.target_slot.toUpperCase():""):null;
+        return a.move?actor+" · "+a.move+(Array.isArray(a.target_slots)&&a.target_slots.length?" → "+a.target_slots.map(slot=>"slot "+slot.toUpperCase()).join(" + "):a.target_slot?" → slot "+a.target_slot.toUpperCase():""):null;
       });
-      if(actions.every(Boolean))return {type:"Included paired-action example",text:actions.join(" + "),scope:"First included pair in report order. Review its limited opposing responses and neutral scenario assumptions; not a recommendation.",target:"joint-panel"};
+      if(actions.every(Boolean)){
+        const hp=first.across_supplied_responses?.hp_exchange,ko=first.across_supplied_responses?.ko_exchange;
+        const validExchange=r=>Number.isFinite(r?.min)&&Number.isFinite(r?.max)&&r.min<=r.max;
+        const outcomes=(validExchange(hp)?" Net HP exchange: "+jointRange(hp,"HP",true)+".":"")+(validExchange(ko)?" Net KO exchange: "+jointRange(ko,"Pokémon",true)+".":"");
+        return {type:"Included paired-action example",text:actions.join(" + "),scope:"First included pair in report order under neutral assumptions."+outcomes+" Check the limited opposing responses; extrema are not probabilities. This is not a recommendation.",
+          question:"Review this pair against another included pair and inspect their response-specific outcomes. Switch recipients and opposing responses are hypothetical, not guaranteed.",
+          target:"joint-panel"};
+      }
     }
   }
   return null;
+}
+function coachRecordedActions(t){
+  const side=report.perspective;
+  return (t.events||[]).filter(e=>e.kind==="move"&&e.slot?.startsWith(side)&&e.species&&e.move).slice(0,2).map(e=>{
+    const target=/^p[12][ab]$/.test(e.target_slot||"")?" → "+(e.target_slot.startsWith(side)?"your":"opponent")+" slot "+e.target_slot.at(-1).toUpperCase():"";
+    return e.species+" used "+e.move+target;
+  });
 }
 function renderCoach(t,next){
   $("coach-turn").textContent="Turn "+t.turn;
@@ -581,16 +626,25 @@ function renderCoach(t,next){
     title="Battle in progress";body="No flagged observations on this turn. This does not establish mistake-free play.";
   }
   $("coach-heading").textContent=title;$("coach-text").textContent=body;
-  $("coach-question").textContent=question;
+  const actions=coachRecordedActions(t);
+  $("coach-recorded").hidden=!actions.length;
+  $("coach-recorded-text").textContent=actions.join(" · ");
+  const risk=[];
+  if(critical)risk.push("Critical hit recorded (some are guaranteed).");
+  if(missed)risk.push("Miss recorded; accuracy and evasion matter.");
+  if(interrupted)risk.push("Action prevented; check its restriction.");
+  $("coach-risk").hidden=!risk.length;
+  $("coach-risk-text").textContent=risk.join(" ") + (risk.length?" These outcomes alone do not grade the decision.":"");
   const alternative=!!t.mechanics?.alternatives?.available, paired=!!t.mechanics?.joint_scenarios?.available;
   const example=coachComparison(t,focalSlots);
+  $("coach-question").textContent=example?.question||question;
   $("coach-example-section").hidden=!example;
   $("coach-example-title").textContent=example?.type||"Conditional comparison";
   $("coach-example").textContent=example?.text||"";
   $("coach-example-scope").textContent=example?.scope||"";
   $("coach-limit").hidden=!!example;
-  $("coach-limit").textContent=example?"":alternative||paired?"No compact comparison example in this report; inspect the detailed scenario evidence.":
-    "No supported comparison: "+(t.mechanics?.joint_scenarios?.reason||t.mechanics?.alternatives?.reason||"this turn has no supported scenario results. Hidden sets and unresolved mechanics may limit evaluation.");
+  $("coach-limit").textContent=example?"":alternative||paired?"No compact pre-turn comparison in this report; inspect the detailed scenario evidence.":
+    "No supported comparison: "+(t.mechanics?.joint_scenarios?.reason||t.mechanics?.alternatives?.reason||"this turn has no supported scenario results.")+" An imported team or earlier move observations may improve evidence, but hidden sets and unresolved mechanics still limit evaluation.";
   $("coach-alternatives").hidden=!alternative&&!paired;
   $("coach-alternatives").href="#"+(example?.target||(alternative?"alternative-panel":"joint-panel"));
   $("coach-alternatives").textContent=example?.target==="joint-panel"||!alternative&&paired?"See paired scenarios":"Compare scenarios";
@@ -1062,7 +1116,8 @@ function renderJointEvidence(evidence,hasJoint,perspective){
     for(const action of actor.actions||[]){
       const box=el("div",undefined,"move-option");
       const name=action.kind==="switch"?"Switch to "+action.entrant_species:action.move||human(action.kind);
-      const target=action.kind==="attack"&&action.target_slot?" → "+(bySlot.get(action.target_slot)||action.target_slot):"";
+      const slots=action.kind==="attack"?(Array.isArray(action.target_slots)&&action.target_slots.length?action.target_slots:action.target_slot?[action.target_slot]:[]):[];
+      const target=slots.length?" → "+slots.map(slot=>(bySlot.get(slot)||slot)+" ("+slot.toUpperCase()+")").join(" + "):"";
       box.append(el("strong",name+target),el("p",(label[action.status]||"Unresolved candidate")+" · "+action.source,"hint"));
       for(const reason of action.reasons||[])box.append(el("p",reason,"hint"));
       card.append(box);
@@ -1145,7 +1200,8 @@ function renderJointScenarios(t){
   function describeAction(a){
     const actor=monLabel(a.actor_id,a.slot);
     if(a.kind==="switch")return actor+" switches to "+monLabel(a.entrant_id);
-    const target=a.target_slot?" → "+monLabel(undefined,a.target_slot)+" (starting occupant of "+a.target_slot.toUpperCase()+")":"";
+    const slots=Array.isArray(a.target_slots)&&a.target_slots.length?a.target_slots:a.target_slot?[a.target_slot]:[];
+    const target=slots.length?" → "+slots.map(slot=>monLabel(undefined,slot)+" (starting occupant of "+slot.toUpperCase()+")").join(" + "):"";
     return actor+" · "+(a.move||(a.kind==="protect"?"Protect":human(a.kind)))+target;
   }
   function actionList(actions){
@@ -1274,7 +1330,11 @@ function renderMechanics(t){
     if(x.base_stats){
       card.append(el("p",Object.entries(x.base_stats).map(([k,v])=>k.toUpperCase()+" "+v).join(" · "),"hint"));
       card.append(el("p",x.speed?"Conditional speed: "+(x.speed.min===x.speed.max?x.speed.min:x.speed.min+"–"+x.speed.max):"Speed unavailable"));
-      if(x.speed_condition?.reason)card.append(el("p","Weather/terrain speed factor: "+(Number.isFinite(x.speed_condition.multiplier)?x.speed_condition.multiplier+"×":"unresolved")+" · "+x.speed_condition.reason,"hint"));
+      if(x.speed_modifiers){
+        const modifiers=(x.speed_modifiers.modifiers||[]).filter(m=>m?.name&&Number.isFinite(m.multiplier)&&m.multiplier>0);
+        if(x.speed_modifiers.available===false)card.append(el("p","Speed withheld: "+(x.speed_modifiers.reason||"Unresolved modifier evidence."),"hint"));
+        else if(modifiers.length)card.append(el("p","Conditional speed factors: "+modifiers.map(m=>m.name+" ×"+m.multiplier).join(" · "),"hint"));
+      }else if(x.speed_condition?.reason)card.append(el("p","Weather/terrain speed factor: "+(Number.isFinite(x.speed_condition.multiplier)?x.speed_condition.multiplier+"×":"unresolved")+" · "+x.speed_condition.reason,"hint"));
       if(x.imported_set){const set=x.imported_set;card.append(el("p","Imported: "+set.ability+" · "+(set.item||"No item")+" · "+(set.nature||"Nature unknown"),"hint"));if(set.stats)card.append(el("p","Set stats: "+Object.entries(set.stats).map(([k,v])=>k.toUpperCase()+" "+v).join(" · "),"hint"));else card.append(el("p","Incomplete stat allocation; damage assumes zero SP if missing.","hint"));}
       if(x.mega_preview){const m=x.mega_preview;
         card.append(el("p","If Mega evolves: "+m.species+" · "+m.types.join(" / ")+" · "+m.ability,"hint"));
@@ -1284,7 +1344,7 @@ function renderMechanics(t){
       }
       if(x.battle_state){const b=x.battle_state;
         card.append(el("p","Held item: "+(b.item===null?"Unknown":b.item||"None")+" ("+b.item_source+") · Ability: "+(b.ability||"Unknown")+" ("+b.ability_source+")","hint"));
-        if(b.unburden)card.append(el("p","Unburden scenario: item lost during this entry; 2× speed before other effects.","hint"));
+        if(b.unburden&&!x.speed_modifiers)card.append(el("p","Unburden scenario: item lost during this entry; 2× speed before other effects.","hint"));
       }
     }stats.append(card);
   }

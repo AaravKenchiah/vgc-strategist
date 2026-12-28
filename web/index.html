@@ -96,8 +96,16 @@
           <p id="coach-turn" class="coach-turn"></p>
           <h2 id="coach-heading"></h2>
           <p id="coach-text" class="coach-text"></p>
+          <section id="coach-recorded" class="coach-fact" aria-labelledby="coach-recorded-title" hidden>
+            <h3 id="coach-recorded-title">Recorded actions</h3>
+            <p id="coach-recorded-text"></p>
+          </section>
+          <section id="coach-risk" class="coach-fact coach-uncertainty" aria-labelledby="coach-risk-title" hidden>
+            <h3 id="coach-risk-title">Chance &amp; restrictions</h3>
+            <p id="coach-risk-text"></p>
+          </section>
           <section class="coach-check" aria-labelledby="coach-check-title">
-            <h3 id="coach-check-title">What to check</h3>
+            <h3 id="coach-check-title">Next time, check</h3>
             <p id="coach-question"></p>
           </section>
           <section id="coach-example-section" class="coach-check coach-conditional" aria-labelledby="coach-example-title" hidden>
@@ -251,7 +259,7 @@
           </details>
           <details class="mechanics-detail">
             <summary>Mechanics assumptions and limitations</summary>
-            <p class="hint">Damage scenarios use supplied nature/SP (zero SP or neutral nature when missing), observed item changes and conditional abilities. Outgoing comparisons use neutral zero-SP, no-item/no-ability opponents; incoming comparisons instead show their stated attacker assumptions. Mega previews condition on choosing to Mega evolve with a compatible stone while the team has not yet used Mega evolution; not a joint action simulation. Incoming special damage supports Assault Vest defense in tested conditions; unverified interactions are withheld. Choice Band and Choice Specs attack modifiers are conditional on supported item and ability interactions; move lock and eligibility are not reconstructed. Other unverified item and ability interactions remain unsupported. HP-dependent effects may be unsupported. Outgoing comparisons exclude crits. Incoming comparisons separate normal and critical hits, without estimating hit or crit odds. Speed uses supplied nature/SP or ranges, recorded stages, paralysis, Tailwind, conditional Unburden after logged item loss, and supported weather/terrain ability multipliers. Unknown suppression or other ability/item modifiers can affect these scenarios. Same-priority speed is conditional, and Trick Room reverses it. Base type matchups exclude changing types and ability immunities. Priority brackets reflect base values plus supported conditional modifiers when applicable. Prevention indications are limited to supported directed-target interactions; absence of an indication does not establish eligibility. Shown choices may be illegal or unavailable. No move grades or optimality claims.</p>
+            <p class="hint">Damage scenarios use supplied nature/SP (zero SP or neutral nature when missing), observed item changes and conditional abilities. Outgoing comparisons use neutral zero-SP, no-item/no-ability opponents; incoming comparisons instead show their stated attacker assumptions. Mega previews condition on choosing to Mega evolve with a compatible stone while the team has not yet used Mega evolution; not a joint action simulation. Incoming special damage supports Assault Vest defense in tested conditions; unverified interactions are withheld. Choice Band and Choice Specs attack modifiers are conditional on supported item and ability interactions; move lock and eligibility are not reconstructed. Other unverified item and ability interactions remain unsupported. HP-dependent effects may be unsupported. Outgoing comparisons exclude crits. Incoming comparisons separate normal and critical hits, without estimating hit or crit odds. Speed uses supplied nature/SP or ranges, recorded stages, paralysis, Tailwind, conditional Unburden after logged item loss, supported weather/terrain ability multipliers, and supported conditional speed modifiers shown in the stat cards. Unresolved suppression or reported interactions can withhold an estimate; unobserved modifiers may still affect these scenarios. Same-priority speed is conditional, and Trick Room reverses it. Base type matchups exclude changing types and ability immunities. Priority brackets reflect base values plus supported conditional modifiers when applicable. Prevention indications are limited to supported directed-target interactions; absence of an indication does not establish eligibility. Shown choices may be illegal or unavailable. No move grades or optimality claims.</p>
           </details>
         </div>
       </section>

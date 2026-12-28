@@ -368,6 +368,10 @@ legend { margin-bottom: 5px; }
 .coach-turn:empty { display: none; }
 .coach-panel h2 { font-size: clamp(1.45rem,2.45vw,2.45rem); line-height: 1.08; font-weight: 830; letter-spacing: -.045em; text-wrap: balance; }
 .coach-text { font-size: clamp(1rem,1.4vw,1.2rem); line-height: 1.4; }
+.coach-fact { border-left: 2px solid var(--edge); padding-left: 10px; display: grid; gap: 3px; }
+.coach-fact h3 { font-size: .88rem; font-weight: 800; }
+.coach-fact p { font-size: .9rem; line-height: 1.46; }
+.coach-uncertainty { border-left-color: var(--review-uncertain); }
 .coach-check { border-top: 1px solid var(--edge); padding-top: 10px; display: grid; gap: 5px; }
 .coach-check h3 { font-size: .88rem; font-weight: 800; line-height: 1.25; }
 .coach-check p:not(.hint) { font-size: .9rem; line-height: 1.46; }
