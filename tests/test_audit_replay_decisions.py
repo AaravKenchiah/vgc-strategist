@@ -4,8 +4,9 @@ from datetime import datetime,timezone
 import hashlib
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
-from src.audit_replay_decisions import GAMES_PER_FORMAT, deterministic_sample, count_turn, prefix_payload
+from src.audit_replay_decisions import GAMES_PER_FORMAT, deterministic_sample, count_turn, prefix_payload, prefix_check_targets, check_prefix
 from src.collect_replays import TITLES
 from test_replay_parser import fixture
 
@@ -43,6 +44,32 @@ class DecisionAuditTests(unittest.TestCase):
         self.assertEqual(a["turns"][-1]["events"],[])
         self.assertTrue(a["turns"][0]["events"])
         self.assertNotIn("result",a)
+
+    def test_prefix_targets_cover_every_available_pair_and_middle(self):
+        turns=[{"turn": i+1,"mechanics":{"joint_scenarios":{"available": i in (0,2,4)}}}
+               for i in range(5)]
+        self.assertEqual([t["turn"] for t in prefix_check_targets(turns)], [1,3,5])
+        turns[2]["mechanics"]["joint_scenarios"]["available"]=False
+        self.assertEqual([t["turn"] for t in prefix_check_targets(turns)], [1,3,5])
+        self.assertEqual(prefix_check_targets([]), [])
+
+    @patch("src.audit_replay_decisions.run_calculator")
+    @patch("src.audit_replay_decisions.prefix_payload")
+    def test_available_prefix_match_and_mismatch_counts(self, build, calculate):
+        selected={"turn":1,"mechanics":{"action_evidence":{"available":True},
+                                        "joint_scenarios":{"available":True}}}
+        build.return_value={"turns":[{"turn":1}]}
+        calculate.return_value=[{"turn":1, **selected["mechanics"]}]
+        counts=Counter()
+        check_prefix("synthetic",selected,counts)
+        self.assertEqual(counts["prefix_checks_joint_attempted"],1)
+        self.assertEqual(counts["prefix_checks_joint_available"],1)
+        calculate.return_value=[{"turn":1,"action_evidence":{"available":True},
+                                 "joint_scenarios":{"available":False}}]
+        check_prefix("synthetic",selected,counts)
+        self.assertEqual(counts["prefix_checks_mismatch"],1)
+        self.assertEqual(counts["prefix_checks_joint_attempted"],2)
+        self.assertEqual(counts["prefix_checks_joint_available"],1)
 
     def test_aggregate_counts_and_unknown_reasons_do_not_echo(self):
         row={"action_evidence":{"available":True,"mode":"preturn-conditional-evidence","actors":[

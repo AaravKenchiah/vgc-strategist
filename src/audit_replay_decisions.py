@@ -228,10 +228,25 @@ def audit_one(log,counts):
         counts["phase_turns:"+band]+=1
         counts["phase_evidence:"+band]+=int(t["mechanics"]["action_evidence"]["available"])
         counts["phase_joint:"+band]+=int(t["mechanics"]["joint_scenarios"]["available"])
-    # Check a predetermined middle-index turn for every integrated replay,
-    # against the raw log's strictly earlier protocol prefix. No outcome use.
-    selected=report["turns"][len(report["turns"])//2]
+    # Check a predetermined middle-index turn even if unsupported, plus every
+    # turn where we actually display paired scenarios. A successful midpoint
+    # comparison alone can otherwise miss every nonempty scenario result.
+    for selected in prefix_check_targets(report["turns"]):
+        check_prefix(log, selected, counts)
+
+
+def prefix_check_targets(turns):
+    if not turns:
+        return []
+    middle = len(turns)//2
+    return [t for i,t in enumerate(turns)
+            if i == middle or t["mechanics"]["joint_scenarios"]["available"]]
+
+
+def check_prefix(log, selected, counts):
+    joint_available = selected["mechanics"]["joint_scenarios"]["available"]
     counts["prefix_checks_attempted"]+=1
+    counts["prefix_checks_joint_attempted"]+=int(joint_available)
     try:
         payload=prefix_payload(log,"p1",selected["turn"])
         prefix=run_calculator(payload)
@@ -240,7 +255,7 @@ def audit_one(log,counts):
             raise ValueError("misaligned decision result")
         if all(prefix[-1][k]==selected["mechanics"][k] for k in KEYS):
             counts["prefix_checks_matched"]+=1
-            counts["prefix_checks_joint_available"]+=int(prefix[-1]["joint_scenarios"]["available"])
+            counts["prefix_checks_joint_available"]+=int(joint_available)
         else:
             counts["prefix_checks_mismatch"]+=1
     except (ParseError, OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
@@ -272,6 +287,7 @@ def main():
         parser.exit(2,"Historical decision audit could not complete safely; no aggregate report.\n")
     print(json.dumps(result,indent=2))
     if any(counts.get("prefix_checks_mismatch",0) or counts.get("prefix_checks_unavailable",0)
+           or counts.get("prefix_checks_joint_available",0)!=counts.get("joint_available_turns",0)
            or not counts.get("prefix_checks_attempted",0) for counts in result["domains"].values()):
         parser.exit(2,"Pre-turn invariance check failed or incomplete.\n")
 
