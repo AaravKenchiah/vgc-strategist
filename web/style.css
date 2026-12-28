@@ -323,7 +323,7 @@ legend { margin-bottom: 5px; }
 .board-divider { display: none; }
 .mon-dex { color: var(--text); background: var(--bg); border: 1px solid var(--input-edge); border-radius: 5px; max-width: 100%; min-height: 44px; min-width: 44px; padding: 9px; font-size: .75rem; font-weight: 700; overflow-wrap: anywhere; }
 .mon-dex:hover { color: var(--accent); background: var(--raised); }
-.base-stats-dialog { box-sizing: border-box; position: fixed; inset: auto; margin: 0; width: min(270px,calc(100vw - 16px)); max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); padding: 12px; border: 1px solid var(--text); border-radius: 8px; background: var(--panel); color: var(--text); box-shadow: 0 6px 24px #1b211c44; overflow: auto; }
+.base-stats-dialog { box-sizing: border-box; position: fixed; z-index: 1000; inset: auto; margin: 0; width: min(270px,calc(100vw - 16px)); max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); padding: 12px; border: 1px solid var(--text); border-radius: 8px; background: var(--panel); color: var(--text); box-shadow: 0 6px 24px #1b211c44; overflow: auto; }
 .stats-dialog-header { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
 .stats-dialog-header h2 { margin: 0; font-size: 1rem; min-width: 0; overflow-wrap: anywhere; }
 .stats-dialog-header button { flex: 0 0 auto; min-width: 44px; min-height: 44px; padding-inline: 8px; }

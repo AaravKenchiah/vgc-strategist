@@ -258,3 +258,36 @@ Validation: 63 frontend tests pass; syntax and whitespace checks pass. These
 are DOM and logic tests, not visual confirmation. Desktop and mobile browser
 positioning/appearance remain to be verified because the local browser binary
 is unavailable.
+
+### QA follow-up: roster validation, inspector compatibility and replay work
+
+A roster match is scoped to a successful report and selected perspective. A
+new analysis clears the previous match badge, and rejection leaves the team
+ready to validate rather than claiming the previous roster matched. The
+imported team and any browser-saved profile remain intact.
+
+The existing anchored base-stat inspector starts hidden, uses the native
+manual popover when its methods are available, and otherwise opens as a
+fixed-position nonmodal panel at the same anchor without affecting the battle
+layout. Both paths retain the same expanded state, keyboard dismissal,
+return-focus behavior, and outside-click dismissal. This is a popover
+compatibility fallback, not a claim of support for every older browser.
+
+Recorded intermediate playback now rebuilds a board descriptor only for a
+changed slot (both positions for a recorded swap), rather than all four on
+every HP, faint, entry or form event. The first and final/full observed
+snapshots still update every slot; unchanged title labels are not rewritten.
+The test harness verifies one descriptor calculation in place of four on a
+single-slot event and two on a swap; this is a reduction in application work,
+not a measured FPS improvement.
+
+A focused UI UX Pro Max search confirmed native control semantics and
+visible focus guidance. The performance query returned generic caching,
+lazy-loading and bundle-size advice, not an exact DOM-update rule, so the
+optimization is based on the code's explicit event contract rather than a
+claimed database match. 66 frontend logic/DOM tests pass, including new
+rejected-perspective, older-popover and dirty-slot playback regressions.
+JavaScript syntax and whitespace checks pass. Browser executable checks
+found a Chromium launcher but no installed binary; Playwright is present
+without its Chromium executable. Actual browser layout, interactions and
+animation smoothness remain unverified in this environment.

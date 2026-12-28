@@ -15,7 +15,7 @@ function frontend(storage=new Map(), fetchMock=()=>new Promise(()=>{}), extraGlo
     calls.push([key,...args]);
     if (key==="createLinearGradient") return {addColorStop(){}};
   }});
-  function node(tag){return {tagName:typeof tag==="string"?tag.toUpperCase():undefined,textContent:"",className:"",value:"",hidden:false,style:{setProperty(name,value){this[name]=value;},removeProperty(name){delete this[name];}},classList:{toggle(){}},children:[],attributes:{},setAttribute(name,value){this.attributes[name]=value;},getAttribute(name){return this.attributes[name]??null;},focus(){this.focused=true;},scrollIntoView(options){this.scrolledIntoView=options||true;},getBoundingClientRect(){return {left:10,right:60,top:100,bottom:144,width:50,height:44};},contains(target){return target===this||this.children.some(n=>n?.contains?.(target));},listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},append(...items){for(const item of items){if(item&&typeof item==="object")item.parentNode=this;}this.children.push(...items)},insertBefore(item,before){if(before==null){this.append(item);return item;}const i=this.children.indexOf(before);if(i<0)throw Error("Invalid insert anchor");item.parentNode=this;this.children.splice(i,0,item);return item;},replaceChildren(...items){for(const item of this.children){if(item&&typeof item==="object")item.parentNode=null;}this.children=[];this.append(...items);},replaceWith(...items){if(!this.parentNode)return;const p=this.parentNode,i=p.children.indexOf(this);if(i<0)return;p.children.splice(i,1,...items);for(const item of items){if(item&&typeof item==="object")item.parentNode=p;}this.parentNode=null;},remove(){this.replaceWith();}};}
+  function node(tag){return {tagName:typeof tag==="string"?tag.toUpperCase():undefined,textContent:"",className:"",value:"",hidden:false,style:{setProperty(name,value){this[name]=value;},removeProperty(name){delete this[name];}},classList:{toggle(){}},children:[],attributes:{},setAttribute(name,value){this.attributes[name]=value;},removeAttribute(name){delete this.attributes[name];},getAttribute(name){return this.attributes[name]??null;},focus(){this.focused=true;},scrollIntoView(options){this.scrolledIntoView=options||true;},getBoundingClientRect(){return {left:10,right:60,top:100,bottom:144,width:50,height:44};},contains(target){return target===this||this.children.some(n=>n?.contains?.(target));},listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},append(...items){for(const item of items){if(item&&typeof item==="object")item.parentNode=this;}this.children.push(...items)},insertBefore(item,before){if(before==null){this.append(item);return item;}const i=this.children.indexOf(before);if(i<0)throw Error("Invalid insert anchor");item.parentNode=this;this.children.splice(i,0,item);return item;},replaceChildren(...items){for(const item of this.children){if(item&&typeof item==="object")item.parentNode=null;}this.children=[];this.append(...items);},replaceWith(...items){if(!this.parentNode)return;const p=this.parentNode,i=p.children.indexOf(this);if(i<0)return;p.children.splice(i,1,...items);for(const item of items){if(item&&typeof item==="object")item.parentNode=p;}this.parentNode=null;},remove(){this.replaceWith();}};}
   function getElementById(id) {
     if(missingIds.has(id))return null;
     assert.ok(html.includes('id="'+id+'"'), "missing HTML target: "+id);
@@ -646,6 +646,31 @@ test("nonmodal stats position within a narrow viewport and dismiss without block
   button.getBoundingClientRect=()=>({left:200,right:290,top:-80,bottom:-36,width:90,height:44});
   window.listeners.scroll();assert.equal(panel.open,false,"offscreen anchor closes the popup");
 });
+test("stat inspector supports browsers without native popover controls",()=>{
+  const a=frontend(),{evaluate:run,getElementById:el,document}=a;
+  run(`renderBoard({turn:1,start:{p1a:{species:"Heatran",hp_fraction:1}},
+    mechanics:{boards:[{slot:"p1a",species:"Heatran",base_stats:{hp:91,atk:90,def:106,spa:130,spd:106,spe:77}}]}},"p1")`);
+  const panel=el("base-stats-dialog"),button=classes(el("boards"),"mon-dex")[0];
+  panel.showPopover=undefined;panel.hidePopover=undefined;panel.hidden=true;
+  panel.setAttribute("popover","manual");
+  assert.match(html,/<section[^>]+id="base-stats-dialog"[^>]+hidden/);
+  assert.match(fs.readFileSync(path.join(web,"style.css"),"utf8"),/\.base-stats-dialog\s*\{[^}]*position:\s*fixed;[^}]*z-index:/);
+  button.listeners.click();
+  assert.equal(panel.hidden,false);assert.equal(panel.getAttribute("popover"),null);
+  assert.equal(button.attributes["aria-expanded"],"true");
+  assert.equal(el("base-stats-close").focused,true);
+  assert.equal(classes(el("base-stats-bars"),"stat-meter").length,6);
+  assert.equal(classes(el("boards"),"stat-meter").length,0);
+  document.listeners.keydown({key:"Escape",preventDefault(){}});
+  assert.equal(panel.hidden,true);assert.equal(button.focused,true);
+  assert.equal(button.attributes["aria-expanded"],"false");
+  button.focused=false;button.listeners.click();
+  document.listeners.click({target:el("next")});
+  assert.equal(panel.hidden,true);assert.equal(button.focused,false);
+  button.listeners.click();el("base-stats-close").listeners.click();
+  assert.equal(panel.hidden,true);assert.equal(button.focused,true);
+});
+
 test("workspace preserves stable replay, team, chart, event and analytical DOM targets",()=>{
   const originalIds=`
     main-content demo upload file analyze analyze-label team-panel team-heading team-badge
@@ -1074,6 +1099,32 @@ function forestFixture(n=3,available=false){
     }))
   };
 }
+test("rejected perspective removes the roster match and hides the old report",async()=>{
+  const fixture=forestFixture();fixture.mechanics={team_matched:true};
+  let side="p1",resolveRejection;
+  const a=frontend(new Map(),async(url,options)=>{
+    if(url!=="/api/review")return {ok:false};
+    assert.equal(JSON.parse(options.body).side,side);
+    if(side==="p1")return {ok:true,json:async()=>fixture};
+    return new Promise(resolve=>{resolveRejection=resolve;});
+  },{TextEncoder});
+  const {getElementById:el,evaluate:run,document}=a;
+  document.querySelector=()=>({value:side});
+  el("team-text").value="Fixture team";
+  await run('submitReplay({format:"log",content:"fixture",demo:false})');
+  assert.equal(el("team-badge").textContent,"Roster matched");
+  assert.equal(el("results").hidden,false);
+  side="p2";
+  const pending=run('submitReplay({format:"log",content:"fixture",demo:false})');
+  assert.equal(el("team-badge").textContent,"Team ready to validate");
+  resolveRejection({ok:false,json:async()=>({error:"Imported team does not match selected player."})});
+  await pending;
+  assert.equal(el("team-badge").textContent,"Team ready to validate");
+  assert.equal(el("results").hidden,true);
+  assert.match(el("status").textContent,/does not match/);
+  assert.equal(run("report"),null);
+  assert.equal(run("current"),null);
+});
 function timerFrontend(fixture=forestFixture()){
   const active=new Map(), scheduled=[], cleared=[];
   let nextTimer=1;
@@ -1218,6 +1269,25 @@ test("playback retains unchanged sprite and HP nodes through damage, healing, en
   a.tick();assert.equal(run("selected"),1);
   assert.equal(image("Heatran"),heatran);assert.equal(image("Sneasler"),sneasler);assert.equal(image("Salamence"),salamence);
   a.drain();assert.equal(image("Salamence"),salamence);
+});
+test("playback updates only changed slot descriptors, including both swap positions",()=>{
+  const fixture=forestFixture(1),t=fixture.turns[0];
+  t.start={p1a:{species:"Heatran",hp_fraction:1},p1b:{species:"Sneasler",hp_fraction:1},p2a:{species:"Primarina",hp_fraction:1},p2b:{species:"Salamence",hp_fraction:1}};
+  t.events=[{kind:"damage",slot:"p1a",species:"Heatran",hp_fraction:.5},
+    {kind:"position_swap",slot:"p1a",other_slot:"p1b"},
+    {kind:"faint",slot:"p2a",species:"Primarina"}];
+  t.end={p1a:t.start.p1b,p1b:{species:"Heatran",hp_fraction:.5},p2a:{species:"Primarina",hp_fraction:0,fainted:true},p2b:t.start.p2b};
+  const a=timerFrontend(fixture),{evaluate:run,getElementById:el}=a;
+  run('const visitedSlots=[];const originalDescriptor=boardDescriptor;boardDescriptor=(t,slot)=>{visitedSlots.push(slot);return originalDescriptor(t,slot);};');
+  const board=el("boards"),visited=()=>Array.from(run("visitedSlots.splice(0)"));
+  el("play-turns").listeners.click();assert.equal(visited().length,4);
+  a.tick();assert.deepEqual(visited(),["p1a"]);assert.match(boardText(spriteCard(board,"Heatran")),/50.0%/);
+  a.tick();assert.deepEqual(visited(),["p1a","p1b"]);
+  assert.equal(spriteCard(board,"Heatran").attributes["data-slot"],"p1b");
+  assert.equal(spriteCard(board,"Sneasler").attributes["data-slot"],"p1a");
+  a.tick();assert.deepEqual(visited(),["p2a"]);assert.match(boardText(spriteCard(board,"Primarina")),/Fainted/);
+  a.tick();assert.equal(visited().length,4,"terminal board applies its full observed snapshot");
+  assert.match(el("board-title").textContent,/After turn 1/);
 });
 test("catalog move animations distinguish casts, lunges, status, spread and unknown moves",()=>{
   const fixture=forestFixture(2),t=fixture.turns[0];

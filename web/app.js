@@ -25,6 +25,8 @@ async function submitReplay(input) {
   closeSpeciesStats();
   stopPlayback();
   loading(true,true); setStatus("Analyzing completed replay…");
+  // A roster match belongs to a successful report and selected perspective.
+  resetRosterBadge();
   try {
     const team = input.demo ? "" : $("team-text").value.trim();
     const body = JSON.stringify({side:getSide(), format:input.format, content:input.content,...(team?{team}:{})});
@@ -42,6 +44,7 @@ async function submitReplay(input) {
     else if(input.demo&&$("team-text").value?.trim())$("team-badge").textContent="Team not used in example";
   } catch (e) {
     report = null; current = null; $("results").hidden = true; syncWorkspaceNav();
+    resetRosterBadge();
     setStatus(e instanceof Error ? e.message : "Review unavailable.",true);
   } finally { loading(false); }
 }
@@ -198,12 +201,12 @@ function playbackFrameEvent(e,frame,metadata=null){
   }
   return {changed,effect,slot,targetSlot};
 }
-function renderPlaybackFrame(force=false){
+function renderPlaybackFrame(force=false,changedSlots=null){
   const t=report?.turns?.[selected];
   if(!t||!playbackFrame)return;
-  renderBoard({...t,start:playbackFrame.state,start_context:t.start_context},report.perspective,!playbackFrame.complete,force);
-  $("board-title").textContent=playbackFrame.complete?"After turn "+t.turn:"Recorded actions during turn "+t.turn;
-  $("turn-position").textContent=(playbackFrame.complete?"After turn ":"Playing turn ")+t.turn+" · "+(selected+1)+" of "+report.turns.length;
+  renderBoard({...t,start:playbackFrame.state,start_context:t.start_context},report.perspective,!playbackFrame.complete,force,changedSlots);
+  setBoardText($("board-title"),playbackFrame.complete?"After turn "+t.turn:"Recorded actions during turn "+t.turn);
+  setBoardText($("turn-position"),(playbackFrame.complete?"After turn ":"Playing turn ")+t.turn+" · "+(selected+1)+" of "+report.turns.length);
 }
 function schedulePlayback(session,fn,delay){
   playbackTimer=setTimeout(()=>{
@@ -241,7 +244,8 @@ function startPlaybackTurn(session){
     const event=events[index++];
     const metadata=event.kind==="move"?alignedMoveMetadata(event,t.mechanics?.observed_move_order?.[moveIndex++]):null;
     const result=playbackFrameEvent(event,playbackFrame.state,metadata);
-    if(result.changed)renderPlaybackFrame();
+    // HP, entries and forms change only their slot; swaps change two.
+    if(result.changed)renderPlaybackFrame(false,event.kind==="position_swap"?[event.slot,event.other_slot]:[event.slot]);
     const card=boardSlots.get(result.slot);
     if(card&&result.effect){
       // A repeated identical cue on the same retained node needs an
@@ -695,7 +699,7 @@ function updateBoardSlot(view,desc,partial){
     else setBoardText(view.boostNode,boosts);
   }else if(view.boostNode){view.boostNode.remove();view.boostNode=null;}
 }
-function renderBoard(t,perspective,partial=false,force=false){
+function renderBoard(t,perspective,partial=false,force=false,changedSlots=null){
   closeSpeciesStats();
   clearPlaybackEffects();
   const boards=$("boards"),reset=force||boardPerspective!==perspective||boardViews.size!==4;
@@ -717,7 +721,7 @@ function renderBoard(t,perspective,partial=false,force=false){
       group.append(grid);boards.append(group);
     }
   }else{
-    for(const slot of PLAYBACK_SLOTS){
+    for(const slot of partial&&changedSlots?changedSlots:PLAYBACK_SLOTS){
       const desc=boardDescriptor(t,slot);
       let view=boardViews.get(slot);
       if(view.key!==desc.key){
@@ -738,12 +742,17 @@ function renderBoard(t,perspective,partial=false,force=false){
 }
 // The nonmodal top-layer inspector is positioned beside the observed species.
 let baseStatsOpener=null;
+function supportsNativePopover(panel){
+  return typeof panel.showPopover==="function"&&typeof panel.hidePopover==="function";
+}
 function closeSpeciesStats(restoreFocus=false){
   const opener=baseStatsOpener;
   if(!opener)return;
   baseStatsOpener=null;
   opener.setAttribute("aria-expanded","false");
-  $("base-stats-dialog").hidePopover();
+  const panel=$("base-stats-dialog");
+  if(supportsNativePopover(panel))panel.hidePopover();
+  panel.hidden=true;
   if(restoreFocus)(opener.isConnected!==false?opener:$("play-turns")).focus();
 }
 function positionSpeciesStats(){
@@ -787,7 +796,12 @@ function openSpeciesStats(species,labels,stats,opener,slot){
     bar.max=255;bar.value=stats[key];bar.setAttribute("aria-label",species+" base "+name);
     row.append(el("span",name),bar,el("strong",String(stats[key])));return row;
   }));
-  if(!wasOpen)$("base-stats-dialog").showPopover();
+  if(!wasOpen){
+    const panel=$("base-stats-dialog");
+    if(!supportsNativePopover(panel))panel.removeAttribute("popover");
+    panel.hidden=false;
+    if(supportsNativePopover(panel))panel.showPopover();
+  }
   positionSpeciesStats();
   if(baseStatsOpener)$("base-stats-close").focus();
 }
@@ -1442,8 +1456,11 @@ function teamStatus(message,error=false){
   $("team-status").textContent=message;
   $("team-status").className=error?"hint error":"hint";
 }
-function markTeamEdited(){
+function resetRosterBadge(){
   $("team-badge").textContent=$("team-text").value?.trim()?"Team ready to validate":"No team selected";
+}
+function markTeamEdited(){
+  resetRosterBadge();
   $("team-summary").replaceChildren();
   teamStatus("");
   // A previous report must not be presented as if it used the newly edited team.
