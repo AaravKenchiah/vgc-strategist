@@ -16,6 +16,8 @@ const NEGATIVE_UNVERIFIED=new Set("roar whirlwind dragontail circlethrow telepor
 const INDIRECT=new Set("metronome copycat assist mefirst naturepower sleeptalk instruct afteryou quash".split(" "));
 const DYNAMIC_TYPE=new Set(["Forecast","Protean","Libero","Color Change"]);
 const BLOCK_ABILITIES=new Set(["Armor Tail","Queenly Majesty"]);
+const SPEED_ITEMS={"Choice Scarf":1.5,"Iron Ball":0.5};
+const NONVOLATILE_STATUS=new Set(["brn","par","psn","tox","slp","frz"]);
 const WEATHER_SPEED={
   Chlorophyll:["SunnyDay","DesolateLand"], SwiftSwim:["RainDance","PrimordialSea"],
   SandRush:["Sandstorm"], SlushRush:["Snowscape","Hail"]
@@ -118,4 +120,31 @@ function weatherSpeedDetail(state,ctx,evidence=[]){
   }
   return {multiplier:1,reason:null};
 }
-module.exports={basePriority,category,grounded,priorityDetail,priorityPrevention,weatherSpeedDetail,DIRECT_STATUS};
+// Speed is a conditional comparison, not full action ordering. Choice Scarf
+// and Quick Feet Champions behavior: https://www.smogon.com/dex/champions/items/choice-scarf/
+// https://www.smogon.com/dex/champions/abilities/quick-feet/
+// Iron Ball and modifier order are cross-checked against the pinned calculator.
+function conditionalSpeedModifiers(mon,state,ctx,side,evidence=[]){
+  const unresolved=reason=>({modifiers:[],paralysis:null,reason,available:false});
+  if(ctx?.mechanics_context_complete===false)return unresolved("Unresolved recorded battle effect; conditional speed withheld.");
+  if(gas(evidence)||state?.ability_source==="uncertain"||state?.ability&&!abilityKnown(state))
+    return unresolved("Ability suppression or uncertain known ability; conditional speed withheld.");
+  const mods=[];
+  const push=(name,multiplier)=>mods.push({name,multiplier});
+  if(ctx?.side_effects?.[side]?.includes("Tailwind"))push("Tailwind",2);
+  const weather=weatherSpeedDetail(state,ctx,evidence);
+  if(weather.multiplier!==1)push(state.ability,weather.multiplier);
+  const quickFeet=state?.ability==="Quick Feet"&&NONVOLATILE_STATUS.has(mon?.status);
+  if(quickFeet)push("Quick Feet",1.5);
+  if(state?.unburden)push("Unburden (reported item loss)",2);
+  const item=state?.item,multiplier=Object.hasOwn(SPEED_ITEMS,item)?SPEED_ITEMS[item]:null;
+  if(multiplier&&!fields(ctx).includes("Magic Room")&&state?.ability!=="Klutz"){
+    if(!abilityKnown(state)||state?.item_source==="uncertain")
+      return unresolved("Reported speed item may be suppressed; conditional speed withheld.");
+    push(item,multiplier);
+  }
+  const paralysis=mon?.status==="par"&&!quickFeet?0.5:1;
+  if(paralysis!==1)push("Paralysis",paralysis);
+  return {modifiers:mods,paralysis,reason:null,available:true};
+}
+module.exports={basePriority,category,grounded,priorityDetail,priorityPrevention,weatherSpeedDetail,conditionalSpeedModifiers,DIRECT_STATUS};

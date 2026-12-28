@@ -330,3 +330,30 @@ test("Choice Specs and Assault Vest independently compose with reference roundin
   assert.ok(onlyChoice);
   assert.equal(onlyChoice.defender.rawStats.spd,defenseDisabled.rawStats.spd);
 });
+test("outgoing conditions use preturn item and ability evidence for both participants without full imported stats",()=>{
+  const own=mon("Primarina"),foe=mon("Rillaboom");
+  const start={p1a:own,p2a:foe};
+  const sheets={p1:[{species:"Primarina",item:"Life Orb",ability:"Liquid Voice",moves:["Hyper Voice","Moonblast"]}],
+    p2:[{species:"Rillaboom",item:"Assault Vest",ability:"Grassy Surge",moves:[]}]};
+  const run=(board=start,teams=sheets,context=ctx())=>analyze({perspective:"p1",sheets:teams,turns:[{turn:1,start:board,start_context:context,events:[]} ]})[0];
+  const base=run();const attack=(r,i=0)=>r.choices[0].options[i].targets[0].damage;
+  assert.ok(attack(base));assert.equal(attack(base).effective_type,"Water");
+  assert.match(attack(base).scenario,/neutral zero-SP\/nature defender, conditional reported item\/ability/);
+  const lostAttacker=run({...start,p1a:{...own,observed:{item:""}}});
+  assert.ok(attack(lostAttacker,1).max_hp<attack(base,1).max_hp);
+  const lostDefender=run({...start,p2a:{...foe,observed:{item:""}}});
+  assert.ok(attack(lostDefender,1).max_hp>attack(base,1).max_hp);
+  const immune=run({...start,p2a:mon("Vaporeon")},{...sheets,p2:[{species:"Vaporeon",ability:"Water Absorb",item:"",moves:[]}]});
+  assert.equal(attack(immune).max_hp,0);
+  const unavailable=run(start,sheets,ctx({mechanics_context_complete:false}));assert.equal(attack(unavailable),null);
+  const unknown=run({...start,p2a:{...foe,observed:{ability_uncertain:true}}});assert.equal(attack(unknown),null);
+});
+test("reported Choice Scarf lock and Assault Vest status restriction honor Magic Room",()=>{
+  const start={p1a:mon("Rotom-Wash"),p2a:mon("Salamence")};
+  const run=(item,context=ctx())=>analyze({perspective:"p1",sheets:{p1:[{species:"Rotom-Wash",item,ability:"Levitate",moves:["Protect","Thunderbolt"]}],p2:[]},
+    turns:[{turn:1,start,start_context:context,events:[]}]})[0];
+  assert.match(run("Choice Scarf").choices[0].options[1].restriction,/currently locked move/);
+  assert.equal(run("Choice Scarf",ctx({field_effects:["Magic Room"]})).choices[0].options[1].restriction,undefined);
+  assert.match(run("Assault Vest").choices[0].options[0].restriction,/prevents selecting status/);
+  assert.equal(run("Assault Vest",ctx({field_effects:["Magic Room"]})).choices[0].options[0].restriction,undefined);
+});

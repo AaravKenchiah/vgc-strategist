@@ -115,3 +115,31 @@ test("review uses action-time observed priority but turn-start candidate priorit
   assert.equal(blocked.choices[0].options[0].targets[0].damage,null);
   assert.match(blocked.incoming[0].unavailable,/Priority prevention/);
 });
+test("reported speed items and Quick Feet use pinned modifier chaining with status and suppression",()=>{
+  const cases=[
+    ["Jolteon","Quick Feet","Choice Scarf","par"],
+    ["Jolteon","Quick Feet","Iron Ball","brn"],
+    ["Rotom-Wash","Levitate","Choice Scarf","par"],
+    ["Rotom-Wash","Levitate","Iron Ball",null],
+    ["Sneasler","Unburden","",null]
+  ];
+  for(const [s,ability,item,status] of cases)for(const stage of [-2,0,1])for(const tailwind of [false,true])for(const magic of [false,true]){
+    const a=actor("p1a",s,ability,item,{status,boosts:{spe:stage}});
+    a.state.unburden=ability==="Unburden";
+    const c=ctx(magic?["Magic Room"]:[]);if(tailwind)c.side_effects.p1.push("Tailwind");
+    for(const sp of [0,17,32]){
+      const set={sp:{spe:sp},nature:"Timid"};
+      const ref=new Pokemon(gen,s,{ability,item:magic?"":item,abilityOn:a.state.unburden,status:status||"",boosts:{spe:stage},nature:set.nature,evs:set.sp,level:50});
+      const actual=speedRange(a.mon,a.dex,c,"p1",set,a.state,[a]);
+      const expected=getFinalSpeed(gen,ref,new Field({isMagicRoom:magic}),{isTailwind:tailwind});
+      if(expected===999&&actual===null)continue; // extreme cap unverified in Champions
+      assert.deepEqual(actual,{min:expected,max:expected},JSON.stringify([s,item,status,stage,tailwind,magic,sp]));
+    }
+  }
+  const a=actor("p1a","Jolteon","Quick Feet","Choice Scarf",{status:"par"});
+  const modifiers=require("./priority.cjs").conditionalSpeedModifiers(a.mon,a.state,ctx(),"p1",[a]);
+  assert.deepEqual(modifiers.modifiers,[{name:"Quick Feet",multiplier:1.5},{name:"Choice Scarf",multiplier:1.5}]);
+  const unknown={...a.state,ability:null,ability_source:"unknown"};
+  assert.equal(speedRange(a.mon,a.dex,ctx(),"p1",null,unknown,[a]),null);
+  assert.equal(speedRange(a.mon,a.dex,{...ctx(),mechanics_context_complete:false},"p1",null,a.state,[a]),null);
+});

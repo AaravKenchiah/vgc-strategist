@@ -18,10 +18,10 @@ Omit model flags for mechanics-only review, or omit `--mechanics` for the origin
 - Pinned MIT-licensed [@smogon/calc](https://github.com/smogon/damage-calc) 0.12.0, Champions generation 0. The repository contains the adapter and lockfile, not copied game assets or the dependency itself.
 - M-D supplement v1 adds the eight December held items, Heatran/Mega Heatran, Heatranite, Water Compaction and Magma Storm from the pinned reference catalog after verifying Champions data. It keeps generation 0; Mega Heatran's ability is corrected to Water Compaction. This is a targeted supplement, not a complete updated M-D dex. Sources: [Nintendo 1.3.0 update](https://www.nintendo.com/en-gb/Support/Purchases-Subscriptions/Games/How-to-Update-Pokemon-Champions-3079895.html), [December item list](https://champteams.gg/reg-m-d), [Smogon Magma Storm and Heatran data](https://www.smogon.com/dex/champions/moves/magma-storm/), [Mega Heatran data](https://www.pokemon-zone.com/champions/pokemon/heatran-mega-heatran/).
 - The new items are recognized by import, not fully simulated. A narrow adapter supplies the Choice Band/Specs attack-stat modifiers for explicitly assumed or observed items under tested conditions. Assault Vest defense is supported for allowlisted incoming special attacks under tested conditions, including independent composition with a supported Choice Specs attacker; full item activation/consumption mechanics and move locks remain unsupported (explicit item events are tracked). Magma Storm covers direct on-hit damage only, not trapping or residual damage.
-- Active species base stats and base type chart (dual-type multipliers, including immunities), conditional speed ranges at level 50, 0–32 Stat Points, hindering/boosting nature, observed speed stage, Tailwind and paralysis. Same-priority comparisons account for Trick Room, and conditional Unburden doubles speed on logged item loss during the current entry (reset on switching, acquisition or ability change). Known nature is retained even when SP are missing. Other speed abilities and item effects remain unmodeled. See [Champions Unburden](https://www.smogon.com/dex/champions/abilities/unburden/) and [version 1.3.0 behavior](https://bulbapedia.bulbagarden.net/wiki/Unburden_(ability)).
+- Active species base stats and base type chart (dual-type multipliers, including immunities), conditional speed ranges at level 50, 0–32 Stat Points, hindering/boosting nature, observed speed stage, Tailwind and paralysis. Same-priority comparisons account for Trick Room, and conditional Unburden doubles speed on logged item loss during the current entry (reset on switching, acquisition or ability change). Known nature is retained even when SP are missing. See the conditional speed supplement below for supported speed items and Quick Feet. Other speed abilities and item effects remain unmodeled. See [Champions Unburden](https://www.smogon.com/dex/champions/abilities/unburden/) and [version 1.3.0 behavior](https://bulbapedia.bulbagarden.net/wiki/Unburden_(ability)).
 - Available move names come from imported player sets, pre-start team sheets or earlier public moves. Current-turn observed choices are labeled retrospective; no future reveals, no invented learnset options. Availability and target legality are not established.
 - For an allowlist of fixed-power moves, compute non-critical damage conditional on a hit, neutral nature, zero SP, no items or abilities, supported weather/terrain/screens and observed stages/status. Percentage of full target HP, not actual damage or KO chance. Unsupported conditions or moves return unavailable. Spread scenarios require multiple potential targets; damage to allies, secondary effects, accuracy, protection, redirection and special type rules are not modeled.
-- Optional imported sets supply the player’s nature, Stat Points, moves, ability and item. Missing SP use a labeled zero-SP scenario; missing nature uses neutral nature. A separate opt-in timeline preserves observed held items across entries, resets Unburden after switching, and captures explicit ability or Mega-stone reveals. Evidence overrides the imported starting state; unknown or changed ability states are not silently considered confirmed. Other hidden changes, ability suppression and dynamic effects are still incomplete. Opponents remain neutral damage targets. Compatible observed Mega forms inherit the imported nature/SP and use the Mega ability; pre-turn available Mega stones also support individual Mega previews (not a joint action). Hyper Voice is supported; single remaining spread targets omit the spread reduction while retaining doubles screens. Observed move order and base-priority comparisons against actually logged opponent moves are retrospective; priority-changing effects, legal actions and counterfactual responses are not reconstructed. Assault Vest status restriction is shown while held, and its defensive damage modifier is supported in the narrow incoming scenarios described below. See [[Team Profiles]].
+- Optional imported sets supply the player’s nature, Stat Points, moves, ability and item. Missing SP use a labeled zero-SP scenario; missing nature uses neutral nature. A separate opt-in timeline preserves observed held items across entries, resets Unburden after switching, and captures explicit ability or Mega-stone reveals. Evidence overrides the imported starting state; unknown or changed ability states are not silently considered confirmed. Other hidden changes, ability suppression and dynamic effects are still incomplete. Opponents use neutral-stat damage scenarios; known conditional item/ability evidence is described in the supplement below. Compatible observed Mega forms inherit the imported nature/SP and use the Mega ability; pre-turn available Mega stones also support individual Mega previews (not a joint action). Hyper Voice is supported; single remaining spread targets omit the spread reduction while retaining doubles screens. Observed move order and base-priority comparisons against actually logged opponent moves are retrospective; priority-changing effects, legal actions and counterfactual responses are not reconstructed. Assault Vest status restriction is shown while held, and its defensive damage modifier is supported in the narrow incoming scenarios described below. See [[Team Profiles]].
 
 ## Tests
 
@@ -91,3 +91,38 @@ non-start/end protocol changes may remain unmodeled. A clear guard means only th
 none of the tracked unresolved event categories is currently outstanding. Synthetic
 regressions cover strict prefix boundaries and matching/nonmatching end events;
 they do not establish live-game completeness.
+
+## Conditional speed items, status and observed damage builds
+
+Speed ranges now account for Choice Scarf (1.5×), Iron Ball (0.5×), and
+Quick Feet (1.5× under a recorded non-volatile status; no paralysis speed
+penalty). These combine with known stage, Tailwind, Unburden and weather or
+terrain modifiers using the pinned reference's fixed-point modifier chain;
+paralysis is applied after that chain. Known Klutz or Magic Room suppresses
+the speed item. If a reported speed item has uncertain activation or the
+recorded effect guard is incomplete, the range is withheld. An extreme
+calculated speed above 999 is also withheld pending evidence about the
+Champions speed cap. Unknown ability/item generally has a neutral conditional
+assumption, not a claim of exact speed. The 0–32 SP range remains when exact
+allocation is unavailable. Any non-speed priority and within-bracket effects
+are not included. Sources: [Quick Feet](https://www.smogon.com/dex/champions/abilities/quick-feet/),
+[Choice Scarf](https://www.smogon.com/dex/champions/items/choice-scarf/),
+[Iron Ball](https://www.serebii.net/pokemonchampions/items.shtml).
+
+Outgoing direct-hit scenarios use recognized, already reported item and ability
+evidence from both participants, even without an imported team. For example,
+reported Liquid Voice alters the effective type, a reported Life Orb affects
+attack damage, known Assault Vest alters special defense within the existing
+independent adapter guard, and a known Water Absorb can show an immunity.
+Unknown item/ability is treated as neutral, missing stats use neutral nature
+and zero SP, and both calculator Pokémon use full HP for HP-sensitive mechanics.
+Observed/assumed item loss and Magic Room are respected under the existing
+calculator scope. Reported Cloud Nine suppresses weather for these conditional
+scenarios even when on another active partner. Recorded ability uncertainty or
+unsupported effects withhold comparisons; actual activation, exact HP, hidden
+items and alternate opponent sets remain unresolved. Choice Scarf lock and
+Assault Vest status restrictions are labeled conditionally and not applied
+when known Klutz or Magic Room disables the item. No legal action, redirection,
+accuracy, protection, HP-sensitive actual damage or outcome prediction is certified.
+The new calculations do not alter the probability model. Reference-parity and
+synthetic regression tests are not live-game validation.
