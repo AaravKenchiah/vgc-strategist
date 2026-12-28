@@ -316,3 +316,18 @@ recipient damage and computational profile selection. Do not merge the two
 result sets or advertise either as a best move. The selector wraps at narrow
 widths and has a 44px target; DOM interaction tests pass. Visual layout and
 actual browser performance still require validation.
+
+## December 28: coaching contrasts and stat sensitivity
+
+The forest arena remains the default view. When a paired result permits
+it, the short coach example compares two distinct own profiles against
+the identical included opposing response, preferring one differing own
+slot in report order. Net HP/KO envelopes are not rankings or expected
+values. A single-profile example remains when alignment is unavailable.
+Opponent-build sensitivity is collapsed inside detailed analysis; its
+hypothetical allocations and attacker build source are visibly labeled.
+Support, replacement Fake Out and paralysis interruption labels describe
+conditional mechanics, and no odds are invented. No additional analytics
+dashboard or arena layout change. DOM regression tests verify selection,
+stale panel clearing and uncertainty labels; desktop/mobile browser
+rendering remains pending.

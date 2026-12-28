@@ -108,3 +108,27 @@ diverse-profile selection and four the existing non-spread retry. All 34
 raw-prefix checks matched, including all 11 supported paired turns.
 Coverage is still low; this measures availability and independence from
 current/future log actions, not move quality or model accuracy.
+
+## December 28 support, interruption and build sensitivity
+
+Same fixed historical sample (24 games, 199 physical turns), no imported
+teams. The sample does not represent all players, sets or mechanics.
+
+| Measure | BO1 | BO3 | Total |
+|---|---:|---:|---:|
+| Conditional action evidence | 61/109 | 84/90 | 145/199 |
+| Paired scenarios | 1/109 | 12/90 | 13/199 |
+| Opponent-build sensitivity | 21/109 | 64/90 | 85/199 |
+| Sensitivity attack comparisons | 55 | 150 | 205 |
+| Raw-prefix equality | 16/16 | 24/24 | 40/40 |
+| Available paired prefix equality | 1/1 | 12/12 | 13/13 |
+| Available sensitivity prefix equality | 7/7 | 21/21 | 28/28 |
+
+Paired availability rose from 11 to 13 turns (6.5% of the sample);
+20 conditional support action instances appeared. Most remaining exclusive
+stop reasons are actors without a supported candidate (85), no evidence
+(39), missing catalog species/forms (33), and unsupported context (23).
+Elapsed time 48.50s, not a controlled performance benchmark. Prefix
+checks include all paired turns, midpoint turns and at most one additional
+sensitivity turn per game if needed. Neither coverage nor prefix equality
+establishes correctness of strategic choices or probability calibration.

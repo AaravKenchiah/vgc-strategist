@@ -103,3 +103,18 @@ recipients, Protect, immunity/zero damage and already executed actions retain
 their ordinary conditional behavior. No flinch-preventing item/ability or
 later re-entry inference is supported. Tailwind-setting, Helping Hand and
 general status application remain outside this engine.
+
+## December 28: expanded neutral engine
+
+The prior opening-only Fake Out limitation is superseded by the strict
+earlier-entry proof in the replay adapter. Helping Hand is a priority +5
+ally support action; the adapter independently calculates ordinary and
+boosted recipient-specific direct/spread damage rolls. The engine uses
+boosted rolls only when support executes and the same living ally later
+attacks. Protect, missed/zero damage, fainting and switches do not turn
+the modifier into an unconditional effect. Recorded paralysis halves
+neutral effective speed; each attempted move has interrupted/proceed
+outcomes with no assigned odds. Switches stay available. Both extensions
+are bounded by the existing deterministic response sampling and transition
+limits. New Tailwind activation, which changes in-turn ordering, remains
+withheld. No action quality or legal-choice claim is made.

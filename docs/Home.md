@@ -114,3 +114,5 @@ For major technical changes, explain the problem, alternatives, decision, implem
 The tracked Markdown files in this folder and the Git history are durable project context. Start here in a new session, read relevant notes and inspect current code before making changes. Record substantive outcomes and next steps in [[Session Log]] and new design decisions in [[engineering-decisions]].
 
 This repository is public. Do not store personal information, credentials, or private datasets here.
+
+**Latest mechanics checkpoint (December 28):** Conditional Helping Hand, strictly proven later-entry Fake Out, neutral paralysis interruption, bounded opponent-build sensitivity and same-response coaching contrasts are implemented. See [[Replay Decision Scenarios]], [[Decision Coverage Audit]] and [[UI Design]]. The frozen inference and prospective holdout are unchanged. Next: broaden supported catalog/actions, dynamic turn ordering and browser verification.

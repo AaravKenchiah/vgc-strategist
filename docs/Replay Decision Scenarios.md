@@ -69,3 +69,26 @@ reserve switches can be modeled, but own reserve switches, Fake Out, new Mega
 choices and unsupported dynamic effects are excluded. This does not replace
 the neutral baseline or alter fitted probability estimates. Missing/incomplete
 builds are withheld with an explicit reason.
+
+## December 28: conditional support, entry and paralysis
+
+Helping Hand is admitted only for a living adjacent ally when the earlier
+evidence does not withhold the action. The neutral fixed-hit engine applies
+the modifier only to an executing ally attack after successful support.
+Fake Out can also enter on a narrowly proven first-action-after-entry:
+contiguous earlier history, distinct explicit opening switch or post-action
+replacement of a recorded faint, no later action by the entrant, no drag,
+swap, pivot or ambiguous identity. Opening-turn behavior is preserved.
+Recorded paralysis permits a neutral proceeding/interrupted move branch
+with half effective speed and no branch probabilities; switches are not
+interrupted. The mixed imported-build variant does not simulate active
+paralysis or these dynamic support/flinch effects.
+
+A separate opponent-build sensitivity panel evaluates at most four
+supported pre-turn single-target attack examples across neutral zero-SP,
+offense/speed-invested, and HP/relevant-defense-invested hypothetical
+opponents. Complete supported matched imports supply attacker stats;
+otherwise the attacker is explicitly neutral. Opponents have no assumed
+item or ability in all profiles. These are examples, not estimated hidden
+sets, actual damage, probabilities, exhaustive limits or action rankings.
+No current or later turn events determine candidates or comparison order.

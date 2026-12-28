@@ -450,3 +450,15 @@ Do not silently replace neutral scenarios with actual-set arithmetic. Expose
 a separate optional imported-vs-neutral scenario, fail closed for missing
 stat allocations and unsupported effects, and label assumptions distinctly.
 Do not use prospective outcomes to tune the probability model or selections.
+
+## December 28 — Keep new mechanics separate from frozen inference
+
+Add only evidence-gated Helping Hand, narrow replacement Fake Out and
+neutral paralysis branches to paired simulations, with bounded computation
+and no assigned likelihood. Dynamic Tailwind requires in-turn reordering,
+so it remains unsupported. Add discrete opponent stat-allocation examples
+as a separate direct-damage sensitivity result instead of inferring unseen
+opponent stats or assigning a distribution. The coach may contrast two
+included actions only under the same opposing response, selected in
+report order, not by outcomes. Existing model artifacts, feature contract,
+prospective seal and AWS resources remain unchanged.

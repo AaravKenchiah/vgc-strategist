@@ -595,3 +595,29 @@ updated: 2026-12-25
   action interruptions and entry tracking; evaluate plausible opponent
   build ranges and improve remaining low paired coverage before attempting
   strategic action rankings. Continue prospective collection only when due.
+
+## December 28 — conditional mechanics, sensitivity and coach sprint
+
+- Parallel mechanics and QA workstreams implemented narrow conditional
+  Helping Hand, later-entry Fake Out and paralysis interruption branches
+  without changing the frozen model. Tailwind activation remains
+  unsupported; mixed-build scenarios with active paralysis are withheld.
+- Added separate three-profile opponent stat sensitivity, using a complete
+  supported matched attacker set when available; examples are not inferred
+  opponent builds or exhaustive bounds. Coach can contrast two included
+  own profiles for the same opponent response, not rank options. Forest
+  interface remains intact and detailed comparisons are collapsed.
+- Historical audit: 145/199 evidence, 13/199 paired (previously 11),
+  85/199 sensitivity availability, 205 attack comparisons. 40/40 raw
+  prefix checks matched (all 13 paired and 28 sensitivity). See
+  [[Decision Coverage Audit]].
+- 210/210 JavaScript tests passed. Python full suite with mechanics, model,
+  and Spark enabled: 161 discovered, 156 passed, five PostgreSQL skipped.
+  The final focused audit suite passed 10/10. Twelve real-model upload
+  format/perspective smoke cases preserved identical nonmechanics payloads.
+  Desktop/mobile browser rendering and live FPS remain unverified because
+  the execution environment lacks a working browser binary.
+- Prospective seal verified, four of 34 receipts complete, none due
+  December 28. No holdout outcomes evaluated, AWS changes, new services,
+  or probability retraining. Continue expanding catalog coverage and
+  dynamic action ordering independently of the sealed models.
