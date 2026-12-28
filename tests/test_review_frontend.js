@@ -366,19 +366,20 @@ test("replay joint scenarios distinguish paired choices, responses and neutral H
   const {evaluate,getElementById:el}=frontend();
   evaluate(`report={perspective:"p1"};
     const env=(min,max=min)=>({min,max});
-    const own=[{kind:"attack",slot:"p1a",actor_id:"p1a",move:"Close Combat",effective_priority:0,target_slot:"p2a"},
+    const own=[{kind:"attack",slot:"p1a",actor_id:"p1a",move:"Fake Out",effective_priority:3,target_slot:"p2a",conditional_flinch:true},
       {kind:"protect",slot:"p1b",actor_id:"p1b",move:"Protect",effective_priority:4,success_outcomes:[true,false]}];
     const opponent=[{kind:"attack",slot:"p2a",actor_id:"p2a",move:"Heat Wave",effective_priority:0,target_slots:["p1a","p1b"]}];
     const response={opponent_choice_id:"r1",opponent_actions:opponent,hp_exchange:env(-20,50),ko_exchange:env(-1,1),
       by_side:{p1:{hp_lost:env(30,70),kos:env(0,1),active_alive:env(1,2)},p2:{hp_lost:env(10,120),kos:env(0,1),active_alive:env(1,2)}},
-      remaining_hp:[{id:"p1a",side:"p1",max_hp:140,hp:env(70,110)}],distinct_hp_outcomes:5};
+      remaining_hp:[{id:"p1a",side:"p1",max_hp:140,hp:env(70,110)}],distinct_hp_outcomes:5,
+      resolved_attacks:[{slot:"p1a",target_slot:"p2a",recipient_id:"p2a",damage_outcomes:[10,12],flinch_on_positive_hit:true}]};
     const second={...response,opponent_choice_id:"r2",opponent_actions:[{kind:"protect",slot:"p2a",actor_id:"p2a",move:"Protect",effective_priority:4,success_outcomes:[true]}],hp_exchange:env(-10,0)};
     renderJointScenarios({turn:4,mechanics:{joint_scenarios:{
       available:true,mode:"replay-neutral-joint-v1",assumptions:["No inferred legal actions."],
       roster:[{id:"p1a",slot:"p1a",species:"Sneasler",side:"p1",max_hp:140,hp:110,hp_fraction:.786,speed:env(140,170)},
         {id:"p1b",slot:"p1b",species:"Primarina",side:"p1",max_hp:130,hp:130,hp_fraction:1,speed:env(70,90)},
         {id:"p2a",slot:"p2a",species:"Heatran",side:"p2",max_hp:150,hp:150,hp_fraction:1,speed:env(80,120)}],
-      enumeration:{own_total:5,own_included:2,omitted_own:3,opponent_total:4,opponent_included:2,omitted_opponent:2},
+      enumeration:{own_total:5,own_included:2,omitted_own:3,opponent_total:4,opponent_included:2,omitted_opponent:2,budget_fallback:"bounded_diverse"},
       choices:[
         {choice_id:"first",your_actions:own,across_supplied_responses:{hp_exchange:env(-20,50),ko_exchange:env(-1,1)},responses:[response,second]},
         {choice_id:"second",your_actions:[{kind:"protect",slot:"p1a",actor_id:"p1a",move:"Protect",effective_priority:4,success_outcomes:[true]}],across_supplied_responses:{hp_exchange:env(0,90),ko_exchange:env(0,1)},responses:[second]}
@@ -386,15 +387,19 @@ test("replay joint scenarios distinguish paired choices, responses and neutral H
     }}});`);
   const flatten=n=>[n.textContent,...n.children.flatMap(flatten)].join(" ");
   assert.equal(el("joint-panel").hidden,false);
-  assert.equal(el("joint-badge").textContent,"Conditional scenarios");
+  assert.equal(el("joint-badge").textContent,"Neutral build scenarios");
   assert.match(el("joint-status").textContent,/not probabilities, move grades, or recommendations/);
+  assert.match(el("joint-status").textContent,/Neutral level-50 zero-SP assumptions on both sides, even with an imported team/);
   assert.match(flatten(el("joint-enumeration")),/2 of 5 included/);
   assert.match(flatten(el("joint-enumeration")),/Omitted profiles have no inferred outcomes/);
+  assert.match(flatten(el("joint-enumeration")),/bounded diverse profile sample.*computation budget, not according to likelihood or move quality/);
   const [,first,second]=el("joint-choices").children;
   assert.equal(first.open,true);assert.equal(second.open,false); // Original order, no score sorting.
-  assert.match(flatten(first.children[0]),/Sneasler \(A\) · Close Combat → Heatran/);
+  assert.match(flatten(first.children[0]),/Sneasler \(A\) · Fake Out → Heatran/);
   assert.match(flatten(first.children[0]),/−20 to \+50 HP/);
   assert.match(flatten(first),/included Protect branches: success \/ failure/);
+  assert.match(flatten(first),/Conditional opening-turn flinch.*assuming no flinch immunity/);
+  assert.match(flatten(first),/conditional flinch if a positive hit occurs before the target acts/);
   const [, , , r1,r2]=first.children[1].children;
   assert.equal(r1.open,true);assert.equal(r2.open,false);
   assert.match(flatten(r1),/Heat Wave → Sneasler.*starting occupant of P1A.*Primarina.*starting occupant of P1B/);
@@ -406,6 +411,39 @@ test("replay joint scenarios distinguish paired choices, responses and neutral H
   assert.match(flatten(r2.children[0]),/Protect/);
   assert.match(flatten(el("joint-roster-list")),/Starting scenario HP: 110 \/ 140 · replay 78.6%/);
   assert.match(flatten(el("joint-assumption-list")),/No inferred legal actions/);
+});
+
+test("build selector keeps imported scenarios separate from neutral and resets without stale data",()=>{
+  const {evaluate:run,getElementById:el}=frontend();
+  run(`report={perspective:"p1",probability_model:{available:false}};
+    const variant={turn:2,mechanics:{
+      joint_scenarios:{available:true,mode:"replay-neutral-joint-v1",roster:[{id:"p1a",slot:"p1a",side:"p1",species:"Sneasler",hp:120,max_hp:120}],assumptions:["Neutral only"],choices:[]},
+      joint_imported_scenarios:{available:true,mode:"replay-imported-vs-neutral-joint-v1",roster:[{id:"p1a",slot:"p1a",side:"p1",species:"Sneasler",hp:136,max_hp:136,build_source:"matched imported"},{id:"p2a",slot:"p2a",side:"p2",species:"Heatran",hp:150,max_hp:150,build_source:"neutral opponent"}],assumptions:["Imported-only conditional restriction"],choices:[]}
+    }};renderJointScenarios(variant);`);
+  const picker=el("joint-build-picker"), select=el("joint-build-mode");
+  assert.equal(picker.hidden,false);
+  assert.equal(select.value,"neutral");
+  assert.equal(el("joint-badge").textContent,"Neutral build scenarios");
+  assert.match(boardText(el("joint-roster-list")),/120 \/ 120/);
+  select.listeners.change({target:{value:"imported"}});
+  assert.equal(select.value,"imported");
+  assert.equal(el("joint-badge").textContent,"Imported player build");
+  assert.match(el("joint-status").textContent,/Imported player builds vs neutral opposing builds/);
+  assert.match(boardText(el("joint-roster-list")),/matched imported.*136 \/ 136.*neutral opponent/);
+  assert.doesNotMatch(boardText(el("joint-roster-list")),/120 \/ 120/);
+  assert.match(boardText(el("joint-assumption-list")),/Imported-only conditional restriction/);
+  select.listeners.change({target:{value:"neutral"}});
+  assert.match(boardText(el("joint-assumption-list")),/Neutral only/);
+  assert.doesNotMatch(boardText(el("joint-assumption-list")),/Imported-only/);
+  run(`renderJointScenarios({turn:3,mechanics:{joint_scenarios:{available:false,mode:"replay-neutral-joint-v1",reason:"No neutral results"},joint_imported_scenarios:{available:false,mode:"replay-imported-vs-neutral-joint-v1",reason:"Missing complete SP"}}});`);
+  select.listeners.change({target:{value:"imported"}});
+  assert.match(el("joint-status").textContent,/Imported-player scenario: Missing complete SP/);
+  assert.equal(el("joint-choices").children.length,0);
+  assert.equal(el("joint-roster-list").children.length,0);
+  run(`renderJointScenarios({turn:4,mechanics:{joint_scenarios:{available:true,mode:"replay-neutral-joint-v1",choices:[]}}});`);
+  assert.equal(picker.hidden,true);
+  assert.equal(select.value,"neutral");
+  assert.doesNotMatch(el("joint-status").textContent,/Missing complete SP/);
 });
 
 test("joint scenarios clear stale comparisons on unsupported, unavailable and old payloads",()=>{

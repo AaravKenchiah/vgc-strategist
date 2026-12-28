@@ -41,6 +41,48 @@ class MechanicsTests(unittest.TestCase):
             turn.pop("mechanics")
         self.assertEqual(result, baseline)
 
+
+    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
+    def test_preturn_sheet_fake_out_is_conditional_and_preserves_probabilities(self):
+        # Minimal synthetic open sheets intentionally constrain the branching
+        # budget. Current-turn observations are not candidate move sources.
+        first = [("Incineroar", "Fake Out"), ("Rillaboom", "Protect"),
+                 ("Garchomp", "Dragon Claw"), ("Rotom-Wash", "Hydro Pump"),
+                 ("Gardevoir", "Moonblast"), ("Talonflame", "Flare Blitz")]
+        second = [("Arcanine", "Flamethrower"), ("Milotic", "Protect"),
+                  ("Gengar", "Shadow Ball"), ("Scizor", "Bullet Punch"),
+                  ("Dragonite", "Dragon Claw"), ("Umbreon", "Foul Play")]
+        def sheet(members):
+            return "]".join("|".join((species, "", "", "", move, "", "", "", "", "", "50", ""))
+                            for species, move in members)
+        log = LOG.replace("|start\n", "|showteam|p1|" + sheet(first) + "\n|showteam|p2|" + sheet(second) + "\n|start\n")
+        payload = {"format": "log", "content": log, "side": "p1"}
+        baseline = analyze(payload, model_fixture())
+        result = analyze(payload, model_fixture(), mechanics=True)
+        self.assertTrue(result.pop("mechanics")["available"])
+        mechanics = result["turns"][0]["mechanics"]
+        joint = mechanics["joint_scenarios"]
+        self.assertTrue(joint["available"], joint.get("reason"))
+        self.assertEqual(joint["mode"], "replay-neutral-joint-v1")
+        self.assertEqual(joint["enumeration"]["own_included"], 2)
+        self.assertEqual(joint["enumeration"]["opponent_included"], 2)
+        for choice in joint["choices"]:
+            fake_out = next(a for a in choice["your_actions"] if a["move"] == "Fake Out")
+            self.assertTrue(fake_out["conditional_flinch"])
+            self.assertEqual(fake_out["effective_priority"], 3)
+            for response in choice["responses"]:
+                directed = next(a for a in response["resolved_attacks"] if a["slot"] == "p1a")
+                self.assertTrue(directed["flinch_on_positive_hit"])
+                self.assertEqual(directed["target_slot"], fake_out["target_slot"])
+                self.assertEqual({a["move"] for a in response["opponent_actions"]}, {"Protect", "Flamethrower"})
+        actor = next(a for a in mechanics["action_evidence"]["actors"] if a["slot"] == "p1a")
+        self.assertEqual({a["source"] for a in actor["actions"]}, {"team sheet"})
+        later = next(a for a in result["turns"][1]["mechanics"]["action_evidence"]["actors"] if a["slot"] == "p1a")
+        self.assertFalse(any(a.get("move") == "Fake Out" and a.get("status") == "conditional" for a in later["actions"]))
+        for turn in result["turns"]:
+            turn.pop("mechanics")
+        self.assertEqual(result, baseline)
+
 def demo_team():
     sets = [
         ("Incineroar @ Life Orb", "Intimidate", ["Fake Out", "Flare Blitz", "Protect", "Close Combat"]),
@@ -71,6 +113,45 @@ class TeamIntegrationTests(unittest.TestCase):
             self.assertEqual(t["estimated_win_probability_at_start"], ref["estimated_win_probability_at_start"])
         with self.assertRaisesRegex(TeamImportError, "does not match"):
             analyze({**payload, "side": "p2", "team": text}, model_fixture())
+
+    def test_paired_imported_build_variant_keeps_neutral_baseline_and_privacy(self):
+        members = [("Arcanine", "Flamethrower"), ("Milotic", "Protect"),
+                   ("Gengar", "Shadow Ball"), ("Scizor", "Bullet Punch"),
+                   ("Dragonite", "Dragon Claw"), ("Umbreon", "Foul Play")]
+        sheet = "]".join("|".join((species, "", "", "", move, "", "", "", "", "", "50", ""))
+                         for species, move in members)
+        log = LOG.replace("|start\n", "|showteam|p2|" + sheet + "\n|start\n")
+        # These declared static items/abilities fit the narrowed imported-build
+        # variant. Fake Out can be supported in the neutral scenario, but it
+        # is deliberately excluded in the imported-build variant.
+        team = demo_team().replace("Life Orb", "Expert Belt").replace("Close Combat", "High Horsepower", 1)
+        payload = {"format": "log", "content": log, "side": "p1", "team": team}
+        baseline = analyze({k: v for k, v in payload.items() if k != "team"}, model_fixture())
+        first = analyze(payload, model_fixture(), mechanics=True)
+        changed = analyze({**payload, "team": team.replace("2 HP / 32 Atk / 32 Spe", "16 HP / 32 Atk / 18 Spe", 1)},
+                          model_fixture(), mechanics=True)
+        first_mechanics = first["turns"][0]["mechanics"]
+        changed_mechanics = changed["turns"][0]["mechanics"]
+        neutral = first_mechanics["joint_scenarios"]
+        mixed = first_mechanics["joint_imported_scenarios"]
+        self.assertTrue(neutral["available"], neutral.get("reason"))
+        self.assertTrue(mixed["available"], mixed.get("reason"))
+        self.assertEqual(mixed["mode"], "replay-imported-vs-neutral-joint-v1")
+        self.assertEqual(neutral, changed_mechanics["joint_scenarios"])
+        self.assertTrue(changed_mechanics["joint_imported_scenarios"]["available"])
+        own = next(m for m in mixed["roster"] if m["slot"] == "p1a")
+        changed_own = next(m for m in changed_mechanics["joint_imported_scenarios"]["roster"] if m["slot"] == "p1a")
+        self.assertEqual(own["build_source"], "matched imported")
+        self.assertGreater(changed_own["max_hp"], own["max_hp"])
+        self.assertTrue(all(m["build_source"] == "neutral opponent" for m in mixed["roster"] if m["side"] == "p2"))
+        self.assertTrue(all("build" not in m for m in mixed["roster"]))
+        self.assertFalse(any(a.get("move") == "Fake Out" for c in mixed["choices"] for a in c["your_actions"]))
+        self.assertTrue(any(a.get("move") == "High Horsepower" for c in mixed["choices"] for a in c["your_actions"]))
+        for result in (first, changed):
+            result.pop("mechanics")
+            for turn in result["turns"]:
+                turn.pop("mechanics")
+            self.assertEqual(result, baseline)
 
     def test_http_team_validation_and_error_privacy(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler(model_fixture()))

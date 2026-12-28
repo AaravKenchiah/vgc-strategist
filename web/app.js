@@ -508,7 +508,7 @@ function renderRoster(){
 // pre-turn move provenance (or a backend scenario mode with that contract).
 const COACH_KNOWN_SOURCES=new Set(["imported team","team sheet","earlier observed"]);
 function coachComparison(t,focusSlots){
-  const alt=t.mechanics?.alternatives, joint=t.mechanics?.joint_scenarios;
+  const alt=t.mechanics?.alternatives, joint=preferredJoint(t);
   const own=report.perspective, other=own==="p1"?"p2":"p1";
   const ownMoves=(t.events||[]).filter(e=>e?.kind==="move"&&e.slot?.startsWith(own));
   const range=d=>Number.isFinite(d?.min)&&Number.isFinite(d?.max)&&d.min>=0&&d.max>=d.min;
@@ -555,7 +555,7 @@ function coachComparison(t,focusSlots){
     }
     if(checks.length)return protectExample(checks[0]);
   }
-  if(joint?.available&&joint.mode==="replay-neutral-joint-v1"){
+  if(joint?.available&&supportedJointMode(joint.mode)){
     const first=(joint.choices||[]).find(c=>c?.your_actions?.length===2&&c.your_actions.every(a=>a?.slot?.startsWith(own)));
     if(first){
       const roster=joint.roster||[];
@@ -572,7 +572,7 @@ function coachComparison(t,focusSlots){
         const hp=first.across_supplied_responses?.hp_exchange,ko=first.across_supplied_responses?.ko_exchange;
         const validExchange=r=>Number.isFinite(r?.min)&&Number.isFinite(r?.max)&&r.min<=r.max;
         const outcomes=(validExchange(hp)?" Net HP exchange: "+jointRange(hp,"HP",true)+".":"")+(validExchange(ko)?" Net KO exchange: "+jointRange(ko,"Pokémon",true)+".":"");
-        return {type:"Included paired-action example",text:actions.join(" + "),scope:"First included pair in report order under neutral assumptions."+outcomes+" Check the limited opposing responses; extrema are not probabilities. This is not a recommendation.",
+        return {type:"Included paired-action example",text:actions.join(" + "),scope:"First included pair in report order "+(joint.mode===JOINT_IMPORTED_MODE?"under the imported player vs neutral opponent assumptions.":"under neutral assumptions.")+outcomes+(first.your_actions.some(a=>a.conditional_flinch===true)?" Conditional opening-turn Fake Out flinch is modeled only on a positive hit before the target acts, assuming no flinch immunity.":"")+" Check the limited opposing responses; extrema are not probabilities. This is not a recommendation.",
           question:"Review this pair against another included pair and inspect their response-specific outcomes. Switch recipients and opposing responses are hypothetical, not guaranteed.",
           target:"joint-panel"};
       }
@@ -635,7 +635,7 @@ function renderCoach(t,next){
   if(interrupted)risk.push("Action prevented; check its restriction.");
   $("coach-risk").hidden=!risk.length;
   $("coach-risk-text").textContent=risk.join(" ") + (risk.length?" These outcomes alone do not grade the decision.":"");
-  const alternative=!!t.mechanics?.alternatives?.available, paired=!!t.mechanics?.joint_scenarios?.available;
+  const alternative=!!t.mechanics?.alternatives?.available, paired=!!preferredJoint(t)?.available;
   const example=coachComparison(t,focalSlots);
   $("coach-question").textContent=example?.question||question;
   $("coach-example-section").hidden=!example;
@@ -644,7 +644,7 @@ function renderCoach(t,next){
   $("coach-example-scope").textContent=example?.scope||"";
   $("coach-limit").hidden=!!example;
   $("coach-limit").textContent=example?"":alternative||paired?"No compact pre-turn comparison in this report; inspect the detailed scenario evidence.":
-    "No supported comparison: "+(t.mechanics?.joint_scenarios?.reason||t.mechanics?.alternatives?.reason||"this turn has no supported scenario results.")+" An imported team or earlier move observations may improve evidence, but hidden sets and unresolved mechanics still limit evaluation.";
+    "No supported comparison: "+(preferredJoint(t)?.reason||t.mechanics?.alternatives?.reason||"this turn has no supported scenario results.")+" An imported team or earlier move observations may improve evidence, but hidden sets and unresolved mechanics still limit evaluation.";
   $("coach-alternatives").hidden=!alternative&&!paired;
   $("coach-alternatives").href="#"+(example?.target||(alternative?"alternative-panel":"joint-panel"));
   $("coach-alternatives").textContent=example?.target==="joint-panel"||!alternative&&paired?"See paired scenarios":"Compare scenarios";
@@ -958,7 +958,7 @@ function renderReviewPoints(t,hasModel){
     link.href="#alternative-panel";
     container.append(link);
   }
-  if(t.mechanics?.joint_scenarios?.available){
+  if(preferredJoint(t)?.available){
     const link=el("a","Inspect paired-action scenarios →","review-link");
     link.href="#joint-panel";
     container.append(link);
@@ -1134,8 +1134,21 @@ function renderJointEvidence(evidence,hasJoint,perspective){
     list.append(card);
   }
 }
-function renderJointScenarios(t){
-  const scenario=t.mechanics?.joint_scenarios, choices=$("joint-choices"), rosterList=$("joint-roster-list");
+const JOINT_NEUTRAL_MODE="replay-neutral-joint-v1", JOINT_IMPORTED_MODE="replay-imported-vs-neutral-joint-v1";
+const supportedJointMode=mode=>[JOINT_NEUTRAL_MODE,JOINT_IMPORTED_MODE].includes(mode);
+function preferredJoint(t){
+  const neutral=t.mechanics?.joint_scenarios, imported=t.mechanics?.joint_imported_scenarios;
+  return neutral?.available?neutral:imported?.available?imported:neutral||imported;
+}
+let jointTurn=null;
+$("joint-build-mode").addEventListener("change",e=>{if(jointTurn)renderJointScenarios(jointTurn,e.target.value);});
+function renderJointScenarios(t,requested=null){
+  jointTurn=t;
+  const neutral=t.mechanics?.joint_scenarios, imported=t.mechanics?.joint_imported_scenarios;
+  const scenario=(requested==="neutral"?neutral:requested==="imported"?imported:null)||preferredJoint(t);
+  const isImported=scenario?.mode===JOINT_IMPORTED_MODE, choices=$("joint-choices"), rosterList=$("joint-roster-list");
+  $("joint-build-picker").hidden=!(neutral&&imported);
+  $("joint-build-mode").value=scenario===imported&&imported?"imported":"neutral";
   $("joint-panel").hidden=!scenario;
   $("joint-title").textContent="Turn "+t.turn+" · conditional joint-action scenarios";
   $("joint-badge").textContent="";
@@ -1145,15 +1158,15 @@ function renderJointScenarios(t){
   $("joint-assumptions").hidden=true;$("joint-assumptions").open=false;$("joint-assumption-list").replaceChildren();
   renderJointEvidence(t.mechanics?.action_evidence,!!scenario,report?.perspective||scenario?.perspective);
   if(!scenario)return; // Older payloads don't show a nonfunctional panel.
-  if(scenario.mode!=="replay-neutral-joint-v1"){
+  if(!supportedJointMode(scenario.mode)){
     $("joint-badge").textContent="Unsupported format";
     $("joint-status").textContent="This report uses an unsupported joint-scenario format.";
     return;
   }
-  $("joint-badge").textContent=scenario.available?"Conditional scenarios":"Unavailable";
+  $("joint-badge").textContent=scenario.available?(isImported?"Imported player build":"Neutral build scenarios"):"Unavailable";
   $("joint-status").textContent=scenario.available
-    ?"Neutral level-50 zero-SP assumptions. Replay HP is rounded to hypothetical integer HP; only the included actions and response profiles are compared. Ranges are possible outcomes, not probabilities, move grades, or recommendations."
-    :scenario.reason||"No supported conditional paired-action scenarios for this turn.";
+    ?(isImported?"Imported player builds vs neutral opposing builds; hidden sets, legal selection and unmodeled effects remain unresolved.":"Neutral level-50 zero-SP assumptions on both sides, even with an imported team.")+" Replay HP is rounded to hypothetical integer HP. Opposing profiles use pre-turn known action evidence and a bounded computational selection, not a likelihood model. Ranges are possible outcomes, not probabilities, move grades, or recommendations."
+     : (isImported?"Imported-player scenario: ":"")+(scenario.reason||"No supported conditional paired-action scenarios for this turn.");
   $("joint-assumptions").hidden=!scenario.assumptions?.length;
   $("joint-assumption-list").replaceChildren(...(scenario.assumptions||[]).map(a=>el("li",a)));
   const enumeration=scenario.enumeration;
@@ -1174,6 +1187,8 @@ function renderJointScenarios(t){
       if(!scenario.available)$("joint-enumeration").append(el("p","No outcomes were calculated for this turn.","hint"));
       if(enumeration.omitted_own>0||enumeration.omitted_opponent>0)
         $("joint-enumeration").append(el("p","The evaluated subset is not exhaustive. Omitted profiles have no inferred outcomes.","hint"));
+      if(enumeration.budget_fallback==="bounded_diverse")
+        $("joint-enumeration").append(el("p","A bounded diverse profile sample was selected to fit the computation budget, not according to likelihood or move quality.","hint"));
       $("joint-enumeration").hidden=false;
     }
   }
@@ -1190,6 +1205,7 @@ function renderJointScenarios(t){
   for(const mon of roster){
     const box=el("div",undefined,"mechanics-card");
     box.append(el("strong",sideLabel(mon.side)+" · "+monLabel(mon.id,mon.slot)));
+    if(typeof mon.build_source==="string"&&mon.build_source)box.append(el("p","Scenario build: "+mon.build_source,"hint"));
     if(mon.slot===null&&Number.isInteger(mon.last_seen_turn))box.append(el("p","Previously observed reserve · last seen turn "+mon.last_seen_turn+(Number.isInteger(mon.switched_out_turn)?" · switched out turn "+mon.switched_out_turn:""),"hint"));
     box.append(el("p","Starting scenario HP: "+mon.hp+" / "+mon.max_hp+(Number.isFinite(mon.hp_fraction)?" · replay "+percent(mon.hp_fraction):"")));
     if(mon.speed)box.append(el("p","Conditional speed: "+jointRange(mon.speed),"hint"));
@@ -1212,6 +1228,7 @@ function renderJointScenarios(t){
       const notes=[];
       if(Number.isFinite(a.effective_priority))notes.push("conditional priority "+formatPriority(a.effective_priority));
       if(a.kind==="protect"&&Array.isArray(a.success_outcomes))notes.push("included Protect branches: "+a.success_outcomes.map(x=>x?"success":"failure").join(" / "));
+      if(a.conditional_flinch===true)notes.push("Conditional opening-turn flinch on positive damage before the target acts, assuming no flinch immunity");
       if(notes.length)item.append(el("p",notes.join(" · "),"hint"));
       list.append(item);
     }
@@ -1259,7 +1276,7 @@ function renderJointScenarios(t){
         for(const a of response.active_slots||[])list.append(el("li",a.slot.toUpperCase()+" · "+monLabel(a.recipient_id)));
         for(const a of response.resolved_attacks||[]){
           const rolls=(a.damage_outcomes||[]).filter(Number.isFinite);
-          list.append(el("li",a.slot.toUpperCase()+" → "+a.target_slot.toUpperCase()+" · recipient "+monLabel(a.recipient_id)+(rolls.length?" · included damage values "+jointRange({min:Math.min(...rolls),max:Math.max(...rolls)},"HP"):"")));
+          list.append(el("li",a.slot.toUpperCase()+" → "+a.target_slot.toUpperCase()+" · recipient "+monLabel(a.recipient_id)+(rolls.length?" · included damage values "+jointRange({min:Math.min(...rolls),max:Math.max(...rolls)},"HP"):"")+(a.flinch_on_positive_hit===true?" · conditional flinch if a positive hit occurs before the target acts":"")));
         }
         routing.append(list);rb.append(routing);
       }
