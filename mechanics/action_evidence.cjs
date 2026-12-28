@@ -16,7 +16,7 @@ const ASSUMPTIONS=Object.freeze([
   "No candidate is certified legal. Unknown PP, move locks, effects, trapping, random action failure and hidden battle state are not reconstructed.",
   "Unknown items and abilities are explicitly treated as absent or neutral in a hypothetical scenario, not as confirmed absent. Known and suspected restrictions are withheld.",
   "Previously revealed reserves require a prior observed entry and subsequent living switch-out with stable identity. Preview-only members are not assumed brought.",
-  "Only the fixed-hit single-target and opponent-only spread attack allowlists (optional secondary effects conditioned on not triggering) and Protect are enumerated, plus conditional Helping Hand for a living partner and Fake Out for a living opening actor or narrowly proven prior switch-in; other moves are not modeled. Switch evidence may support a separate neutral scenario, not a reconstructed legal action.",
+  "Only the fixed-hit single-target and opponent-only spread attack allowlists (optional secondary effects conditioned on not triggering) and Protect are enumerated, plus conditional Helping Hand for a living partner, ordinary-priority Tailwind for its own side, and Fake Out for a living opening actor or narrowly proven prior switch-in; other moves are not modeled. Switch evidence may support a separate neutral scenario, not a reconstructed legal action.",
   "The current turn's events, later turns and the completed battle outcome are not consulted."
 ]);
 const id=x=>typeof x==="string"?toID(x):"";
@@ -239,9 +239,9 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
     if(state.ability==null)general.push("Unknown ability is treated as neutral for this hypothetical scenario.");
     const offered=[...known.entries()].slice(0,LIMITS.moves_per_actor);
     for(const [mid,k] of offered){
-      const md=gen.moves.get(mid),protect=mid==="protect",spread=JOINT_SPREAD.has(mid),fakeOut=mid==="fakeout",helpingHand=mid==="helpinghand";
-      if(!protect&&!JOINT_DIRECT.has(mid)&&!spread&&!fakeOut&&!helpingHand){
-        unsupported_moves.push({move:k.name,source:k.source,reason:mid==="tailwind"?"Tailwind changes speed and later action ordering; this dynamic support action is not simulated.":"Outside the fixed-hit direct-attack/Protect/Helping Hand allowlist."});continue;
+      const md=gen.moves.get(mid),protect=mid==="protect",spread=JOINT_SPREAD.has(mid),fakeOut=mid==="fakeout",helpingHand=mid==="helpinghand",tailwind=mid==="tailwind";
+      if(!protect&&!JOINT_DIRECT.has(mid)&&!spread&&!fakeOut&&!helpingHand&&!tailwind){
+        unsupported_moves.push({move:k.name,source:k.source,reason:"Outside the fixed-hit direct-attack/Protect/Helping Hand/Tailwind allowlist."});continue;
       }
       const allies=helpingHand?evidence.filter(x=>x.slot!==slot&&x.slot.startsWith(side)&&knownLiving(x.mon)):[];
       if(helpingHand&&(!knownLiving(mon)||allies.length!==1)){
@@ -254,14 +254,29 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
       let blocked=false;
       if(!md)reasons.push("Move is absent from the pinned Champions data.");
       if(fakeOut&&!firstEntry)reasons.push("Fake Out first-action entry eligibility is not established by a living opening actor or proven prior switch-in.");
-      if((protect||helpingHand)&&ownItem==="assaultvest"&&!itemDisabled&&!contextIncomplete){
-        const name=protect?"Protect":"Helping Hand";
+      if((protect||helpingHand||tailwind)&&ownItem==="assaultvest"&&!itemDisabled&&!contextIncomplete){
+        const name=protect?"Protect":helpingHand?"Helping Hand":"Tailwind";
         if(state.ability&&state.ability_source!=="uncertain"){blocked=true;reasons.push("Reported active Assault Vest prevents selecting "+name+".");}
         else reasons.push("Assault Vest may prevent "+name+"; ability/item suppression is unresolved.");
       }
-      if((protect||helpingHand)&&record?.suspects.has("taunt"))reasons.push("Earlier directed Taunt attempt may prevent "+(protect?"Protect":"Helping Hand")+"; success/duration are unknown.");
+      if((protect||helpingHand||tailwind)&&record?.suspects.has("taunt"))reasons.push("Earlier directed Taunt attempt may prevent "+(protect?"Protect":helpingHand?"Helping Hand":"Tailwind")+"; success/duration are unknown.");
       if(k.source==="earlier observed")reasons.push(...(seen.size>4?["Earlier executed moves exceed a normal four-move set."]:[]));
       const detail=priorityDetail(md,mon,a.dex,state,context,evidence);
+      // Tailwind affects the user's side, not an individual target. The neutral
+      // dynamic-order engine supports only the ordinary priority-0 branch.
+      if(tailwind){
+        if(!knownLiving(mon))reasons.push("Tailwind requires a known living actor.");
+        if(!Array.isArray(context.field_effects)||!Array.isArray(context.side_effects?.[side]))
+          reasons.push("Tailwind side/field context is incomplete.");
+        else if(context.side_effects[side].includes("Tailwind"))
+          reasons.push("Tailwind is already recorded active on this side; refresh/duration is not simulated.");
+        if(detail.base!==0||detail.effective!==0)
+          reasons.push("Neutral Tailwind requires an ordinary priority-0 bracket; reported, unknown or suppressed ability modifiers are not simulated.");
+        actions.push({kind:"support",move:md?.name||k.name,target_side:side,source:k.source,
+          status:contextIncomplete?"unsupported":blocked?"blocked":reasons.length?"unsupported":"conditional",
+          reasons:reasons.concat(general,["Neutral Tailwind: if executed, doubles effective speed for remaining unacted allies this turn; duration and subsequent turns are not simulated."])});
+        continue;
+      }
       // Spread attacks are one action against all current opposing occupants,
       // not one selectable move per target. No priority-modifying spread moves
       // are supported; any uncertain/blocked target prevents this comparison.

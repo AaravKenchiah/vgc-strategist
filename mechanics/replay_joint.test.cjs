@@ -425,3 +425,45 @@ test("Helping Hand spread damage matches separately pinned one- and two-target r
     assert.deepEqual(x.helped_damage_outcomes_by_living_target_count,{1:expected(1),2:expected(2)});
   }
 });
+test("preturn Tailwind evidence produces exact dynamic schedule, no current/future access",()=>{
+  const {buildActionEvidence}=require("./action_evidence.cjs");
+  const t=base();t.start={p1a:mon("Salamence"),p1b:mon("Arcanine"),p2a:mon("Dragonite")};
+  t.start.p1b.status="par";
+  const sheet={p1:[{species:"Salamence",moves:["Tailwind","Protect"],ability:"Intimidate",item:""},
+    {species:"Arcanine",moves:["Dragon Claw"],ability:"Intimidate",item:""}],
+    p2:[{species:"Dragonite",moves:["Dragon Claw"],ability:"Inner Focus",item:""}]};
+  // Action evidence remains pre-turn; the current battle events are unread.
+  Object.defineProperty(t,"events",{get(){throw Error("future access");}});
+  const e=buildActionEvidence(t,sheet,new Map(),"p1");
+  const support=e.actors.find(x=>x.slot==="p1a").actions.find(a=>a.move==="Tailwind");
+  assert.equal(support.status,"conditional",support.reasons?.join(","));
+  const r=buildReplayJoint(t,e,"p1");
+  assert.equal(r.available,true,r.reason);assert.equal(r.enumeration.dynamic_tailwind_included,true);
+  assert.deepEqual(r.tailwind_sides,{p1:false,p2:false});
+  const ally=r.roster.find(x=>x.slot==="p1b");
+  assert.equal(ally.speed.min,Math.floor(neutral("Arcanine").rawStats.spe/2));
+  assert.equal(ally.speed_with_tailwind,neutral("Arcanine").rawStats.spe);
+  assert.notEqual(ally.speed_with_tailwind,ally.speed.min*2);
+  const setup=r.choices.find(c=>c.your_actions.some(a=>a.move==="Tailwind"));
+  assert.ok(setup.responses.every(q=>q.dynamic_order===true&&q.feasible_move_orders.every(x=>x.indexOf("p1b")<x.indexOf("p2a"))));
+  assert.ok(r.transitions<=TRANSITION_CAP);
+  t.start_context.side_effects.p1=["Tailwind"];
+  const existing=buildReplayJoint(t,e,"p1");
+  assert.equal(existing.enumeration.dynamic_tailwind_included,undefined);
+  assert.equal(existing.available,false); // only one remaining own paired choice
+});
+test("dynamic Tailwind replay respects interrupted setup order and capped deterministic profiles",()=>{
+  const t=base();t.start={p1a:mon("Salamence"),p1b:mon("Incineroar",.12),p2a:mon("Rillaboom",.12)};
+  t.start.p1a.status="par";t.start.p1a.boosts.spe=2;
+  const e=evidence([actor("p1a","Salamence",[{kind:"support",move:"Tailwind",target_side:"p1",source:"earlier observed",status:"conditional"},protect("p1a")]),
+    actor("p1b","Incineroar",[attack("Dragon Claw","p2a")]),
+    actor("p2a","Rillaboom",[attack("Dragon Claw","p1b")])]);
+  const r=buildReplayJoint(t,e,"p1");
+  assert.equal(r.available,true,r.reason);assert.ok(r.transitions<=TRANSITION_CAP);
+  assert.deepEqual(buildReplayJoint(t,e,"p1"),r);
+  const setup=r.choices.find(c=>c.your_actions.some(a=>a.move==="Tailwind")&&c.your_actions.some(a=>a.move==="Dragon Claw"));
+  assert.ok(setup);
+  const orders=setup.responses[0].feasible_move_orders;
+  assert.ok(orders.some(x=>x.indexOf("p1b")<x.indexOf("p2a")));
+  assert.ok(orders.some(x=>x.indexOf("p2a")<x.indexOf("p1b")));
+});

@@ -12,8 +12,8 @@ const ASSUMPTIONS=Object.freeze([
   "Single-target attacks target the supplied opposing active slot after switches; a fainted target is not retargeted. Opponent-only spread attacks target all living opposing occupants. Damage outcomes are supplied separately for every possible recipient identity and, for spread, alive target count.",
   "Each supplied discrete damage outcome is possible; zero can represent a miss or other no-damage outcome. No odds, roll weights, or hit probabilities are inferred.",
   "Protect can succeed or fail as explicitly supplied; a successful Protect blocks supported direct attacks with no bypass. No consecutive-use odds are inferred.",
-  "Speed within each effective priority bracket is ordered by supplied intervals and Trick Room; either tie order is allowed. Fainted actors do not act. A caller-marked paralyzed actor has already-adjusted effective speed supplied and can fail to execute any attempted move or proceed; no odds. Switches are not prevented by paralysis.",
-  "Damage outcome sets stay fixed through a turn except selecting between supplied one-target and two-target spread rolls and Helping Hand boosted rolls. Helping Hand targets a living ally and boosts only its later attack in this turn. Attacks with optional secondary effects are conditioned on not triggering. No recoil, healing, allied-target spread, status, stat changes, dynamic effects, redirection, or end-of-turn mechanics. First-action-entry Fake Out flinches on positive damage under the explicitly neutral, no-flinch-immunity assumptions. Other flinch triggers are not modeled.",
+  "Speed within each effective priority bracket is ordered by supplied intervals and Trick Room; either tie order is allowed. Tailwind setup in the neutral exact-speed case dynamically reorders remaining actions in the same priority bracket, with Trick Room respected; it does not stack. Scheduled order includes skipped action placeholders. Fainted actors do not act. A caller-marked paralyzed actor has already-adjusted effective speed supplied and can fail to execute any attempted move or proceed; no odds. Switches are not prevented by paralysis.",
+  "Damage outcome sets stay fixed through a turn except selecting between supplied one-target and two-target spread rolls and Helping Hand boosted rolls. Helping Hand targets a living ally and boosts only its later attack in this turn. Attacks with optional secondary effects are conditioned on not triggering. No recoil, healing, allied-target spread, status, stat changes, other dynamic effects, redirection, or end-of-turn mechanics. First-action-entry Fake Out flinches on positive damage under the explicitly neutral, no-flinch-immunity assumptions. Other flinch triggers are not modeled.",
   "Results are conditional HP/KO envelopes over the supplied profiles, not exhaustive game outcomes, win probabilities or move grades. Counts of distinct states are not frequencies."
 ]);
 class ScenarioError extends Error{constructor(code,message){super(message);this.code=code;}}
@@ -37,7 +37,7 @@ function normalize(input){
     requireCondition(current===null||(slot(current)&&current.startsWith(a.side)&&!active.has(current)),"Invalid or duplicate active slot.");
     if(current!==null)requireCondition(int(a.speed?.min,1,LIMITS.speed)&&int(a.speed?.max,a.speed.min,LIMITS.speed),"Active members require exact effective speed intervals.");
     requireCondition(a.paralyzed===undefined||typeof a.paralyzed==="boolean","Optional paralysis flag must be a boolean.");
-    const i=actors.length;actors.push({id:a.id,side:a.side,slot:current,hp:a.hp,max_hp:a.max_hp,speed:a.speed,paralyzed:a.paralyzed===true});
+    const i=actors.length;actors.push({id:a.id,side:a.side,slot:current,hp:a.hp,max_hp:a.max_hp,speed:a.speed,paralyzed:a.paralyzed===true,speed_with_tailwind:a.speed_with_tailwind});
     byId.set(a.id,i);if(current!==null)active.set(current,i);
   }
   for(const s of ["p1","p2"]){
@@ -55,7 +55,7 @@ function normalize(input){
         requireCondition(object(a)&&slots.includes(a.slot)&&!usedSlots.has(a.slot)&&a.eligible===true,"Each slot needs one explicitly eligible action.");usedSlots.add(a.slot);
         const actor=active.get(a.slot);
         if(a.kind==="switch"){
-          requireCondition(a.target_slot==null&&a.target_slots==null&&a.damage_by_target==null&&a.single_damage_by_target==null&&a.move==null&&a.effective_priority==null&&a.success_outcomes==null&&a.opening_entry_confirmed==null&&a.first_action_entry_confirmed==null&&a.entry_scope==null&&a.helped_damage_by_target==null&&a.helped_single_damage_by_target==null,"Switch specifies an entrant, not move or attack fields.");
+          requireCondition(a.target_slot==null&&a.target_slots==null&&a.target_side==null&&a.damage_by_target==null&&a.single_damage_by_target==null&&a.move==null&&a.effective_priority==null&&a.success_outcomes==null&&a.opening_entry_confirmed==null&&a.first_action_entry_confirmed==null&&a.entry_scope==null&&a.helped_damage_by_target==null&&a.helped_single_damage_by_target==null,"Switch specifies an entrant, not move or attack fields.");
           const entrant=byId.get(a.entrant_id);
           requireCondition(entrant!==undefined&&actors[entrant].side===s&&actors[entrant].slot===null&&!entrants.has(entrant),"Switch entrants must be distinct living reserves on the same side.");
           entrants.add(entrant);
@@ -67,17 +67,23 @@ function normalize(input){
           requireCondition(a.move==null||(typeof a.move==="string"&&toID(a.move)==="protect"),"Protect action cannot name another move.");
           requireCondition(a.entrant_id==null,"Protect cannot specify a switch entrant.");
           requireCondition(Array.isArray(a.success_outcomes)&&a.success_outcomes.length>=1&&a.success_outcomes.length<=2&&a.success_outcomes.every(x=>typeof x==="boolean")&&new Set(a.success_outcomes).size===a.success_outcomes.length,"Specify possible Protect success outcomes as distinct true/false values.");
-          requireCondition(a.target_slot==null&&a.target_slots==null&&a.damage_by_target==null&&a.single_damage_by_target==null&&a.opening_entry_confirmed==null&&a.first_action_entry_confirmed==null&&a.entry_scope==null&&a.helped_damage_by_target==null&&a.helped_single_damage_by_target==null,"Protect is self-directed and has no damage.");
+          requireCondition(a.target_slot==null&&a.target_slots==null&&a.target_side==null&&a.damage_by_target==null&&a.single_damage_by_target==null&&a.opening_entry_confirmed==null&&a.first_action_entry_confirmed==null&&a.entry_scope==null&&a.helped_damage_by_target==null&&a.helped_single_damage_by_target==null,"Protect is self-directed and has no damage.");
           return {kind:"protect",slot:a.slot,actor,move:"Protect",priority:a.effective_priority,success:[...a.success_outcomes]};
         }
         if(a.kind==="support"){
-          requireCondition(toID(a.move||"")==="helpinghand"&&a.effective_priority===5&&slot(a.target_slot)&&a.target_slot!==a.slot&&a.target_slot.startsWith(s)&&active.has(a.target_slot),
-            "Helping Hand must target the distinct living allied slot at base priority 5.","unsupported_move");
+          const tailwind=toID(a.move||"")==="tailwind";
           requireCondition(a.target_slots==null&&a.entrant_id==null&&a.success_outcomes==null&&a.damage_by_target==null&&a.single_damage_by_target==null&&a.helped_damage_by_target==null&&a.helped_single_damage_by_target==null&&a.opening_entry_confirmed==null&&a.first_action_entry_confirmed==null&&a.entry_scope==null,
-            "Helping Hand carries no damage or entry fields.");
+            "Support carries no damage or entry fields.");
+          if(tailwind){
+            requireCondition(a.effective_priority===0&&a.target_side===s&&a.target_slot==null,
+              "Tailwind must target the user's side at neutral base priority 0.","unsupported_move");
+            return {kind:"support",slot:a.slot,actor,move:"Tailwind",priority:0,target_side:s};
+          }
+          requireCondition(a.target_side==null&&toID(a.move||"")==="helpinghand"&&a.effective_priority===5&&slot(a.target_slot)&&a.target_slot!==a.slot&&a.target_slot.startsWith(s)&&active.has(a.target_slot),
+            "Helping Hand must target the distinct living allied slot at base priority 5.","unsupported_move");
           return {kind:"support",slot:a.slot,actor,move:"Helping Hand",priority:5,target_slot:a.target_slot};
         }
-        requireCondition(a.entrant_id==null&&a.success_outcomes==null,"Attack cannot specify switch or Protect fields.");
+        requireCondition(a.target_side==null&&a.entrant_id==null&&a.success_outcomes==null,"Attack cannot specify side, switch or Protect fields.");
         const id=typeof a.move==="string"?toID(a.move):"",m=gen.moves.get(id);
         const spread=JOINT_SPREAD.has(id),fakeOut=id==="fakeout",target_slots=[...active.keys()].filter(k=>!k.startsWith(s)).sort();
         requireCondition(m&&(JOINT_DIRECT.has(id)||spread&&m.target==="allAdjacentFoes"||fakeOut),"Attack outside the supported fixed-damage set.","unsupported_move");
@@ -113,7 +119,22 @@ function normalize(input){
   };
   const own=readChoices(input.own_choices,input.perspective),opp=readChoices(input.opponent_choices,input.perspective==="p1"?"p2":"p1");
   requireCondition(own.length*opp.length<=LIMITS.profile_pairs,"Too many paired profiles; narrow the supplied choices.","limit");
-  return {actors,active,own,opp,perspective:input.perspective,trick_room:input.trick_room};
+  const dynamic=[...own,...opp].some(c=>c.actions.some(a=>a.kind==="support"&&a.move==="Tailwind"));
+  let initialTailwind=0;
+  if(dynamic){
+    // The interval-order solver cannot safely infer correlated dynamic order.
+    // For this narrow branch require exact current and boosted speed values.
+    requireCondition(object(input.tailwind_sides)&&["p1","p2"].every(s=>typeof input.tailwind_sides[s]==="boolean"),
+      "Dynamic Tailwind requires explicit starting side state.","unsupported_dynamic_order");
+    for(const s of ["p1","p2"])if(input.tailwind_sides[s])initialTailwind|=s==="p1"?1:2;
+    for(const i of active.values()){
+      const a=actors[i],base=a.speed.min,b=a.speed_with_tailwind,already=input.tailwind_sides[a.side];
+      const valid=already?b===base:a.paralyzed?(base===1?b>=1&&b<=3:b===2*base||b===2*base+1):b===2*base;
+      requireCondition(a.speed.min===a.speed.max&&int(b,1,LIMITS.speed)&&valid,
+        "Dynamic Tailwind requires consistent exact current and doubled neutral speed (before paralysis rounding).","unsupported_dynamic_order");
+    }
+  }
+  return {actors,active,own,opp,perspective:input.perspective,trick_room:input.trick_room,initialTailwind};
 }
 function* permutations(xs,prefix=[]){
   if(!xs.length){yield prefix;return;}
@@ -136,7 +157,7 @@ function merge(e,source){extend(e,source.min);extend(e,source.max);}
 function publicAction(a,actors){
   if(a.kind==="switch")return {kind:a.kind,slot:a.slot,actor_id:actors[a.actor].id,entrant_id:actors[a.entrant].id};
   return {kind:a.kind,slot:a.slot,actor_id:actors[a.actor].id,move:a.move,effective_priority:a.priority,
-    ...(a.kind==="support"?{target_slot:a.target_slot}:a.kind==="attack"?(a.target_slots?{target_slots:a.target_slots}:{target_slot:a.target_slot,...(a.flinch?{conditional_flinch:true,entry_scope:a.entry_scope}:{})}):{success_outcomes:a.success})};
+    ...(a.kind==="support"?(a.move==="Tailwind"?{target_side:a.target_side}:{target_slot:a.target_slot}):a.kind==="attack"?(a.target_slots?{target_slots:a.target_slots}:{target_slot:a.target_slot,...(a.flinch?{conditional_flinch:true,entry_scope:a.entry_scope}:{})}):{success_outcomes:a.success})};
 }
 function profile(own,opp,scenario,budget){
   const {actors,perspective,trick_room}=scenario;
@@ -146,9 +167,9 @@ function profile(own,opp,scenario,budget){
   for(const a of swaps)board.set(a.slot,a.entrant);
   // Preflight every recipient under this joint choice; never reuse a damage
   // estimate for the outgoing Pokémon, even if Protect might block the attack.
-  const helpTargets=new Set(moves.filter(a=>a.kind==="support").map(a=>board.get(a.target_slot)));
+  const helpTargets=new Set(moves.filter(a=>a.kind==="support"&&a.move==="Helping Hand").map(a=>board.get(a.target_slot)));
   const resolved=moves.map(a=>{
-    if(a.kind==="support")return {...a,target:board.get(a.target_slot)};
+    if(a.kind==="support")return a.move==="Tailwind"?a:{...a,target:board.get(a.target_slot)};
     if(a.kind!=="attack")return a;
     const canHelp=helpTargets.has(a.actor);
     if(a.target_slots){
@@ -167,16 +188,31 @@ function profile(own,opp,scenario,budget){
     requireCondition(!canHelp||helpedRolls!==undefined,"Missing Helping Hand damage outcomes for a supplied recipient.","missing_damage");
     return {...a,target,rolls,helpedRolls};
   });
-  const orders=[...permutations(resolved)].filter(x=>feasibleOrder(x,actors,trick_room));
+  const dynamic=resolved.some(a=>a.kind==="support"&&a.move==="Tailwind");
+  const orders=[...permutations(resolved)].filter(x=>dynamic?
+    x.every((a,i)=>i===0||x[i-1].priority>=a.priority):feasibleOrder(x,actors,trick_room));
   requireCondition(orders.length>0,"No feasible effective-priority/speed order.");
+  const bit=s=>s==="p1"?1:2;
+  const speed=(a,mask)=>mask&bit(actors[a.actor].side)?actors[a.actor].speed_with_tailwind:actors[a.actor].speed.min;
+  const feasibleNext=(order,i,mask)=>{
+    const a=order[i],current=speed(a,mask);
+    for(let j=i+1;j<order.length&&order[j].priority===a.priority;j++){
+      const other=speed(order[j],mask);
+      if(trick_room?other<current:other>current)return false;
+    }
+    return true;
+  };
+  const completedOrders=[];
   const hp0=actors.map(a=>a.hp),outcomes=new Map();
   const tick=()=>requireCondition(++budget.transitions<=LIMITS.transitions,"Scenario exceeded transition budget; no partial results.","limit");
   for(const order of orders){
-    let states=new Map([[hp0.join(",")+":0:0:0",{hp:hp0,guard:0,flinch:0,help:0}]]);
-    for(const a of order){
-      const next=new Map();
-      const add=(hp,guard,flinch,help)=>{tick();next.set(hp.join(",")+":"+guard+":"+flinch+":"+help,{hp,guard,flinch,help});requireCondition(next.size<=LIMITS.states,"Scenario exceeded state budget; no partial results.","limit");};
+    const initialTailwind=dynamic?scenario.initialTailwind:0;
+    let states=new Map([[hp0.join(",")+":0:0:0:"+initialTailwind,{hp:hp0,guard:0,flinch:0,help:0,tailwind:initialTailwind}]]);
+    for(let index=0;index<order.length;index++){
+      const a=order[index],next=new Map();
       for(const s of states.values()){
+        if(dynamic&&!feasibleNext(order,index,s.tailwind))continue;
+        const add=(hp,guard,flinch,help,tailwind=s.tailwind)=>{tick();next.set(hp.join(",")+":"+guard+":"+flinch+":"+help+":"+tailwind,{hp,guard,flinch,help,tailwind});requireCondition(next.size<=LIMITS.states,"Scenario exceeded state budget; no partial results.","limit");};
         if(s.hp[a.actor]===0||(s.flinch&(1<<a.actor))){add(s.hp,s.guard,s.flinch,s.help);continue;}
         // Full paralysis is a discrete no-action possibility, independent of
         // the alternate proceeding branch. No probabilities are assigned.
@@ -186,7 +222,8 @@ function profile(own,opp,scenario,budget){
           continue;
         }
         if(a.kind==="support"){
-          add(s.hp,s.guard,s.flinch,s.hp[a.target]>0?s.help|(1<<a.target):s.help);
+          if(a.move==="Tailwind")add(s.hp,s.guard,s.flinch,s.help,s.tailwind|bit(a.target_side));
+          else add(s.hp,s.guard,s.flinch,s.hp[a.target]>0?s.help|(1<<a.target):s.help);
           continue;
         }
         const helped=!!(s.help&(1<<a.actor));
@@ -214,11 +251,13 @@ function profile(own,opp,scenario,budget){
       }
       states=next;
     }
+    if(states.size)completedOrders.push(order);
     for(const s of states.values()){
       tick();outcomes.set(s.hp.join(","),s.hp);
       requireCondition(outcomes.size<=LIMITS.states,"Scenario exceeded final state budget; no partial results.","limit");
     }
   }
+  requireCondition(outcomes.size>0,"No feasible dynamic speed order.");
   const total={};for(const s of ["p1","p2"])total[s]={hp_lost:envelope(),kos:envelope(),active_alive:envelope()};
   const hp_exchange=envelope(),ko_exchange=envelope(),remaining=actors.map(a=>({id:a.id,side:a.side,max_hp:a.max_hp,hp:envelope()}));
   for(const hp of outcomes.values()){
@@ -232,7 +271,8 @@ function profile(own,opp,scenario,budget){
   }
   return {opponent_choice_id:opp.id,opponent_actions:opp.actions.map(a=>publicAction(a,actors)),
     active_slots:[...board.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([slot,i])=>({slot,recipient_id:actors[i].id})),
-    feasible_move_orders:orders.map(order=>order.map(a=>a.slot)),
+    feasible_move_orders:completedOrders.map(order=>order.map(a=>a.slot)),
+    ...(dynamic?{dynamic_order:true}:{}),
     resolved_attacks:resolved.filter(a=>a.kind==="attack").flatMap(a=>a.targets?a.targets.map(t=>({
       slot:a.slot,target_slot:t.slot,recipient_id:actors[t.target].id,
       damage_outcomes:sortNumbers([...(a.targets.length===1?t.single:[...t.rolls,...t.single]),
@@ -241,7 +281,7 @@ function profile(own,opp,scenario,budget){
         helped_damage_outcomes_by_living_target_count:a.targets.length===1?{1:t.helped_single}:{1:t.helped_single,2:t.helped}}:{}),
       damage_outcomes_by_living_target_count:a.targets.length===1?{1:t.single}:{1:t.single,2:t.rolls}
     })):[{slot:a.slot,target_slot:a.target_slot,recipient_id:actors[a.target].id,damage_outcomes:a.helpedRolls?sortNumbers([...a.rolls,...a.helpedRolls]):a.rolls,...(a.helpedRolls?{damage_outcomes_with_helping_hand:a.helpedRolls}:{}),...(a.flinch?{flinch_on_positive_hit:true}:{})}]),
-    ...(resolved.some(a=>a.kind==="support")?{resolved_support:resolved.filter(a=>a.kind==="support").map(a=>({slot:a.slot,target_slot:a.target_slot,recipient_id:actors[a.target].id,move:a.move}))}:{}),
+    ...(resolved.some(a=>a.kind==="support")?{resolved_support:resolved.filter(a=>a.kind==="support").map(a=>a.move==="Tailwind"?{slot:a.slot,target_side:a.target_side,move:a.move}:{slot:a.slot,target_slot:a.target_slot,recipient_id:actors[a.target].id,move:a.move})}:{}),
     remaining_hp:remaining,by_side:total,
     hp_exchange,ko_exchange,distinct_hp_outcomes:outcomes.size};
 }

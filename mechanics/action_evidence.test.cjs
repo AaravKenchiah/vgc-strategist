@@ -197,14 +197,14 @@ test("prior observed Fake Out can qualify after a distinct later re-entry; old e
   const stale=buildActionEvidence(turn(5,firstBoard),ss,new Map(),"p1",[p1,p2,p3,turn(4,firstBoard)]);
   assert.ok(actions(stale,"p1a","attack").filter(x=>x.move==="Fake Out").every(x=>x.status==="unsupported"&&!x.first_action_entry));
 });
-test("Helping Hand evidence uses only preturn living ally; restrictions, unknown context and dynamic Tailwind are explicit",()=>{
+test("Helping Hand evidence uses only preturn living ally; restrictions, unknown context and modified Tailwind are explicit",()=>{
   const b={...board,p1a:mon("Whimsicott"),p1b:mon("Rillaboom")};
   const ss={p1:[{species:"Whimsicott",moves:["Helping Hand","Tailwind","Protect"],item:"",ability:"Prankster"},{species:"Rillaboom",moves:["Wood Hammer","Protect"],ability:"Grassy Surge",item:""}],p2:sheets.p2};
   const run=(start=b,team=ss,c=ctx(),prior=[])=>buildActionEvidence(turn(prior.length+1,start,[],c),team,new Map(),"p1",prior);
-  const hh=r=>actions(r,"p1a","support");
+  const hh=r=>actions(r,"p1a","support").filter(x=>x.move==="Helping Hand");
   assert.deepEqual(hh(run()).map(x=>[x.move,x.target_slot,x.status]),[["Helping Hand","p1b","conditional"]]);
   assert.match(hh(run())[0].reasons.join(" "),/1.5× ally attack-power modifier/);
-  assert.match(actor(run(),"p1a").unsupported_moves.find(x=>x.move==="Tailwind").reason,/dynamic support action/);
+  assert.equal(actions(run(),"p1a","support").find(x=>x.move==="Tailwind").status,"unsupported");
   assert.equal(hh(run({...b,p1b:mon("Rillaboom",{hp_fraction:0,fainted:true})})).length,0);
   const av={...ss,p1:[{...ss.p1[0],item:"Assault Vest"},ss.p1[1]]};
   assert.equal(hh(run(b,av))[0].status,"blocked");
@@ -218,4 +218,49 @@ test("Helping Hand evidence uses only preturn living ally; restrictions, unknown
   assert.equal(hh(run({...b,p1a:mon("Whimsicott",{status:"untracked"})}))[0].status,"unsupported");
   const par=hh(run({...b,p1a:mon("Whimsicott",{status:"par"})}))[0];
   assert.equal(par.status,"conditional");assert.match(par.reasons.join(" "),/no branch odds asserted/);
+});
+test("Tailwind is a strictly preturn side-target support candidate, ordinary priority only",()=>{
+  const b={...board,p1a:mon("Salamence"),p1b:mon("Rillaboom"),p2a:mon("Talonflame")};
+  const ss={p1:[{species:"Salamence",moves:["Tailwind","Protect"],item:"",ability:"Intimidate"},
+    {species:"Rillaboom",moves:["Protect"],item:"",ability:"Grassy Surge"}],
+    p2:[{species:"Talonflame",moves:["Tailwind"],item:"",ability:"Flame Body"},sheets.p2[1]]};
+  const run=(start=b,team=ss,c=ctx(),prior=[])=>buildActionEvidence(turn(prior.length+1,start,[],c),team,new Map(),"p1",prior);
+  const tw=(r,slot="p1a")=>actions(r,slot,"support").find(x=>x.move==="Tailwind");
+  const a=tw(run());
+  assert.deepEqual([a.kind,a.target_side,a.source,a.status],["support","p1","team sheet","conditional"]);
+  assert.equal(a.target_slot,undefined);assert.equal(a.target_slots,undefined);
+  assert.match(a.reasons.join(" "),/remaining unacted allies/);
+  assert.equal(tw(run(),"p2a").target_side,"p2");
+  const active={...ctx(),side_effects:{p1:["Tailwind"],p2:[]}};
+  assert.equal(tw(run(b,ss,active)).status,"unsupported");
+  assert.equal(tw(run(b,ss,active),"p2a").status,"conditional");
+  const malformed={...ctx(),side_effects:{p2:[]}};
+  assert.match(tw(run(b,ss,malformed)).reasons.join(" "),/side\/field context/);
+  assert.equal(tw(run(b,ss,{...ctx(),mechanics_context_complete:false})).status,"unsupported");
+  const av={...ss,p1:[{...ss.p1[0],item:"Assault Vest"},ss.p1[1]]};
+  assert.equal(tw(run(b,av)).status,"blocked");
+  assert.equal(tw(run(b,av,ctx(["Magic Room"]))).status,"conditional");
+  const taunt=turn(1,b,[move("p2a","Talonflame","Taunt","p1a")]);
+  assert.equal(tw(run(b,ss,ctx(),[taunt])).status,"unsupported");
+  for(const status of ["slp","frz","untracked"])
+    assert.equal(tw(run({...b,p1a:mon("Salamence",{status})})).status,"unsupported");
+  const par=tw(run({...b,p1a:mon("Salamence",{status:"par"})}));
+  assert.equal(par.status,"conditional");assert.match(par.reasons.join(" "),/no branch odds/);
+  const unknownHp=tw(run({...b,p1a:mon("Salamence",{hp_fraction:null})}));
+  assert.equal(unknownHp.status,"unsupported");
+  for(const ability of ["Prankster","Gale Wings",null]){
+    const team={...ss,p1:[{...ss.p1[0],ability},ss.p1[1]]};
+    assert.equal(tw(run(b,team)).status,"unsupported");
+  }
+  const hidden={...ss,p1:[{...ss.p1[0],moves:[]},ss.p1[1]]};
+  const earlier=turn(1,b,[move("p1a","Salamence","Tailwind")]);
+  const current=turn(2,b);
+  Object.defineProperty(current,"events",{get(){throw new Error("current Tailwind event accessed");}});
+  const future={turn:3,get events(){throw new Error("future Tailwind event accessed");}};
+  const reveal=buildActionEvidence(current,hidden,new Map(),"p1",[earlier,current,future]);
+  assert.deepEqual(reveal,buildActionEvidence(current,hidden,new Map(),"p1",[earlier]));
+  assert.equal(tw(reveal).source,"earlier observed");
+  assert.equal(tw(buildActionEvidence(earlier,hidden,new Map(),"p1")),undefined);
+  const imported=new Map([["salamence",{species:"Salamence",moves:["Tailwind"],ability:"Intimidate",item:""}]]);
+  assert.equal(tw(buildActionEvidence(turn(1,b),hidden,imported,"p1")).source,"imported team");
 });

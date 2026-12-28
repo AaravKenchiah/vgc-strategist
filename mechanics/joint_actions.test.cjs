@@ -281,3 +281,64 @@ test("Helping Hand by paralyzed supporter branches boosted or unboosted ally dam
   assert.deepEqual(hp(r.choices[0].responses[0],"c"),{min:70,max:80});
   assert.equal(r.choices[0].responses[0].distinct_hp_outcomes,2);
 });
+const tailwind=(slot,target_side=slot.slice(0,2))=>({kind:"support",eligible:true,slot,move:"Tailwind",target_side,effective_priority:0});
+const twMon=(id,side,slot,hp,speed,after=speed*2,paralyzed=false)=>({...mon(id,side,slot,hp,speed),speed_with_tailwind:after,...(paralyzed?{paralyzed:true}:{})});
+const twInput=(roster,own,opp,extra={})=>input(roster,own,opp,{tailwind_sides:{p1:false,p2:false},...extra});
+test("Tailwind activation reorders remaining same-priority moves after setter acts",()=>{
+  const roster=[twMon("a","p1","p1a",100,100),twMon("b","p1","p1b",100,60),twMon("c","p2","p2a",100,90)];
+  const own=[choice("setup",tailwind("p1a"),atk("p1b","Dragon Claw","p2a",{c:[100]})),
+    choice("base",guard("p1a"),atk("p1b","Dragon Claw","p2a",{c:[100]}))];
+  const opp=[choice("reply",atk("p2a","Dragon Claw","p1b",{b:[100]}))];
+  const r=compareJointActions(twInput(roster,own,opp));assert.equal(r.available,true,r.reason);
+  const [a,b]=r.choices.map(c=>c.responses[0]);
+  assert.deepEqual(a.feasible_move_orders,[["p1a","p1b","p2a"]]);
+  assert.deepEqual(hp(a,"b"),{min:100,max:100});assert.deepEqual(hp(a,"c"),{min:0,max:0});
+  assert.deepEqual(hp(b,"b"),{min:0,max:0});assert.deepEqual(hp(b,"c"),{min:100,max:100});
+  assert.equal(a.dynamic_order,true);assert.equal(b.dynamic_order,undefined);
+  assert.deepEqual(a.resolved_support,[{slot:"p1a",target_side:"p1",move:"Tailwind"}]);
+});
+test("Tailwind respects Trick Room reverse speed and same-priority ties",()=>{
+  const roster=[twMon("a","p1","p1a",100,40),twMon("b","p1","p1b",100,60),twMon("c","p2","p2a",100,90)];
+  const own=[choice("setup",tailwind("p1a"),atk("p1b","Dragon Claw","p2a",{c:[100]}))];
+  const opp=[choice("reply",atk("p2a","Dragon Claw","p1b",{b:[100]}))];
+  const trick=compareJointActions(twInput(roster,own,opp,{trick_room:true}));
+  assert.equal(trick.available,true,trick.reason);
+  const q=trick.choices[0].responses[0];assert.deepEqual(q.feasible_move_orders,[["p1a","p2a","p1b"]]);
+  assert.deepEqual(hp(q,"b"),{min:0,max:0});assert.deepEqual(hp(q,"c"),{min:100,max:100});
+  roster[0]=twMon("a","p1","p1a",100,130);roster[2]=twMon("c","p2","p2a",100,120);
+  const tie=compareJointActions(twInput(roster,own,opp));
+  assert.equal(tie.available,true,tie.reason);
+  const t=tie.choices[0].responses[0];
+  assert.equal(t.feasible_move_orders.length,2);assert.deepEqual(hp(t,"b"),{min:0,max:100});assert.deepEqual(hp(t,"c"),{min:0,max:100});
+});
+test("dynamic Tailwind branches interrupted setup; Fake Out and earlier KO prevent activation",()=>{
+  const roster=[twMon("a","p1","p1a",100,100,201,true),twMon("b","p1","p1b",100,60),twMon("c","p2","p2a",100,90)];
+  const own=[choice("setup",tailwind("p1a"),atk("p1b","Dragon Claw","p2a",{c:[100]}))];
+  const opp=[choice("reply",atk("p2a","Dragon Claw","p1b",{b:[100]}))];
+  const par=compareJointActions(twInput(roster,own,opp));assert.equal(par.available,true,par.reason);
+  const q=par.choices[0].responses[0];assert.equal(q.feasible_move_orders.length,2);
+  assert.deepEqual(hp(q,"b"),{min:0,max:100});assert.deepEqual(hp(q,"c"),{min:0,max:100});
+  const roster2=[twMon("a","p1","p1a",100,100),twMon("b","p1","p1b",100,60),twMon("c","p2","p2a",100,90),twMon("d","p2","p2b",100,80)];
+  const flinch=compareJointActions(twInput(roster2,own,[choice("reply",atk("p2a","Dragon Claw","p1b",{b:[100]}),fake("p2b","p1a",{a:[10]}))]));
+  assert.equal(flinch.available,true,flinch.reason);
+  const f=flinch.choices[0].responses[0];
+  assert.deepEqual(f.feasible_move_orders,[["p2b","p1a","p2a","p1b"]]);assert.deepEqual(hp(f,"b"),{min:0,max:0});
+  const ko=compareJointActions(twInput(roster2,own,[choice("reply",atk("p2a","Dragon Claw","p1b",{b:[100]}),atk("p2b","Extreme Speed","p1a",{a:[100]},2))]));
+  assert.equal(ko.available,true,ko.reason);assert.deepEqual(hp(ko.choices[0].responses[0],"b"),{min:0,max:0});
+});
+test("Tailwind on both sides, active-side nonstacking and strict dynamic speed inputs",()=>{
+  const roster=[twMon("a","p1","p1a",100,100),twMon("b","p1","p1b",100,60),twMon("c","p2","p2a",100,90),twMon("d","p2","p2b",100,55)];
+  const own=[choice("setup",tailwind("p1a"),atk("p1b","Dragon Claw","p2b",{d:[10]}))];
+  const opp=[choice("setup",tailwind("p2a"),atk("p2b","Dragon Claw","p1b",{b:[20]}))];
+  const s=twInput(roster,own,opp),r=compareJointActions(s);assert.equal(r.available,true,r.reason);
+  assert.deepEqual(r.choices[0].responses[0].feasible_move_orders,[["p1a","p1b","p2a","p2b"]]);
+  const active=structuredClone(s);active.tailwind_sides.p1=true;
+  active.roster[0].speed_with_tailwind=100;active.roster[1].speed_with_tailwind=60;
+  const noStack=compareJointActions(active);assert.equal(noStack.available,true,noStack.reason);
+  assert.deepEqual(noStack.choices[0].responses[0].feasible_move_orders,[["p1a","p2a","p2b","p1b"]]);
+  for(const modify of [x=>delete x.tailwind_sides,x=>delete x.roster[0].speed_with_tailwind,x=>x.roster[1].speed.max=61,
+    x=>x.roster[0].speed_with_tailwind=201,x=>x.own_choices[0].actions[0].target_side="p2",x=>x.own_choices[0].actions[0].target_slot="p1b"]){
+    const fail=structuredClone(s);modify(fail);const out=compareJointActions(fail);
+    assert.equal(out.available,false);assert.deepEqual(out.choices,[]);
+  }
+});
