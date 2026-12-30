@@ -13,6 +13,7 @@ on:
       - "mechanics/package-lock.json"
       - "tests/test_deploy_smoke.py"
       - "tests/test_staging_access.py"
+      - "tests/test_staging_bounds.py"
       - "tests/test_review_web.py"
       - ".github/workflows/review-deploy-check.yml"
   pull_request:
@@ -26,6 +27,7 @@ on:
       - "mechanics/**"
       - "tests/test_deploy_smoke.py"
       - "tests/test_staging_access.py"
+      - "tests/test_staging_bounds.py"
       - "tests/test_review_web.py"
       - ".github/workflows/review-deploy-check.yml"
   workflow_dispatch:
@@ -41,7 +43,7 @@ jobs:
         run: docker build -t vgc-review:ci .
       - name: Start container and wait for health
         run: |
-          docker run -d --name vgc-review-ci \
+          docker run -d --name vgc-review-ci --memory 512m --memory-swap 512m --cpus 0.1 \
             -p 127.0.0.1:18080:8000 \
             -e VGC_TRUSTED_HOST=127.0.0.1:18080 \
             -e VGC_TRUSTED_ORIGIN=http://127.0.0.1:18080 \
@@ -58,13 +60,15 @@ jobs:
         with:
           python-version: "3.12"
       - name: Synthetic upload smoke
-        run: python -m src.deploy_smoke --base http://127.0.0.1:18080
+        run: python -m src.deploy_smoke --base http://127.0.0.1:18080 --require-mechanics
       - name: Loopback HTTP regressions
         run: python -m unittest discover -s tests -p "test_review_web.py" -v
       - name: Hostile Host/Origin regressions (container bind)
         run: python -m unittest discover -s tests -p "test_deploy_smoke.py" -v
       - name: TLS-proxy staging authentication regressions
         run: python -m unittest discover -s tests -p "test_staging_access.py" -v
+      - name: Staging overload and framing regressions
+        run: python -m unittest discover -s tests -p "test_staging_bounds.py" -v
       - name: Show teardown logs on failure
         if: failure()
         run: docker logs vgc-review-ci || true

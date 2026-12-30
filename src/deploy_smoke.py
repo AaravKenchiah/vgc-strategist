@@ -29,7 +29,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def check(base: str, timeout: float = 15.0, connect_base: str | None = None,
-          staging_password: str | None = None) -> list[str]:
+          staging_password: str | None = None, require_mechanics: bool = False) -> list[str]:
     """Return a list of failure messages; empty means success."""
     errors: list[str] = []
     base = base.rstrip("/")
@@ -86,6 +86,8 @@ def check(base: str, timeout: float = 15.0, connect_base: str | None = None,
                 errors.append(f"POST {REVIEW_PATH} status {resp.status}")
             else:
                 report = json.loads(resp.read())
+                if require_mechanics and not report.get("mechanics", {}).get("available"):
+                    errors.append("mechanics unavailable in requested smoke test")
                 if report.get("turn_count") != 6:
                     errors.append(f"unexpected turn_count {report.get('turn_count')}")
                 if report.get("result") != "loss":
@@ -101,8 +103,10 @@ def check(base: str, timeout: float = 15.0, connect_base: str | None = None,
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default="http://127.0.0.1:8000", help="Service origin, e.g. http://127.0.0.1:8000")
+    parser.add_argument("--require-mechanics", action="store_true", help="Fail if the demo mechanics calculator is unavailable")
     args = parser.parse_args()
-    failures = check(args.base, staging_password=os.environ.get("VGC_STAGING_PASSWORD"))
+    failures = check(args.base, staging_password=os.environ.get("VGC_STAGING_PASSWORD"),
+                     require_mechanics=args.require_mechanics)
     if failures:
         for line in failures:
             print(line, file=sys.stderr)

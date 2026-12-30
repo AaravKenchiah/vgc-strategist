@@ -17,13 +17,14 @@
     </div>
 
     <span class="topbar-title" aria-hidden="true">Replay review</span>
-    <div class="sidebar-footer"><span class="dot" aria-hidden="true"></span>Local analysis</div>
+    <div class="sidebar-footer"><span class="dot" aria-hidden="true"></span>Post-battle review</div>
     <button id="new-replay" type="button" class="primary">New replay</button>
     </div>
     <div class="game-setup">
   <details id="setup-disclosure" class="setup-panel" open>
       <summary class="setup-summary">Replay setup</summary>
-    <form id="upload" class="upload">
+    <p class="hint" id="upload-privacy">Replay and team contents are sent to the review server for analysis and validation. If hosted remotely, use the synthetic example only; do not upload private data.</p>
+    <form id="upload" class="upload" aria-describedby="upload-privacy">
       <div class="file-field"><label for="file">Replay file</label><input id="file" type="file" accept=".html,.htm,.json,.log,.txt"><span class="hint">HTML, JSON or replay log</span></div>
       <fieldset><legend>Your perspective</legend><div class="segment">
         <label><input type="radio" name="side" value="p1" checked><span>Player 1</span></label>
@@ -49,7 +50,7 @@
           <select id="team-select"><option value="">New team / no profile</option></select>
           <label for="team-name">Profile name</label><input id="team-name" type="text" maxlength="80" placeholder="e.g. Regulation M-D ladder">
           <div class="team-actions"><button id="team-save" class="secondary" type="button">Save / update profile</button><button id="team-delete" class="secondary" type="button">Delete profile</button></div>
-          <p class="hint">Profiles are saved only in this browser.</p>
+          <p class="hint">Profiles are saved only in this browser; team preview and analysis send your team text to the review server.</p>
           <p id="team-status" class="hint" role="status" aria-live="polite"></p>
           <div id="team-summary" class="team-summary" aria-label="Imported team preview"></div>
         </div>
