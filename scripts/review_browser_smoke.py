@@ -97,6 +97,18 @@ def check_viewport(browser, width: int, height: int):
             assert box["x"] >= -1 and box["x"] + box["width"] <= width + 1, (
                 f"{selector} outside {width}px viewport: {box}")
 
+        stage = "bare missing-sprite glyph"
+        fallback = page.locator("#boards .mon-emblem").first
+        expect(fallback).to_have_text("?")
+        expect(fallback).to_have_attribute("aria-hidden", "true")
+        assert fallback.evaluate("""el => {
+            const css = getComputedStyle(el);
+            return css.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+                   css.borderTopWidth === '0px' && css.boxShadow === 'none' &&
+                   getComputedStyle(el, '::before').content === 'none' &&
+                   css.textShadow !== 'none';
+        }"""), "missing artwork must be a legible glyph with no filled card, circle, or border"
+
         stage = "idle toggle"
         idle = page.locator("#idle-motion")
         expect(idle).to_have_attribute("aria-pressed", "true")
