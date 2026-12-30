@@ -8,6 +8,8 @@ on:
       - "compose.review.yaml"
       - "src/review_web.py"
       - "src/deploy_smoke.py"
+      - "src/launch_review.py"
+      - "tests/test_launch_review.py"
       - "web/**"
       - "mechanics/package.json"
       - "mechanics/package-lock.json"
@@ -24,6 +26,8 @@ on:
       - "compose.review.yaml"
       - "src/review_web.py"
       - "src/deploy_smoke.py"
+      - "src/launch_review.py"
+      - "tests/test_launch_review.py"
       - "web/**"
       - "mechanics/**"
       - "tests/test_deploy_smoke.py"
@@ -43,6 +47,8 @@ jobs:
       - uses: actions/checkout@v6
       - name: Build replay-review image
         run: docker build -t vgc-review:ci .
+      - name: Native launcher preflight in pinned image
+        run: docker run --rm --memory 512m --memory-swap 512m --cpus 0.1 vgc-review:ci python -m src.launch_review --check --mechanics-only
       - name: Start container and wait for health
         run: |
           docker run -d --name vgc-review-ci --memory 512m --memory-swap 512m --cpus 0.1 \

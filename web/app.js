@@ -520,7 +520,40 @@ function supportSideTarget(action,perspective){
   return action?.kind==="support"&&["p1","p2"].includes(action.target_side)?
     (action.target_side===perspective?"your side":"opposing side"):null;
 }
-function jointCoachExample(joint,own){
+// A report-order pair may only be labeled recorded when both logged moves
+// match explicit pre-turn actor, move, provenance and target-slot evidence.
+// This intentionally leaves spread, side targets, switches and support other
+// than self-Protect unanchored; the replay does not establish these choices.
+function matchesRecordedPair(profile,t,roster,own){
+  const events=t?.events,evidence=t?.mechanics?.action_evidence;
+  if(!Array.isArray(events)||!t?.start||evidence?.available!==true||
+      evidence.mode!=="preturn-conditional-evidence"||!Array.isArray(evidence.actors))return false;
+  if(events.some(e=>["entry","switch","drag","position_swap","form_change"].includes(e?.kind)))return false;
+  const moves=events.filter(e=>e?.kind==="move"&&e.slot?.startsWith(own));
+  if(moves.length!==2||new Set(moves.map(e=>e.slot)).size!==2)return false;
+  const aligned=slot=>{
+    const start=t.start[slot],rows=roster.filter(r=>r?.slot===slot&&r.id===slot);
+    return start&&start.fainted!==true&&Number.isFinite(start.hp_fraction)&&start.hp_fraction>0&&
+      start.hp_fraction<=1&&typeof start.species==="string"&&rows.length===1&&
+      rows[0].species===start.species?start:null;
+  };
+  return profile.actions.every(a=>{
+    const before=aligned(a.slot),recorded=moves.find(e=>e.slot===a.slot);
+    if(!before||a.actor_id!==a.slot||!recorded||recorded.species!==before.species||
+        recorded.move!==a.move||a.target_slots!=null||a.target_side!=null)return false;
+    const target=a.kind==="attack"&&/^p[12][ab]$/.test(a.target_slot||"")&&
+      !a.target_slot.startsWith(own)?a.target_slot:
+      a.kind==="protect"&&a.move==="Protect"&&(a.target_slot==null||a.target_slot===a.slot)?a.slot:null;
+    if(!target||recorded.target_slot!==target||!aligned(target))return false;
+    if(events.slice(0,events.indexOf(recorded)).some(e=>e?.kind==="faint"&&
+      (e.slot===a.slot||e.slot===target)))return false;
+    const actors=evidence.actors.filter(x=>x?.slot===a.slot&&x.species===before.species);
+    return actors.length===1&&Array.isArray(actors[0].actions)&&
+      actors[0].actions.filter(x=>x?.kind===a.kind&&x.move===a.move&&x.target_slot===target&&
+        x.target_slots==null&&x.target_side==null&&x.status==="conditional"&&COACH_KNOWN_SOURCES.has(x.source)).length===1;
+  });
+}
+function jointCoachExample(joint,own,t){
   if(!joint?.available||!supportedJointMode(joint.mode))return null;
   const roster=Array.isArray(joint.roster)?joint.roster:[], other=own==="p1"?"p2":"p1";
   const name=(id,slot)=>roster.find(r=>r&&(id?r.id===id:slot&&r.slot===slot))?.species;
@@ -554,9 +587,9 @@ function jointCoachExample(joint,own){
     (actions.some(a=>a?.kind==="support"&&a.move==="Quick Guard"&&supportSideTarget(a,own))?
     " Conditional Quick Guard shields its side from supported positive-priority attacks if it executes in time, not ordinary attacks.":"");
   const choices=(joint.choices||[]).map(c=>({choice:c,own:profile(c?.your_actions,own)})).filter(c=>c.own);
-  let comparison=null;
-  for(const [i,first] of choices.entries()){
-    for(const second of choices.slice(i+1)){
+  function findComparison(pairs){
+    let comparison=null;
+    for(const [first,second] of pairs){
       const differences=first.own.labels.filter((label,n)=>label!==second.own.labels[n]).length;
       if(!differences||comparison&&differences>=comparison.differences)continue;
       for(const left of first.choice.responses||[]){
@@ -571,13 +604,19 @@ function jointCoachExample(joint,own){
       }
       if(comparison?.differences===1)break;
     }
-    if(comparison?.differences===1)break;
+    return comparison;
   }
+  const matching=choices.filter(c=>matchesRecordedPair(c.own,t,roster,own));
+  const anchored=matching.length===1?findComparison(choices.filter(c=>c!==matching[0]).map(c=>[matching[0],c])):null;
+  const comparison=anchored||findComparison(choices.flatMap((first,i)=>choices.slice(i+1).map(second=>[first,second])));
   if(comparison){
     const {first,second,left,right,opponent}=comparison;
-    return {type:"Same-response paired comparison",text:"Shared hypothetical opposing response: "+opponent.labels.join(" + "),
-      contrast:[{label:first.own.labels.join(" + "),text:metrics(left)},{label:second.own.labels.join(" + "),text:metrics(right)}],
-      scope:"One included opposing response, under "+assumptions+". Pairs selected in report order, preferring a one-slot change, not by outcomes. Net = opposing loss minus your loss. Envelopes are not probabilities, a ranking, or a prediction of the opponent's choice."+paralysisScope([...first.own.actions,...second.own.actions,...opponent.actions])+tailwindScope([...first.own.actions,...second.own.actions,...opponent.actions]),
+    return {type:anchored?"Recorded pair vs supported pair":"Same-response paired comparison",recorded:!!anchored,
+      text:"Shared hypothetical opposing response: "+opponent.labels.join(" + "),
+      contrast:[{label:first.own.labels.join(" + ")+(anchored?" (recorded move/target slots)":""),text:metrics(left)},
+        {label:second.own.labels.join(" + ")+(anchored?" (included alternative)":""),text:metrics(right)}],
+      scope:(anchored?"Two recorded moves and explicit target slots match one included pre-turn pair on unchanged slot identities. Both envelopes are hypothetical, not the actual replay outcome. ":"")+
+        "One included opposing response, under "+assumptions+". "+(anchored?"Alternative":"Pairs")+" selected in report order, preferring a one-slot change, not by outcomes. Net = opposing loss minus your loss. Envelopes are not probabilities, a ranking, or a prediction of the opponent's choice."+paralysisScope([...first.own.actions,...second.own.actions,...opponent.actions])+tailwindScope([...first.own.actions,...second.own.actions,...opponent.actions]),
       question:"What changes when comparing these two pairs against the same opposing response? Consider other included responses and unresolved legal choices before judging the turn.",target:"joint-panel"};
   }
   const first=choices[0];if(!first)return null;
@@ -590,7 +629,8 @@ function jointCoachExample(joint,own){
 function coachComparison(t,focusSlots){
   const alt=t.mechanics?.alternatives, joint=preferredJoint(t);
   const own=report.perspective, other=own==="p1"?"p2":"p1";
-  const pairedExample=jointCoachExample(joint,own);
+  const pairedExample=jointCoachExample(joint,own,t);
+  if(pairedExample?.recorded)return pairedExample;
   const ownMoves=(t.events||[]).filter(e=>e?.kind==="move"&&e.slot?.startsWith(own));
   const range=d=>Number.isFinite(d?.min)&&Number.isFinite(d?.max)&&d.min>=0&&d.max>=d.min;
   const rangeText=d=>d.min.toFixed(1)+"–"+d.max.toFixed(1)+"%";

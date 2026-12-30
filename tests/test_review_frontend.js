@@ -1774,6 +1774,58 @@ test("coach compares two distinct own profiles against the exact same opponent r
   assert.match(el("coach-example-scope").textContent,/No aligned second profile/);
 });
 
+test("recorded pair is anchored only to exact pre-turn moves and shared hypothetical response",()=>{
+  const {evaluate:run,getElementById:el}=frontend();
+  run(`report={perspective:"p1",probability_model:{available:false}};
+    const actor=(slot,species)=>({id:slot,slot,species});
+    const roster=[actor("p1a","Sneasler"),actor("p1b","Salamence"),actor("p2a","Heatran"),actor("p2b","Primarina")];
+    const attack=(slot,move,target_slot)=>({kind:"attack",slot,actor_id:slot,move,target_slot});
+    const protect=slot=>({kind:"protect",slot,actor_id:slot,move:"Protect",success_outcomes:[true,false]});
+    const opponent=[attack("p2a","Earth Power","p1a"),protect("p2b")];
+    const response=(actions,min)=>({opponent_choice_id:"shared",opponent_actions:actions,hp_exchange:{min,max:min+5},ko_exchange:{min:-1,max:1}});
+    const alternative={your_actions:[attack("p1a","Dire Claw","p2a"),protect("p1b")],responses:[response(opponent,-10)]};
+    const recorded={your_actions:[attack("p1a","Close Combat","p2a"),protect("p1b")],responses:[response(opponent,-20)]};
+    const joint={available:true,mode:"replay-neutral-joint-v1",roster,choices:[alternative,recorded]};
+    const turn={turn:2,start:Object.fromEntries(roster.map(a=>[a.slot,{species:a.species,hp_fraction:1}])),
+      events:[{kind:"move",slot:"p1a",species:"Sneasler",move:"Close Combat",target_slot:"p2a"},
+              {kind:"move",slot:"p1b",species:"Salamence",move:"Protect",target_slot:"p1b"}],
+      mechanics:{joint_scenarios:joint,action_evidence:{available:true,mode:"preturn-conditional-evidence",actors:[
+        {slot:"p1a",species:"Sneasler",actions:[{kind:"attack",move:"Close Combat",target_slot:"p2a",status:"conditional",source:"earlier observed"}]},
+        {slot:"p1b",species:"Salamence",actions:[{kind:"protect",move:"Protect",target_slot:"p1b",status:"conditional",source:"team sheet"}]}
+      ]}}};
+    renderCoach(turn);`);
+  assert.equal(el("coach-example-title").textContent,"Recorded pair vs supported pair");
+  assert.match(el("coach-example").textContent,/Shared hypothetical opposing response/);
+  const rows=el("coach-contrast").children;
+  assert.match(boardText(rows[0]),/Sneasler · Close Combat.*recorded move\/target slots.*Net HP −20 to −15 HP/);
+  assert.match(boardText(rows[1]),/Sneasler · Dire Claw.*included alternative.*Net HP −10 to −5 HP/);
+  assert.match(el("coach-example-scope").textContent,/both.*hypothetical.*not.*actual replay outcome/i);
+
+  const mismatches=[
+    "delete x.events[0].target_slot",
+    "x.events[0].target_slot='p2b'",
+    "x.events.pop()",
+    "x.events.push({...x.events[0]})",
+    "x.events[0].species='Heatran'",
+    "x.start.p1a.species='Heatran'",
+    "x.mechanics.joint_scenarios.roster[0].species='Heatran'",
+    "x.mechanics.action_evidence.actors[0].actions[0].source='used this turn'",
+    "delete x.mechanics.action_evidence",
+    "x.events.push({kind:'position_swap',slot:'p1a',other_slot:'p1b'})",
+    "x.events.push({kind:'form_change',slot:'p1a',species:'Sneasler'})",
+    "x.events.push({kind:'entry',slot:'p2a',species:'Heatran'})",
+    "x.events.unshift({kind:'faint',slot:'p2a',species:'Heatran'})",
+    "x.mechanics.joint_scenarios.choices.push({...x.mechanics.joint_scenarios.choices[1]})",
+    "x.mechanics.joint_scenarios.choices[0].responses[0].opponent_actions[0].target_slot='p1b'",
+    "x.mechanics.joint_scenarios.choices[0].responses[0].opponent_choice_id='different'"
+  ];
+  for(const mutation of mismatches){
+    run(`{const x=JSON.parse(JSON.stringify(turn));${mutation};renderCoach(x);}`);
+    assert.notEqual(el("coach-example-title").textContent,"Recorded pair vs supported pair",mutation);
+    assert.doesNotMatch(boardText(el("coach-contrast")),/recorded move\/target slots/,mutation);
+  }
+});
+
 test("opponent build sensitivity stays collapsed, distinguishes imported attacker and hypothetical allocation, clears old payload",()=>{
   const {evaluate:run,getElementById:el}=frontend();
   run(`const s={mode:"opponent-build-sensitivity-v1",available:true,assumptions:["Hypothetical opponent items excluded"],comparisons:[{
