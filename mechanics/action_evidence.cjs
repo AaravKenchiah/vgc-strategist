@@ -262,6 +262,8 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
       if((protect||helpingHand||tailwind)&&record?.suspects.has("taunt"))reasons.push("Earlier directed Taunt attempt may prevent "+(protect?"Protect":helpingHand?"Helping Hand":"Tailwind")+"; success/duration are unknown.");
       if(k.source==="earlier observed")reasons.push(...(seen.size>4?["Earlier executed moves exceed a normal four-move set."]:[]));
       const detail=priorityDetail(md,mon,a.dex,state,context,evidence);
+      if(mid==="grassyglide"&&![0,1].includes(detail.effective))
+        reasons.push("Grassy Glide priority is unresolved because terrain or user grounding is uncertain.");
       // Tailwind affects the user's side, not an individual target. The neutral
       // dynamic-order engine supports only the ordinary priority-0 branch.
       if(tailwind){
@@ -305,13 +307,15 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
           else if(prevention.status==="uncertain")local.push(...prevention.reasons);
         }
         actions.push({kind:protect?"protect":helpingHand?"support":"attack",move:md?.name||k.name,target_slot:target.slot,source:k.source,
+          ...(mid==="grassyglide"&&[0,1].includes(detail.effective)?{conditional_priority:detail.effective}:{}),
           ...(firstEntry?{first_action_entry:true,entry_evidence:firstEntry,entry_turn:turn.turn,conditional_flinch:true,
             ...(firstEntry==="opening"?{opening_entry:true}:{})}:{}),
           status:contextIncomplete?"unsupported":definitelyBlocked?"blocked":local.length?"unsupported":"conditional",
           reasons:local.concat(general,
             firstEntry?["First-action-entry Fake Out ("+firstEntry+"): conditional flinch if a positive hit reaches an unprotected target without flinch immunity; actual item/ability immunity is not simulated."]:[],
             helpingHand?["Neutral Helping Hand: conditional 1.5× ally attack-power modifier only if it executes before that ally's supported attack; no boost if ally switches, protects or uses support. Ability effects are not simulated."]:[],
-            NO_SECONDARY.has(mid)?["Conditional no-secondary-effect branch; outcomes with a triggered effect are not evaluated."]:[])});
+            NO_SECONDARY.has(mid)?["Conditional no-secondary-effect branch; outcomes with a triggered effect are not evaluated."]:[],
+            mid==="grassyglide"?["Grassy Glide priority uses pre-turn grounding and terrain; paired neutral scenarios require agreement with neutral typing."]:[])});
       }
     }
     // Switch evidence requires explicit earlier living switch-out, stable identity,
