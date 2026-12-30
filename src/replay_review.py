@@ -77,6 +77,9 @@ class Active:
     boosts: dict = field(default_factory=lambda: dict.fromkeys(BOOST_STATS, 0))
 
     def hp(self, condition):
+        # Private current/max pair only for comparing like-for-like displayed
+        # HP readings. Not a dataclass field: leave serialized states unchanged.
+        self._observed_hp = None
         if condition == "0 fnt":
             self.hp_fraction, self.fainted, self.status = 0.0, True, None
             return
@@ -91,6 +94,7 @@ class Active:
         current, maximum = int(match[1]), int(match[2])
         if maximum <= 0 or not 0 <= current <= maximum:
             raise ParseError("invalid HP fraction")
+        self._observed_hp = (current, maximum)
         self.hp_fraction = current / maximum
         self.status = match[3]
         self.fainted = current == 0
@@ -105,6 +109,7 @@ class Timeline:
         self.active = {}
         self.turns = []
         self.turn = None
+        self._large_damage = {}
         self.started = False
         self.finished = False
         self.unknown_events = Counter()
@@ -159,8 +164,28 @@ class Timeline:
             self.note("unfavorable_faint_exchange",
                       f"Your side lost {own} Pokémon and the opponent lost {other} in this logged turn. Review the preceding actions; this alone does not establish a mistake.",
                       own_faints=own, opponent_faints=other)
+        # Restrict coaching to an observed, nonfatal same-slot HP reading
+        # for an unchanged active identity. At most one point per turn.
+        changed_slots = set()
+        for event in self.turn["events"]:
+            if event["kind"] in ("entry", "form_change", "position_swap", "faint"):
+                changed_slots.add(event["slot"])
+                if event["kind"] == "position_swap":
+                    changed_slots.add(event["other_slot"])
+        candidates = [(s, evidence) for s, evidence in self._large_damage.items()
+                      if s not in changed_slots]
+        if candidates:
+            s, (species_name, before, after, loss) = max(candidates, key=lambda pair: pair[1][3])
+            self.note("large_observed_hp_loss",
+                      f"{species_name}'s displayed HP fell from {before:.1%} to {after:.1%} "
+                      f"in one logged damage event (about {loss * 100:.1f} percentage points). "
+                      "Review the surrounding effects and any supported defensive scenario. "
+                      "The reading does not establish which action caused it or whether the decision was poor.",
+                      slot=s, previous_hp_fraction=before, hp_fraction=after,
+                      displayed_hp_loss_pp=round(loss * 100, 6))
         self.turns.append(self.turn)
         self.turn = None
+        self._large_damage.clear()
 
     def feed(self, line):
         p = line.split("|")
@@ -204,6 +229,7 @@ class Timeline:
         elif kind in ("detailschange", "-formechange"):
             s, mon = self.actor(a[0])
             mon.species = label(species(a[1]))
+            mon._observed_hp = None  # prior reading was for a different form
             if self.mechanics:
                 # Form changes retain the publicly known item but not the old ability.
                 self.held_items[(s[:2], mon.species)] = mon.observed["item"]
@@ -337,7 +363,15 @@ class Timeline:
             for target, condition in pairs:
                 s, mon = self.actor(target)
                 before = mon.hp_fraction
+                previous_hp = getattr(mon, "_observed_hp", None)
                 mon.hp(condition)
+                reading = mon._observed_hp
+                if (self.turn is not None and kind == "-damage" and s.startswith(self.side)
+                        and previous_hp and reading and previous_hp[1] == reading[1]
+                        and reading[0] > 0 and 2 * (previous_hp[0] - reading[0]) >= reading[1]):
+                    loss = (previous_hp[0] - reading[0]) / reading[1]
+                    if s not in self._large_damage or loss > self._large_damage[s][3]:
+                        self._large_damage[s] = (mon.species, before, mon.hp_fraction, loss)
                 # Untagged damage is only a candidate for direct attribution;
                 # consumers must still verify a uniquely matching move/target.
                 evidence = {"direct": kind == "-damage" and len(a) == 2} if self.mechanics else {}
@@ -352,6 +386,7 @@ class Timeline:
         elif kind == "faint":
             s, mon = self.actor(a[0])
             mon.hp_fraction, mon.fainted, mon.status = 0.0, True, None
+            mon._observed_hp = None
             self.event("faint", slot=s, side=s[:2], species=mon.species)
         elif kind == "move":
             s, mon = self.actor(a[0])
@@ -378,7 +413,7 @@ class Timeline:
             elif kind in ("-fail", "cant") and s.startswith(self.side):
                 self.note("action_interrupted", f"The log reports a failed or prevented action involving {mon.species}. Review the surrounding events and available information.", slot=s, signal=kind.lstrip("-"))
             elif kind == "-crit" and s.startswith(self.side):
-                self.note("critical_hit_received", f"{mon.species} received a critical hit. Account for randomness before assessing the decision.", slot=s)
+                self.note("critical_hit_received", f"{mon.species} received a critical hit. Some critical hits are guaranteed; the log alone does not establish whether randomness caused the outcome or whether the decision was poor.", slot=s)
         elif kind == "-activate" and len(a) > 1 and a[1] == "move: Protect":
             s, mon = self.actor(a[0])
             self.event("signal", signal="protect_activated", slot=s, species=mon.species)
