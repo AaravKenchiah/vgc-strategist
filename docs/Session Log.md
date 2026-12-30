@@ -694,3 +694,16 @@ updated: 2026-12-25
   audit coverage not remeasured. See [[Decision Coverage Audit]].
 
 - Independent QA also rejects missing/duplicate Host headers and confirms the container's configured health probe uses the host-facing trusted Host.
+
+## December 30 — authenticated staging ingress
+
+- Externally named staging origins require HTTPS termination and a privately
+  configured strong password; exact Host/Origin validation includes standard
+  port equivalence. All nonhealth routes use constant-time Basic auth; the
+  minimal liveness route remains host-gated. Existing loopback behavior unchanged.
+- Synthetic tests cover malformed/duplicate headers, missing/incorrect auth,
+  valid authenticated uploads, hostile origin and host, and public-origin
+  startup refusal without a secret. Smoke probe does not follow redirects.
+- Render Free is a conditional cloud-first candidate with no payment method;
+  no service was created. Concurrency/resource bounds, 512MB testing and
+  hosting/privacy/asset permissions remain release gates.

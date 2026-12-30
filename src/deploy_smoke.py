@@ -1,11 +1,13 @@
 """Synthetic loopback smoke for staged replay-review deployments (stdlib only)."""
 import argparse
 import json
+import os
 import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
+from src.review_web import staging_credential
 
 DEMO = Path(__file__).resolve().parents[1] / "web" / "demo.log"
 REVIEW_PATH = "/api/review"
@@ -20,19 +22,31 @@ def smoke_headers(base: str) -> dict[str, str]:
     return {"Host": host, "Origin": origin}
 
 
-def check(base: str, timeout: float = 15.0, connect_base: str | None = None) -> list[str]:
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A smoke probe must not forward credentials to redirects."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def check(base: str, timeout: float = 15.0, connect_base: str | None = None,
+          staging_password: str | None = None) -> list[str]:
     """Return a list of failure messages; empty means success."""
     errors: list[str] = []
     base = base.rstrip("/")
     connect = (connect_base or base).rstrip("/")
     try:
         headers = smoke_headers(base)
+        if staging_password:
+            credential = staging_credential(headers["Origin"], staging_password)
+            headers["Authorization"] = credential.decode("ascii")
     except ValueError as exc:
         return [str(exc)]
 
+    opener = urllib.request.build_opener(NoRedirect())
+
     def get(path: str):
-        req = urllib.request.Request(f"{connect}{path}", headers={"Host": headers["Host"]}, method="GET")
-        return urllib.request.urlopen(req, timeout=timeout)
+        req = urllib.request.Request(f"{connect}{path}", headers=headers, method="GET")
+        return opener.open(req, timeout=timeout)
 
     def post(path: str, payload: dict):
         data = json.dumps(payload).encode()
@@ -43,11 +57,10 @@ def check(base: str, timeout: float = 15.0, connect_base: str | None = None) -> 
             headers={
                 "Content-Type": "application/json",
                 "Content-Length": str(len(data)),
-                "Host": headers["Host"],
-                "Origin": headers["Origin"],
+                **headers,
             },
         )
-        return urllib.request.urlopen(req, timeout=timeout)
+        return opener.open(req, timeout=timeout)
 
     try:
         with get("/api/health") as resp:
@@ -89,7 +102,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default="http://127.0.0.1:8000", help="Service origin, e.g. http://127.0.0.1:8000")
     args = parser.parse_args()
-    failures = check(args.base)
+    failures = check(args.base, staging_password=os.environ.get("VGC_STAGING_PASSWORD"))
     if failures:
         for line in failures:
             print(line, file=sys.stderr)

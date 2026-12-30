@@ -2,7 +2,7 @@
 
 Reproducible packaging for the **Jan 4 private staging** gate: loopback-first by default, optional container bind on all interfaces, pinned Champions mechanics (`npm ci --prefix mechanics`, `@smogon/calc` **0.12.0**), synthetic upload smoke, and no bundled models, replay data, sprite artwork or credentials.
 
-This document is a **runbook**, not a claim of production readiness. Public exposure requires separate security, privacy and asset-rights review before the Jan 11 MVP gate.
+This document is a **runbook**, not a claim of production readiness. Public exposure requires separate security, privacy and asset-rights review before the Jan 11 MVP gate. The authenticated staging mode is for a small private test audience; it does not make this server production-ready.
 
 ## What ships in the image
 
@@ -72,7 +72,7 @@ Environment variables:
 
 ## Security and privacy (read before widening access)
 
-1. **No authentication** — anyone who can reach the listener can POST replays (up to **8 MiB** per request). Uploads are processed in memory only and are not written to disk by the server, but traffic is still sensitive VGC replay content.
+1. **Loopback mode has no authentication** — only publish it on a trusted local network. Externally named HTTPS staging requires a strong secret and HTTP Basic authentication. Authorized clients can POST replays (up to **8 MiB** per request). Uploads are processed in memory only and are not written to disk by the server, but traffic is still sensitive VGC replay content.
 2. **Trusted Host/Origin** — default loopback binding auto-configures `127.0.0.1:PORT` and `http://127.0.0.1:PORT`. Container binds on `0.0.0.0` **keep** the gate: set `VGC_TRUSTED_HOST` / `VGC_TRUSTED_ORIGIN` to the **published** loopback port (see `compose.review.yaml`). Wildcards, remote bypass flags and absent non-loopback trusted config are rejected. Absent `Origin` is allowed only when `Host` already matches. Use a private network, VPN or authenticated reverse proxy for staging — not public exposure.
 3. **Single-user threading model** — `ThreadingHTTPServer` with read timeouts; not hardened against deliberate resource exhaustion.
 4. **CSP** — restrictive policy remains; uploaded HTML is never executed in the browser (inert log extraction server-side).
@@ -92,3 +92,37 @@ Suitable targets for a **private** Jan 4 demo typically need: container or `pyth
 ## Verification expectations
 
 CI workflow **review-deploy-check** builds the image, waits for health, and runs `src.deploy_smoke`. Full frontend and mechanics regression suites remain in **model-check** and local `unittest`/`node --test` runs documented in [[Replay Interface]].
+
+## Candidate cloud-first staging: Render Free (no service created)
+
+Render's [free service documentation](https://render.com/docs/free) permits a hobby Docker web service,
+750 workspace instance-hours per month, with cold starts and an ephemeral filesystem. With no payment method,
+exhausted bandwidth/pipeline allowances suspend service/builds rather than incur charges.
+Do not add payment details, paid compute, storage, AWS, or a database for this preview.
+[Free compute](https://render.com/docs/compute-plans) is 0.1 CPU and 512 MB; validate resource
+bounds and performance on that footprint before any public endpoint. Render's truly private service
+type is not free; the preview uses a TLS-terminated web service protected by staging credentials.
+
+Conditional configuration, only after the deploy gates:
+- Docker runtime; exact integration branch and verified commit; automatic deploy off until review.
+- Use the assigned HTTPS service origin and matching host, including implicit port 443.
+  Example placeholders: `VGC_TRUSTED_HOST=preview.example.invalid`,
+  `VGC_TRUSTED_ORIGIN=https://preview.example.invalid`.
+- Set `VGC_STAGING_PASSWORD` privately in the hosting dashboard to a unique random 24–128
+  printable ASCII character value. Never commit or log it. Staging username is `review`.
+  External origins refuse startup without HTTPS and a valid strong password. All UI/assets/API routes
+  require credentials except the exact-host minimal liveness route. TLS must be enforced at the trusted
+  proxy; Basic auth is not safe over plaintext. No external origin or forwarded-host inference.
+- Health path: `/api/health`. The host-facing origin must match the trusted configuration, including health.
+  See [health-check headers](https://render.com/docs/health-checks) and [TLS and PORT](https://render.com/docs/web-services).
+- Smoke: set the same secret in the local environment through a secure mechanism,
+  run `python -m src.deploy_smoke --base https://<assigned-host>` with synthetic inputs only,
+  and unset the secret afterwards. The probe does not follow redirects.
+- Start mechanics-only. Never bundle private models, replay content or restricted sprites.
+- Before enabling a public endpoint: bound concurrent work, test memory/CPU and abuse cases; confirm
+  third-party hosting privacy, data and asset permissions and access. Keep the existing private
+  loopback fallback until these gates are verified.
+
+Alternative: [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) on an awake
+developer host provides private tailnet access, with a [free personal plan](https://tailscale.com/pricing?plan=personal).
+It is not cloud-first and requires the host to stay awake. Do not enable Funnel.
