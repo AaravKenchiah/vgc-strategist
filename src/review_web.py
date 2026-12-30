@@ -2,11 +2,13 @@
 import argparse
 import base64
 import hmac
+import io
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import re
 import threading
+import time
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -19,6 +21,68 @@ from src.sprite_pack import SpritePack
 WEB = ROOT / "web"
 MAX_REQUEST = MAX_BYTES
 MAX_CONNECTIONS = 8
+SOCKET_IDLE_TIMEOUT = 10
+HEADER_DEADLINE = 15
+BODY_DEADLINE = 30
+MAX_JSON_TOKENS = 4096
+MAX_JSON_DEPTH = 16
+_JSON_TOKEN = re.compile(r'["{}\[\],:]')
+
+
+class DeadlineSocketReader(io.RawIOBase):
+    """Bound every underlying receive by idle and monotonic phase limits.
+
+    A buffered readline/read can perform many socket receives. Updating the
+    timeout only at the BufferedReader boundary would still permit trickling.
+    The server owns the socket; closing this wrapper only closes the stream.
+    """
+
+    def __init__(self, connection):
+        super().__init__()
+        self.connection = connection
+        self.deadline = None
+
+    def readable(self):
+        return True
+
+    def begin(self, seconds):
+        self.deadline = time.monotonic() + seconds
+
+    def remaining(self):
+        if self.deadline is None:
+            return SOCKET_IDLE_TIMEOUT
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("request read deadline")
+        return min(remaining, SOCKET_IDLE_TIMEOUT)
+
+    def readinto(self, buffer):
+        self.connection.settimeout(self.remaining())
+        return self.connection.recv_into(buffer)
+
+
+def check_json_shape(text):
+    # Skip strings using the stdlib C JSON-string scanner; count structural
+    # tokens outside strings before allocating JSON trees. Covers both outer
+    # request and optional nested replay container.
+    index = depth = count = 0
+    while match := _JSON_TOKEN.search(text, index):
+        token = match[0]
+        index = match.end()
+        count += 1
+        if count > MAX_JSON_TOKENS:
+            raise ValueError("JSON token limit")
+        if token == '"':
+            _, index = json.decoder.scanstring(text, index, True)
+            continue
+        if token in "{[":
+            depth += 1
+        elif token in "}]":
+            depth -= 1
+        if not 0 <= depth <= MAX_JSON_DEPTH:
+            raise ValueError("JSON structure limit")
+    # json.loads still validates the grammar and top-level request shape.
+
 MAX_LOG_LINES = 10_000
 MAX_LOG_LINE_CHARS = 16_384
 MAX_LOG_TURNS = 200
@@ -97,6 +161,8 @@ def analyze(payload, model, bo1_model=None, mechanics=False):
     side, kind, content = payload["side"], payload["format"], payload["content"]
     if side not in ("p1", "p2") or kind not in ("json", "log", "html") or not isinstance(content, str):
         raise ValueError("Invalid replay type or player side.")
+    if kind == "json":
+        check_json_shape(content)
     log = decode_replay(content, kind)
     check_log_work(log)
     report = review(log, side)
@@ -234,8 +300,23 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
         def setup(self):
             # Browsers may open speculative sockets before sending any HTTP bytes.
             # Bound idle header reads as well as request-body reads.
-            self.request.settimeout(10)
+            self.request.settimeout(SOCKET_IDLE_TIMEOUT)
             super().setup()
+            self.rfile.close()
+            self._reader = DeadlineSocketReader(self.request)
+            self._reader.begin(HEADER_DEADLINE)
+            self.rfile = io.BufferedReader(self._reader)
+
+        def parse_request(self):
+            parsed = super().parse_request()
+            if parsed:
+                self._reader.remaining()
+            return parsed
+
+        def send_error(self, code, message=None, explain=None):
+            # Default HTTP parser errors can include raw request fragments.
+            self.connection.settimeout(SOCKET_IDLE_TIMEOUT)
+            super().send_error(code)
 
         def log_message(self, *_):
             pass  # Never log paths, raw inputs or user details.
@@ -252,6 +333,7 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
             return request_authorized(self.headers, host_hdr, origin)
 
         def send_bytes(self, status, body, mime, extra_headers=None):
+            self.connection.settimeout(SOCKET_IDLE_TIMEOUT)
             self.send_response(status)
             self.send_header("Content-Type", mime)
             self.send_header("Content-Length", str(len(body)))
@@ -317,12 +399,15 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
                 return self.send_bytes(503, b'{"error":"Review busy. Please retry shortly."}',
                                        "application/json", {"Retry-After": "1"})
             try:
-                self.connection.settimeout(10)
+                self._reader.begin(BODY_DEADLINE)
                 try:
                     body = self.rfile.read(n)
+                    self._reader.remaining()
                     if len(body) != n:
                         raise ValueError("incomplete request")
-                    payload = json.loads(body)
+                    text = body.decode("utf-8-sig")
+                    check_json_shape(text)
+                    payload = json.loads(text)
                     if self.path == "/api/team":
                         if not isinstance(payload, dict) or set(payload) != {"team"}:
                             raise TeamImportError("Expected a Showdown team text export.")
@@ -330,9 +415,11 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
                     else:
                         result = analyze(payload, model, bo1_model, mechanics)
                     self.send_json(200, result)
+                except TimeoutError:
+                    self.send_json(408, {"error": "Request timed out."})
                 except TeamImportError as e:
                     self.send_json(400, {"error": str(e)})
-                except (ValueError, UnicodeError, RecursionError, OverflowError, TimeoutError):
+                except (ValueError, UnicodeError, RecursionError, OverflowError):
                     # Never reflect uploaded log fragments.
                     self.send_json(400, {"error": "Review unavailable. Use a completed supported VGC doubles replay in HTML, JSON or plain-text log format."})
             finally:
