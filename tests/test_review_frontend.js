@@ -9,7 +9,7 @@ const web = path.join(__dirname, "..", "web");
 const source = fs.readFileSync(path.join(web, "app.js"), "utf8");
 const html = fs.readFileSync(path.join(web, "index.html"), "utf8");
 
-function frontend(storage=new Map(), fetchMock=()=>new Promise(()=>{}), extraGlobals={}) {
+function frontend(storage=new Map(), fetchMock=()=>new Promise(()=>{}), extraGlobals={}, preview=false) {
   const nodes = new Map(), calls = [], missingIds=new Set();
   const context = new Proxy({}, {get: (_, key) => (...args) => {
     calls.push([key,...args]);
@@ -29,7 +29,7 @@ function frontend(storage=new Map(), fetchMock=()=>new Promise(()=>{}), extraGlo
   const navLinks=[...html.matchAll(/<a\b[^>]*data-target="([^"]+)"[^>]*>/g)]
     .map(([,target])=>({...node("a"),dataset:{target}}));
   const sandbox=vm.createContext({
-    document:{getElementById,listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},documentElement:{clientWidth:1024,clientHeight:768},querySelectorAll:selector=>selector==="#workspace-nav [data-target]"?navLinks:[],createElement:node},
+    document:{body:{dataset:preview?{preview:"synthetic"}:{}},getElementById,listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},documentElement:{clientWidth:1024,clientHeight:768},querySelectorAll:selector=>selector==="#workspace-nav [data-target]"?navLinks:[],createElement:node},
     ResizeObserver:class{observe(){}}, window:{innerWidth:1024,innerHeight:768,devicePixelRatio:1,listeners:{},addEventListener(event,fn){this.listeners[event]=fn;}},
     fetch:fetchMock,localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)},
     ...extraGlobals
@@ -1850,4 +1850,23 @@ test("pre-upload privacy notice distinguishes server processing from browser sto
   assert.match(html,/Profiles are saved only in this browser; team preview and analysis send your team text to the review server\./);
   assert.doesNotMatch(html,/>Local analysis</);
   assert.doesNotMatch(source,/Replay analyzed locally|Upload your own completed replay to review it/);
+});
+
+test("synthetic preview uses example controls and refuses local file or team submission",async()=>{
+  const requests=[];
+  const {evaluate,getElementById:el}=frontend(new Map(), (...args)=>{
+    requests.push(args[0]);return new Promise(()=>{});
+  },{},true);
+  assert.equal(el("new-replay").textContent,"Example options");
+  assert.equal(el("preview-privacy").hidden,false);
+  el("new-replay").listeners.click();
+  assert.equal(el("demo").focused,true);
+  await evaluate('submitReplay({format:"log",content:"synthetic-private-marker",demo:false})');
+  await evaluate('previewOrSave(false)');
+  await el("upload").listeners.submit({preventDefault(){}});
+  assert.ok(!requests.some(url=>url==="/api/review"||url==="/api/team"));
+  const css=fs.readFileSync(path.join(web,"style.css"),"utf8");
+  assert.match(css,/body\[data-preview="synthetic"\] #upload \.file-field,/);
+  assert.match(css,/body\[data-preview="synthetic"\] #team-panel,/);
+  assert.match(css,/body\[data-preview="synthetic"\] \.sprite-panel,/);
 });

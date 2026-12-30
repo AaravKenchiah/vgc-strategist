@@ -35,14 +35,14 @@ jobs:
           npm ci --prefix mechanics --ignore-scripts --no-audit --no-fund
           python -m pip install playwright==1.62.0
           python -m playwright install --with-deps --only-shell chromium
-      - name: Real desktop and narrow browser smoke
+      - name: Real local desktop/mobile and authenticated preview smoke
         run: |
           python -m src.review_web --host 127.0.0.1 --port 18081 --mechanics > "$RUNNER_TEMP/vgc-browser-server.log" 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:18081/api/health; then
-              python scripts/review_browser_smoke.py
+              python -m scripts.review_browser_smoke
               exit $?
             fi
             sleep 1

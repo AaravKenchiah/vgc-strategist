@@ -1,5 +1,11 @@
 "use strict";
 const $ = id => document.getElementById(id);
+const syntheticPreview = document.body?.dataset?.preview === "synthetic";
+if(syntheticPreview){
+  $("new-replay").textContent = "Example options";
+  $("preview-privacy").hidden = false;
+  $("upload").setAttribute("aria-describedby","preview-privacy");
+}
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (cls) n.className = cls; return n; };
 const percent = x => typeof x === "number" ? (x * 100).toFixed(1) + "%" : "—";
 const pp = x => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x * 100).toFixed(1) + " pp";
@@ -21,7 +27,7 @@ function loading(flag, reviewing = false) {
 }
 const getSide = () => document.querySelector('input[name="side"]:checked').value;
 async function submitReplay(input) {
-  if (busy) return;
+  if (busy || (syntheticPreview && !input.demo)) return;
   closeSpeciesStats();
   stopPlayback();
   loading(true,true); setStatus("Analyzing completed replay…");
@@ -50,6 +56,7 @@ async function submitReplay(input) {
 }
 $("upload").addEventListener("submit",async e => {
   e.preventDefault();
+  if(syntheticPreview)return;
   const file = $("file").files[0];
   if (!file) {setStatus("Choose a completed replay file first.",true);return;}
   if (file.size > 8 * 1024 * 1024) {setStatus("Replay file exceeds the 8 MiB limit.",true);return;}
@@ -66,7 +73,7 @@ async function loadDemo(){
 $("demo").addEventListener("click",loadDemo);
 $("new-replay").addEventListener("click",()=>{
   closeSpeciesStats();
-  stopPlayback();$("setup-disclosure").open=true;$("file").focus();
+  stopPlayback();$("setup-disclosure").open=true;$(syntheticPreview?"demo":"file").focus();
 });
 // A separate, presentation-only frame. Never mutate the analysis report or
 // infer damage from a move target. Unsupported interim facts remain unknown.
@@ -1668,7 +1675,7 @@ async function checkTeam(text){
   return data.team;
 }
 async function previewOrSave(save=false){
-  if(busy)return;
+  if(busy||syntheticPreview)return;
   const content=$("team-text").value.trim(),name=$("team-name").value.trim();
   if(save&&(!name||name.length>80)){teamStatus("Enter a profile name (1–80 characters).",true);return;}
   loading(true);teamStatus("Validating team…");
@@ -1704,5 +1711,5 @@ $("team-delete").addEventListener("click",()=>{
   try{writeProfiles(readProfiles().filter(p=>p.name!==name));refreshProfiles();selectProfile("");teamStatus("Saved profile deleted.");}
   catch{teamStatus("Could not delete profile from browser storage.",true);}
 });
-refreshProfiles();
+if(!syntheticPreview)refreshProfiles();
 const spritePackReady=loadSpritePack();

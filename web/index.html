@@ -24,6 +24,7 @@
   <details id="setup-disclosure" class="setup-panel" open>
       <summary class="setup-summary">Replay setup</summary>
     <p class="hint" id="upload-privacy">Replay and team contents are sent to the review server for analysis and validation. If hosted remotely, use the synthetic example only; do not upload private data.</p>
+    <p class="hint" id="preview-privacy" hidden>Private staging: bundled synthetic example only. Real replay uploads, team imports and local artwork are unavailable here.</p>
     <form id="upload" class="upload" aria-describedby="upload-privacy">
       <div class="file-field"><label for="file">Replay file</label><input id="file" type="file" accept=".html,.htm,.json,.log,.txt"><span class="hint">HTML, JSON or replay log</span></div>
       <fieldset><legend>Your perspective</legend><div class="segment">
@@ -282,7 +283,7 @@
     <section class="caveats evidence-section"><details><summary>Model scope and reconstruction limitations</summary><ul id="limitations"></ul><p id="untracked"></p></details></section>
     </details>
   </section>
-    <footer>Independent educational project · Completed battles only · Replays stay on this computer</footer>
+    <footer>Independent educational project · Completed battles only · Replay analysis on the review server</footer>
   </main>
   <section id="base-stats-dialog" class="base-stats-dialog" popover="manual" hidden role="dialog" aria-modal="false" aria-labelledby="base-stats-title" aria-describedby="base-stats-note">
     <div class="stats-dialog-header">

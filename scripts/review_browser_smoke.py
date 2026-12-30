@@ -6,9 +6,14 @@ for ordinary application installs or test runs).
 """
 
 from pathlib import Path
+import base64
 import re
+import threading
+from unittest.mock import patch
 
 from playwright.sync_api import expect, sync_playwright
+
+from src import review_web
 
 BASE = "http://127.0.0.1:18081"
 DEMO = Path(__file__).resolve().parents[1] / "web" / "demo.log"
@@ -159,12 +164,110 @@ def check_viewport(browser, width: int, height: int):
         context.close()
 
 
+def check_synthetic_preview(browser):
+    """Test-only HTTP loopback emulation of authenticated preview UI.
+
+    This deliberately exercises the actual handler with a synthetic Basic
+    credential, not an external endpoint or a claim of real TLS protection.
+    External HTTPS Host/Origin configuration is covered by socket tests.
+    """
+    password = "synthetic-browser-fixture-not-a-deployment-secret"
+    token = b"Basic " + base64.b64encode(("review:" + password).encode("ascii"))
+    with patch.object(review_web, "analyze", wraps=review_web.analyze) as analyze:
+        with review_web.BoundedReviewServer(
+            ("127.0.0.1", 0), review_web.handler(None, mechanics=True, staging_auth=token)
+        ) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{server.server_port}"
+            context = browser.new_context(
+                viewport={"width": 390, "height": 844},
+                http_credentials={"username": "review", "password": password, "origin": base},
+            )
+            stage = "automatic example"
+            errors, external = [], []
+
+            def restrict(route):
+                if route.request.url.startswith(base + "/"):
+                    route.continue_()
+                else:
+                    external.append(route.request.url)
+                    route.abort()
+
+            context.route("**/*", restrict)
+            page = context.new_page()
+            page.set_default_timeout(15_000)
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            try:
+                response = page.goto(base, wait_until="load")
+                assert response and response.status == 200
+                expect(page.locator("body")).to_have_attribute("data-preview", "synthetic")
+                expect(page.locator("#status")).to_have_text(
+                    "Synthetic example loaded without your team.", timeout=60_000)
+                expect(page.locator("#outcome")).to_have_text("Defeat")
+                expect(page.locator("#new-replay")).to_have_text("Example options")
+                stage = "preview setup"
+                page.locator("#new-replay").click()
+                expect(page.locator("#preview-privacy")).to_be_visible()
+                expect(page.locator("#preview-privacy")).to_contain_text("synthetic example only")
+                for selector in ("#upload-privacy", "#file", "#analyze", "#team-panel", "#sprite-files"):
+                    expect(page.locator(selector)).to_be_hidden()
+                expect(page.locator("#demo")).to_be_visible()
+                stage = "example perspective"
+                with page.expect_response(lambda r: r.url == base + "/api/review"
+                                          and r.request.method == "POST" and r.status == 200,
+                                          timeout=60_000):
+                    page.locator('input[name="side"][value="p2"]').check()
+                expect(page.locator("#outcome")).to_have_text("Victory", timeout=60_000)
+                expect(page.locator("#status")).to_have_text("Synthetic example loaded without your team.")
+                page.locator("#new-replay").click()
+                with page.expect_response(lambda r: r.url == base + "/api/review"
+                                          and r.request.method == "POST" and r.status == 200,
+                                          timeout=60_000):
+                    page.locator("#demo").click()
+                expect(page.locator("#status")).to_have_text("Synthetic example loaded without your team.")
+                expect(page.locator("#turn-position")).to_have_text("Turn 1 · 1 of 6")
+                stage = "preview playback"
+                page.locator("#turn-buttons button").last.click()
+                expect(page.locator("#turn-position")).to_have_text("Turn 6 · 6 of 6")
+                page.locator("#play-turns").click()
+                expect(page.locator("#battle-action")).to_have_text("Final result: Victory", timeout=20_000)
+                expect(page.locator("#next")).to_be_disabled()
+
+                stage = "reject authenticated non-example requests"
+                before = analyze.call_count
+                assert before >= 3, "expected auto-demo, perspective and reload analysis"
+                auth = {"Authorization": token.decode("ascii")}
+                for path, payload in (
+                    ("/api/review", {"side":"p1", "format":"log", "content":"synthetic-rejected"}),
+                    ("/api/review", {"side":"p1", "format":"log", "content":DEMO.read_text(),
+                                     "team":"synthetic-rejected"}),
+                    ("/api/team", {"team":"synthetic-rejected"}),
+                ):
+                    rejected = context.request.post(base + path, data=payload, headers=auth)
+                    assert rejected.status == 403
+                    assert rejected.json() == {"error":"Synthetic preview only. Use the bundled example."}
+                assert analyze.call_count == before, "rejected preview reached analysis"
+                assert not errors, f"Preview page errors: {errors}"
+                assert not external, f"Unexpected preview external traffic: {external}"
+                print("Synthetic authenticated loopback preview: controls, both perspectives, "
+                      "reload, final playback and private-input rejection passed", flush=True)
+            except Exception:
+                print(f"Synthetic preview failed during {stage}; page errors: {errors}", flush=True)
+                raise
+            finally:
+                context.close()
+                server.shutdown()
+                thread.join()
+
+
 def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         try:
             for width, height in ((1440, 900), (390, 844)):
                 check_viewport(browser, width, height)
+            check_synthetic_preview(browser)
         finally:
             browser.close()
 
