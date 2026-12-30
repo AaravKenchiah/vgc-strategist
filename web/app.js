@@ -547,8 +547,10 @@ function jointCoachExample(joint,own){
   const paralysisScope=actions=>actions.some(a=>a.kind!=="switch"&&roster.some(r=>r.paralyzed===true&&(a.actor_id?r.id===a.actor_id:r.slot===a.slot)))?
     " Recorded paralysis supplies possible move interruption or execution branches without odds.":"";
 
-  const tailwindScope=actions=>actions.some(a=>a?.kind==="support"&&a.move==="Tailwind"&&supportSideTarget(a,own))?
-    " Conditional Tailwind may change the order of remaining same-priority actions if it executes; activation is not guaranteed.":"";
+  const tailwindScope=actions=>(actions.some(a=>a?.kind==="support"&&a.move==="Tailwind"&&supportSideTarget(a,own))?
+    " Conditional Tailwind may change the order of remaining same-priority actions if it executes; activation is not guaranteed.":"")+
+    (actions.some(a=>a?.kind==="support"&&a.move==="Wide Guard"&&supportSideTarget(a,own))?
+    " Conditional Wide Guard shields its side from supported spread attacks if it executes in time, not direct attacks.":"");
   const choices=(joint.choices||[]).map(c=>({choice:c,own:profile(c?.your_actions,own)})).filter(c=>c.own);
   let comparison=null;
   for(const [i,first] of choices.entries()){
@@ -1294,6 +1296,7 @@ function renderJointScenarios(t,requested=null){
       if(a.kind==="protect"&&Array.isArray(a.success_outcomes))notes.push("included Protect branches: "+a.success_outcomes.map(x=>x?"success":"failure").join(" / "));
       if(a.kind==="support")notes.push(a.move==="Tailwind"&&supportSideTarget(a,perspective)?
         "Conditional side support; if executed, may change remaining same-priority action order (not guaranteed activation)":
+        a.move==="Wide Guard"&&supportSideTarget(a,perspective)?"Conditional side support; shields against supported spread attacks if executed in time, not direct attacks":
         "Conditional allied support; activation and effect depend on the response");
       if(a.conditional_flinch===true)notes.push("Conditional "+(a.entry_scope==="recorded replacement"?"first-action-after-recorded-replacement":"opening-turn")+" flinch on positive damage before the target acts, assuming no flinch immunity");
       if(notes.length)item.append(el("p",notes.join(" · "),"hint"));
@@ -1349,6 +1352,8 @@ function renderJointScenarios(t,requested=null){
           if(!a?.slot)continue;
           if(a.move==="Tailwind"&&["p1","p2"].includes(a.target_side)){
             list.append(el("li",a.slot.toUpperCase()+" → "+sideLabel(a.target_side)+" · Tailwind side support (not a Pokémon target) · remaining same-priority action order may change if it executes; hypothetical assignment, not guaranteed activation"));
+          }else if(a.move==="Wide Guard"&&["p1","p2"].includes(a.target_side)){
+            list.append(el("li",a.slot.toUpperCase()+" → "+sideLabel(a.target_side)+" · Wide Guard side support (not a Pokémon target) · shields supported spread attacks if executed in time, not direct attacks"));
           }else if(a.target_slot)list.append(el("li",a.slot.toUpperCase()+" → "+a.target_slot.toUpperCase()+" · "+(a.move||"Support")+" recipient "+monLabel(a.recipient_id)+" · hypothetical assignment, not guaranteed activation"));
         }
         for(const a of response.resolved_attacks||[]){

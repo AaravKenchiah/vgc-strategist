@@ -342,3 +342,24 @@ test("Tailwind on both sides, active-side nonstacking and strict dynamic speed i
     assert.equal(out.available,false);assert.deepEqual(out.choices,[]);
   }
 });
+test("Wide Guard survives duplicate setup but is interrupted by a faster Fake Out and refuses invalid side/priority",()=>{
+  const wide=(slot)=>({kind:"support",eligible:true,slot,move:"Wide Guard",target_side:slot.slice(0,2),effective_priority:3});
+  const roster=[mon("a","p1","p1a",100,100),mon("b","p1","p1b",100,90),mon("c","p2","p2a",100,200),mon("d","p2","p2b",100,80)];
+  const hit=spread("p2b","Hyper Voice",["p1a","p1b"],{a:[30],b:[30]},{a:[40],b:[40]});
+  const foes=[choice("fake",fake("p2a","p1a",{a:[10]}),hit)];
+  const r=compareJointActions(input(roster,[choice("one",wide("p1a"),atk("p1b","Power Gem","p2a",{c:[5]})),choice("two",wide("p1a"),wide("p1b"))],foes));
+  assert.equal(r.available,true,r.reason);
+  const one=r.choices[0].responses[0],two=r.choices[1].responses[0];
+  assert.deepEqual(hp(one,"a"),{min:60,max:60});assert.deepEqual(hp(one,"b"),{min:70,max:70});
+  assert.deepEqual(hp(two,"a"),{min:90,max:90});assert.deepEqual(hp(two,"b"),{min:100,max:100});
+  const duplicate=compareJointActions(input(roster,[choice("two",wide("p1a"),wide("p1b"))],[choice("direct",atk("p2a","Dragon Claw","p1a",{a:[10]}),hit)]));
+  assert.equal(duplicate.available,true,duplicate.reason);
+  assert.deepEqual(hp(duplicate.choices[0].responses[0],"a"),{min:90,max:90});
+  assert.deepEqual(hp(duplicate.choices[0].responses[0],"b"),{min:100,max:100});
+  for(const changed of [{...wide("p1a"),target_side:"p2"},{...wide("p1a"),effective_priority:4}]){
+    const bad=compareJointActions(input(roster,[choice("invalid",changed,wide("p1b"))],foes));assert.equal(bad.available,false);
+  }
+  const oneTarget=compareJointActions(input([mon("a","p1","p1a",100,100),mon("c","p2","p2a",100,200)],[choice("wide",wide("p1a"))],
+    [choice("spread",spread("p2a","Hyper Voice",["p1a"],{a:[30]},{a:[40]}))]));
+  assert.equal(oneTarget.available,true,oneTarget.reason);assert.deepEqual(hp(oneTarget.choices[0].responses[0],"a"),{min:100,max:100});
+});

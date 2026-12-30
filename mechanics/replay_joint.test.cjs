@@ -549,3 +549,25 @@ test("Grassy Glide conditional priority follows pre-turn terrain and agrees with
   assert.equal(plainGlide.your_actions[0].effective_priority,0);
   assert.ok(plainGlide.responses[0].feasible_move_orders.every(x=>x.indexOf("p2a")<x.indexOf("p1a")));
 });
+test("neutral Wide Guard protects both allies from supported spread, not direct damage",()=>{
+  const t=base();t.start={p1a:mon("Garganacl"),p1b:mon("Rillaboom"),p2a:mon("Pelipper")};
+  const wide={kind:"support",move:"Wide Guard",target_side:"p1",source:"team sheet",status:"conditional"};
+  const e=evidence([actor("p1a","Garganacl",[wide,protect("p1a")]),actor("p1b","Rillaboom",[protect("p1b")]),actor("p2a","Pelipper",[
+    {kind:"attack",move:"Hurricane",target_slot:"p1b",source:"team sheet",status:"conditional"},
+    {kind:"attack",move:"Hyper Voice",target_slots:["p1a","p1b"],source:"team sheet",status:"conditional"}])]);
+  const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+  const wideProfile=r.choices.find(c=>c.your_actions.some(a=>a.move==="Wide Guard"));
+  assert.equal(wideProfile.your_actions[0].effective_priority,3);
+  const spread=wideProfile.responses.find(q=>q.opponent_actions[0].move==="Hyper Voice");
+  for(const id of ["p1a","p1b"]){const p=spread.remaining_hp.find(x=>x.id===id);assert.deepEqual(p.hp,{min:p.max_hp,max:p.max_hp});}
+  const directed=wideProfile.responses.find(q=>q.opponent_actions[0].move==="Hurricane");
+  const ally=directed.remaining_hp.find(x=>x.id==="p1b");assert.ok(ally.hp.min<ally.max_hp);
+  assert.deepEqual(spread.resolved_support,[{slot:"p1a",target_side:"p1",move:"Wide Guard"}]);
+  for(const mutate of [a=>a.target_side="p2",a=>a.target_slot="p1b",a=>a.status="unsupported"]){
+    const copy=structuredClone(e);mutate(copy.actors[0].actions[0]);assert.equal(buildReplayJoint(t,copy,"p1").available,false);
+  }
+  t.start.p1a.status="par";
+  const interrupted=buildReplayJoint(t,e,"p1");assert.equal(interrupted.available,true,interrupted.reason);
+  const q=interrupted.choices.find(c=>c.your_actions.some(a=>a.move==="Wide Guard")).responses.find(q=>q.opponent_actions[0].move==="Hyper Voice");
+  const p=q.remaining_hp.find(x=>x.id==="p1b");assert.ok(p.hp.min<p.max_hp&&p.hp.max===p.max_hp);
+});

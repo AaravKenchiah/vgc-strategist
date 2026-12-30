@@ -226,3 +226,19 @@ Grassy Terrain and outside it, refuse missing/conflicting priority evidence
 and mixed scenarios, and test pre-turn evidence and suffix invariance.
 Historical/private checkpoints were not accessed; **historical paired coverage
 was not remeasured**. This is not reconstructed move legality.
+
+## December 30 neutral Wide Guard side-support (synthetic only)
+
+Wide Guard uses the pinned Champions status move at +3 priority and the
+[Champions move reference](https://www.smogon.com/dex/champions/moves/wide-guard/).
+Only a known pre-turn candidate at neutral base priority, targeting its own
+side, is supported. If the user executes in time, the side is protected from
+existing opponent-only spread attacks for that turn, including when only one
+recipient remains; direct attacks are unaffected. Duplicate activation does
+not stack protection; the last-action branch adds no protection. Existing
+faint, flinch and paralysis interruption paths apply, and there is no inferred
+PP, protection-chain odds, bypass, or future-turn state. The mixed-build
+paired variant remains unsupported. No allied-target spread or Quick Guard is
+added. Synthetic tests cover both allies, direct damage, a faster Fake Out,
+duplicate setup, one recipient, wrong priority/side, suffix invariance, and
+side-target UI labels. **Historical coverage was not remeasured**.
