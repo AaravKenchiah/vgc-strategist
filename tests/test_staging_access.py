@@ -16,6 +16,8 @@ import urllib.request
 
 from src import review_web
 from src.deploy_smoke import check, check_staging, NoRedirect
+from test_review_web import model_fixture, html_replay
+from test_review_mechanics import demo_team
 
 PASSWORD = "x" * 32  # Synthetic fixture, never used for deployment.
 ORIGIN = "https://preview.example.invalid:443"
@@ -183,6 +185,9 @@ class TLSProxyTests(unittest.TestCase):
     """
 
     def setUp(self):
+        self._setup_proxy()
+
+    def _setup_proxy(self, private=False):
         stack = ExitStack()
         self.addCleanup(stack.close)
         directory = Path(stack.enter_context(tempfile.TemporaryDirectory()))
@@ -198,11 +203,25 @@ class TLSProxyTests(unittest.TestCase):
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.minimum_version = ssl.TLSVersion.TLSv1_2
         tls.load_cert_chain(str(cert), str(key))
-        credential = review_web.staging_credential(ORIGIN, PASSWORD)
+        self.proxy_host = SERVE_HOST if private else "preview.example.invalid"
+        origin = SERVE_ORIGIN if private else ORIGIN
+        credential = review_web.staging_credential(origin, SERVE_PASSWORD if private else PASSWORD)
         self.token = credential.decode("ascii")
+        self.edge_login = SERVE_OWNER if private else None
+        kwargs = {}
+        if private:
+            sprite_dir = directory / "src" / "sprites" / "gen5"
+            sprite_dir.mkdir(parents=True)
+            self.sprite_fixture = base64.b64decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jD0sAAAAASUVORK5CYII=")
+            (sprite_dir / "ssynthetic.png").write_bytes(self.sprite_fixture)
+            kwargs = {"private_serve_owner": SERVE_OWNER, "sprite_pack": directory}
         upstream = stack.enter_context(review_web.BoundedReviewServer(
             ("127.0.0.1", 0), review_web.handler(
-                None, mechanics=True, trusted_host=HOST, trusted_origin=ORIGIN, staging_auth=credential)))
+                model_fixture() if private else None, mechanics=True, trusted_host=self.proxy_host,
+                trusted_origin=origin, staging_auth=credential, **kwargs)))
+        self.upstream = upstream
+        fixture = self
         upstream_thread = threading.Thread(target=upstream.serve_forever, daemon=True)
         upstream_thread.start()
         stack.callback(upstream_thread.join)
@@ -231,6 +250,10 @@ class TLSProxyTests(unittest.TestCase):
                            ("Host", "Origin", "Authorization", "Content-Type",
                             "Content-Length", "X-Forwarded-Host", "X-Forwarded-Proto")
                            if name in self.headers}
+                # Simulate documented Serve behavior: drop client-supplied
+                # identity and inject the authenticated login out of band.
+                if private and fixture.edge_login is not None:
+                    forward["Tailscale-User-Login"] = fixture.edge_login
                 with_connection = HTTPConnection("127.0.0.1", upstream.server_port, timeout=5)
                 try:
                     with_connection.request(self.command, self.path, body=payload, headers=forward)
@@ -259,7 +282,7 @@ class TLSProxyTests(unittest.TestCase):
                                context=context or self.client_context)
         try:
             conn.request(method, path, body=None if payload is None else json.dumps(payload).encode(),
-                         headers={"Host": "preview.example.invalid", **(headers or {})})
+                         headers={"Host": self.proxy_host, **(headers or {})})
             response = conn.getresponse()
             return response.status, response.getheader("WWW-Authenticate"), response.read()
         finally:
@@ -325,3 +348,123 @@ class TLSProxyTests(unittest.TestCase):
         else:
             self.assertTrue(failures)
             self.assertTrue(all("mechanics unavailable" in failure for failure in failures))
+
+# Fixed fabricated fixtures; never use an actual tailnet name, owner or secret.
+SERVE_HOST = "review-device.synthetic-tailnet.ts.net"
+SERVE_ORIGIN = "https://" + SERVE_HOST
+SERVE_OWNER = "synthetic-owner@example.invalid"
+SERVE_PASSWORD = "synthetic-fixture-" + "x" * 24
+
+
+class PrivateServeBoundaryTests(unittest.TestCase):
+    def test_private_mode_requires_loopback_exact_tailnet_https_and_owner(self):
+        secret = review_web.staging_credential(SERVE_ORIGIN, SERVE_PASSWORD)
+        self.assertEqual(review_web.validate_private_serve("127.0.0.1", SERVE_ORIGIN, SERVE_OWNER, secret),
+                         SERVE_OWNER.encode("ascii"))
+        for bind, origin, owner, credential in (
+            ("0.0.0.0", SERVE_ORIGIN, SERVE_OWNER, secret),
+            ("localhost", SERVE_ORIGIN, SERVE_OWNER, secret),
+            ("127.0.0.1", "https://example.invalid", SERVE_OWNER, secret),
+            ("127.0.0.1", SERVE_ORIGIN + ":8443", SERVE_OWNER, secret),
+            ("127.0.0.1", "http://" + SERVE_HOST, SERVE_OWNER, secret),
+            ("127.0.0.1", "https://synthetic-tailnet.ts.net", SERVE_OWNER, secret),
+            ("127.0.0.1", SERVE_ORIGIN, "", secret),
+            ("127.0.0.1", SERVE_ORIGIN, "a,b@example.invalid", secret),
+            ("127.0.0.1", SERVE_ORIGIN, SERVE_OWNER, None),
+            ("127.0.0.1", SERVE_ORIGIN, SERVE_OWNER, b"Basic garbage"),
+        ):
+            with self.subTest(bind=bind, origin=origin), self.assertRaises(ValueError):
+                review_web.validate_private_serve(bind, origin, owner, credential)
+
+    def test_private_handler_refuses_nonloopback_server(self):
+        secret = review_web.staging_credential(SERVE_ORIGIN, SERVE_PASSWORD)
+        handler = review_web.handler(None, trusted_host=SERVE_HOST, trusted_origin=SERVE_ORIGIN,
+                                     staging_auth=secret, private_serve_owner=SERVE_OWNER)
+        with self.assertRaises(ValueError):
+            review_web.BoundedReviewServer(("0.0.0.0", 0), handler)
+
+    def test_tailnet_hostname_alone_is_still_synthetic_only(self):
+        secret = review_web.staging_credential(SERVE_ORIGIN, SERVE_PASSWORD)
+        with self.assertRaises(ValueError):
+            review_web.handler(model_fixture(), trusted_host=SERVE_HOST,
+                               trusted_origin=SERVE_ORIGIN, staging_auth=secret)
+
+@unittest.skipUnless(shutil.which("openssl"), "test-only ephemeral TLS certificate requires openssl")
+class PrivateServeTLSProxyTests(unittest.TestCase):
+    _setup_proxy = TLSProxyTests._setup_proxy
+    request = TLSProxyTests.request
+
+    def setUp(self):
+        self._setup_proxy(private=True)
+        self.headers = {"Authorization": self.token, "Origin": SERVE_ORIGIN,
+                        "Content-Type": "application/json"}
+        self.demo = (review_web.WEB / "demo.log").read_text(encoding="utf-8")
+
+    def test_private_routes_require_both_identity_and_authentication(self):
+        routes = (("/", "GET", None), ("/api/health", "GET", None),
+                  ("/app.js", "GET", None), ("/api/sprites", "GET", None),
+                  ("/sprite-pack/front/synthetic", "GET", None),
+                  ("/api/review", "POST", {"side": "p1", "format": "log", "content": self.demo}),
+                  ("/api/team", "POST", {"team": "fabricated-test-fixture"}))
+        with patch.object(review_web, "analyze") as analyze, patch.object(review_web, "validate_team") as validate:
+            for route, method, payload in routes:
+                with self.subTest(route=route):
+                    self.edge_login = None
+                    self.assertEqual(self.request(route, method, self.headers, payload)[0], 403)
+                    self.edge_login = "other-fixture@example.invalid"
+                    # Client spoofing has no effect through the test Serve edge.
+                    self.assertEqual(self.request(route, method,
+                        {**self.headers, "Tailscale-User-Login": SERVE_OWNER}, payload)[0], 403)
+                    self.edge_login = SERVE_OWNER
+                    self.assertEqual(self.request(route, method,
+                        {**self.headers, "Authorization": "Basic garbage"}, payload)[0], 401)
+                    self.assertEqual(self.request(route, method,
+                        {**self.headers, "Origin": "https://attacker.invalid"}, payload)[0], 403)
+                    self.assertEqual(self.request(route, method,
+                        {**self.headers, "Host": "attacker.invalid"}, payload)[0], 403)
+            analyze.assert_not_called()
+            validate.assert_not_called()
+
+    def test_private_owner_can_access_full_review_and_synthetic_sprite(self):
+        status, _, body = self.request("/", headers=self.headers)
+        self.assertEqual(status, 200)
+        self.assertNotIn(b'data-preview="synthetic"', body)
+        self.assertEqual(self.request("/api/health", headers=self.headers)[0], 200)
+        self.assertEqual(json.loads(self.request("/api/sprites", headers=self.headers)[2]),
+                         {"front": ["synthetic"], "back": [], "icon": []})
+        self.assertEqual(self.request("/sprite-pack/front/synthetic", headers=self.headers)[2],
+                         self.sprite_fixture)
+        model_log = self.demo + "\n|c|Synthetic speaker|Synthetic uploaded comment"
+        for side in ("p1", "p2"):
+            payload = {"side": side, "format": "html", "content": html_replay(model_log)}
+            status, _, body = self.request("/api/review", "POST", self.headers, payload)
+            self.assertEqual(status, 200)
+            report = json.loads(body)
+            self.assertEqual(report["perspective"], side)
+            self.assertTrue(report["probability_model"]["available"])
+            self.assertNotIn(b"Synthetic uploaded comment", body)
+        # The real team parser runs with the pinned dependency. Otherwise
+        # verify the authorized request reaches that same entry point and
+        # reports explicit calculator unavailability rather than access denial.
+        status, _, body = self.request("/api/team", "POST", self.headers, {"team": demo_team()})
+        if (review_web.ROOT / "mechanics" / "node_modules" / "@smogon" / "calc").exists():
+            self.assertEqual(status, 200)
+            self.assertEqual(len(json.loads(body)["team"]), 6)
+        else:
+            self.assertEqual(status, 400)
+
+    def test_duplicate_identity_is_rejected_at_loopback_upstream(self):
+        # Exercise actual duplicate headers independently of edge stripping.
+        c = HTTPConnection("127.0.0.1", self.upstream.server_port, timeout=5)
+        try:
+            c.putrequest("GET", "/", skip_host=True)
+            c.putheader("Host", SERVE_HOST)
+            c.putheader("Authorization", self.token)
+            c.putheader("Tailscale-User-Login", SERVE_OWNER)
+            c.putheader("Tailscale-User-Login", SERVE_OWNER)
+            c.endheaders()
+            res = c.getresponse()
+            self.assertEqual(res.status, 403)
+            self.assertNotIn(SERVE_OWNER.encode(), res.read())
+        finally:
+            c.close()
