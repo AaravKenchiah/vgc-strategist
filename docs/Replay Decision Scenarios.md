@@ -25,7 +25,10 @@ The earlier historical audit found only 2/199 turns supported paired comparisons
 ## December 28 opponent-only spread and bounded fallback
 
 Dazzling Gleam, Hyper Voice, Rock Slide, Heat Wave, Muddy Water,
-Blizzard and Air Cutter are now available to the neutral paired engine.
+Blizzard, Air Cutter and Snarl are now available to the neutral paired engine.
+Snarl uses the pinned Champions 55 BP / 95% accuracy / `allAdjacentFoes`
+metadata; the simulated branch conditions on no Special Attack drop (the
+battle effect is not modeled as certain).
 The damage reference uses a doubles field throughout, with the reduced
 spread damage when two opposing occupants are alive at execution and
 single-target power when only one remains. Protect does not reduce the

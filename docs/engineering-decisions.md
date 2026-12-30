@@ -401,6 +401,16 @@ damage, effective priority, speed, action evidence and pairs when context is
 incomplete. Factual species and recorded events remain visible. This guard
 cannot recover hidden or entirely omitted effects.
 
+### Snarl opponent-only spread (December 30)
+
+Add **Snarl** to the replay joint spread allowlist when pinned Champions
+metadata shows `allAdjacentFoes`, 55 BP and 95% accuracy, and Serebii
+Champions documents the −1 Sp. Atk battle effect on adjacent foes.
+Branches condition on no stat drop and include the same discrete miss
+outcome as other sub-100% spread moves; sound-type and ability interactions
+remain unmodeled. Allied-target spreads stay excluded. No model-feature or
+prospective-evaluation change.
+
 ### Conditional fixed-hit expansion and terrain
 
 Extend only the replay-linked neutral paired engine with explicitly

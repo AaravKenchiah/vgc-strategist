@@ -140,11 +140,18 @@ test("opponent-only spread move appears once for all targets; allied-target spre
   const ss={...sheets,p1:[{...sheets.p1[0],moves:["Rock Slide","Hyper Voice","Surf","Snarl"]}]};
   const r=buildActionEvidence(turn(1,board),ss,new Map(),"p1");
   const attacks=actions(r,"p1a","attack");
-  assert.equal(attacks.length,2);
+  assert.equal(attacks.length,3);
   assert.ok(attacks.every(a=>a.status==="conditional"&&a.target_slot===undefined));
   assert.ok(attacks.every(a=>JSON.stringify(a.target_slots)===JSON.stringify(["p2a","p2b"])));
   assert.ok(attacks.find(a=>a.move==="Rock Slide").reasons.some(x=>x.includes("no-secondary-effect")));
-  assert.deepEqual(actor(r,"p1a").unsupported_moves.map(m=>m.move).sort(),["Snarl","Surf"]);
+  assert.ok(attacks.find(a=>a.move==="Snarl").reasons.some(x=>x.includes("no-secondary-effect")));
+  assert.deepEqual(actor(r,"p1a").unsupported_moves.map(m=>m.move).sort(),["Surf"]);
+});
+test("allied-target spread moves remain outside the opponent-only allowlist",()=>{
+  const ss={...sheets,p1:[{...sheets.p1[0],moves:["Bulldoze","Protect"]}]};
+  const r=buildActionEvidence(turn(1,board),ss,new Map(),"p1");
+  assert.deepEqual(actor(r,"p1a").unsupported_moves.map(m=>m.move),["Bulldoze"]);
+  assert.equal(actions(r,"p1a","attack").length,0);
 });
 test("Fake Out opening-turn candidate requires source and withholds uncertain later entry age",()=>{
   const ss={...sheets,p1:[{...sheets.p1[0],moves:["Fake Out","Protect","Head Smash"]}]};
