@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import re
+import threading
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -17,6 +18,69 @@ from src.sprite_pack import SpritePack
 
 WEB = ROOT / "web"
 MAX_REQUEST = MAX_BYTES
+MAX_CONNECTIONS = 8
+MAX_LOG_LINES = 10_000
+MAX_LOG_LINE_CHARS = 16_384
+MAX_LOG_TURNS = 200
+MAX_LOG_MOVES = 1_000
+MAX_LOG_REVEALS = 128
+
+
+class BoundedReviewServer(ThreadingHTTPServer):
+    """Reject excess sockets before ThreadingMixIn creates a worker."""
+    request_queue_size = MAX_CONNECTIONS
+
+    def __init__(self, *args, **kwargs):
+        self._connections = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        super().__init__(*args, **kwargs)
+
+    def handle_error(self, request, client_address):
+        # Exception traces can contain request-derived data or client addresses.
+        # Keep diagnostics deliberately generic (disconnects are routine).
+        pass
+
+    def process_request(self, request, client_address):
+        if not self._connections.acquire(blocking=False):
+            # HTTP headers have not been read/authenticated. Close rather than
+            # emitting an unsolicited HTTP response that could block accept().
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._connections.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._connections.release()
+
+
+def check_log_work(log):
+    # Timeline snapshots clone cumulative public move/item/ability evidence.
+    # Bound those dimensions before constructing a report or Node payload.
+    # Scope these stricter staging limits to the web entry point.
+    lines = log.splitlines()
+    if len(lines) > MAX_LOG_LINES:
+        raise ValueError("too many replay lines")
+    turns = moves = 0
+    reveals = set()
+    for line in lines:
+        if len(line) > MAX_LOG_LINE_CHARS:
+            raise ValueError("replay line too long")
+        parts = line.split("|", 4)
+        if len(parts) < 2 or parts[0]:
+            continue
+        kind = parts[1]
+        turns += kind == "turn"
+        moves += kind == "move"
+        if kind in ("move", "-ability", "-item", "-enditem") and len(parts) >= 4:
+            reveals.add(("item" if kind in ("-item", "-enditem") else kind, parts[3]))
+        if turns > MAX_LOG_TURNS or moves > MAX_LOG_MOVES or len(reveals) > MAX_LOG_REVEALS:
+            raise ValueError("replay work limit")
+
 DEFAULT_SPRITE_PACK = ROOT / ".local" / "smogon-sprites"
 SPRITE_ROUTE = re.compile(r"/sprite-pack/(front|back|icon)/([a-z0-9]{1,100})\Z")
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
@@ -34,6 +98,7 @@ def analyze(payload, model, bo1_model=None, mechanics=False):
     if side not in ("p1", "p2") or kind not in ("json", "log", "html") or not isinstance(content, str):
         raise ValueError("Invalid replay type or player side.")
     log = decode_replay(content, kind)
+    check_log_work(log)
     report = review(log, side)
     if "team" in payload and not isinstance(payload["team"], str):
         raise TeamImportError("Use a Showdown team text export.")
@@ -160,6 +225,7 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
             staging_auth: bytes | None = None):
     if trusted_origin and urlparse(normalize_trusted_origin(trusted_origin)).hostname not in LOOPBACK_HOSTS and staging_auth is None:
         raise ValueError("Remote staging handler requires authentication.")
+    analysis_slot = threading.BoundedSemaphore(1)
     pack = sprite_pack if isinstance(sprite_pack, SpritePack) else SpritePack(sprite_pack)
     class Handler(BaseHTTPRequestHandler):
         _fixed_trusted_host = trusted_host
@@ -236,33 +302,41 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
                 return
             if self.path not in ("/api/review", "/api/team"):
                 return self.send_json(404, {"error": "Not found."})
-            if self.headers.get_content_type() != "application/json" or self.headers.get("Transfer-Encoding"):
-                return self.send_json(415, {"error": "Expected JSON."})
-            try:
-                n = int(self.headers.get("Content-Length", ""))
-            except ValueError:
+            if self.headers.get_content_type() != "application/json" or self.headers.get_all("Transfer-Encoding") is not None:
+                return self.send_json(415, {"error": "Expected JSON without transfer encoding."})
+            lengths = self.headers.get_all("Content-Length") or []
+            if not lengths:
                 return self.send_json(411, {"error": "Content length required."})
-            if not 0 < n <= MAX_REQUEST:
+            if len(lengths) != 1 or not re.fullmatch(r"[0-9]+", lengths[0]):
+                return self.send_json(400, {"error": "Invalid content length."})
+            digits = lengths[0].lstrip("0")
+            if not digits or len(digits) > len(str(MAX_REQUEST)) or int(digits) > MAX_REQUEST:
                 return self.send_json(413, {"error": "Replay request too large (8 MiB maximum)."})
-            self.connection.settimeout(10)
+            n = int(digits)
+            if not analysis_slot.acquire(blocking=False):
+                return self.send_bytes(503, b'{"error":"Review busy. Please retry shortly."}',
+                                       "application/json", {"Retry-After": "1"})
             try:
-                body = self.rfile.read(n)
-                if len(body) != n:
-                    raise ValueError("incomplete request")
-                payload = json.loads(body)
-                if self.path == "/api/team":
-                    if not isinstance(payload, dict) or set(payload) != {"team"}:
-                        raise TeamImportError("Expected a Showdown team text export.")
-                    result = validate_team(payload["team"])
-                else:
-                    result = analyze(payload, model, bo1_model, mechanics)
-                self.send_json(200, result)
-            except TeamImportError as e:
-                self.send_json(400, {"error": str(e)})
-            except (ValueError, UnicodeError, RecursionError, OverflowError, TimeoutError):
-                # Generic failure: unexpected protocol strings and personal data
-                # never appear in errors. Do not reflect uploaded log fragments.
-                self.send_json(400, {"error": "Review unavailable. Use a completed supported VGC doubles replay in HTML, JSON or plain-text log format."})
+                self.connection.settimeout(10)
+                try:
+                    body = self.rfile.read(n)
+                    if len(body) != n:
+                        raise ValueError("incomplete request")
+                    payload = json.loads(body)
+                    if self.path == "/api/team":
+                        if not isinstance(payload, dict) or set(payload) != {"team"}:
+                            raise TeamImportError("Expected a Showdown team text export.")
+                        result = validate_team(payload["team"])
+                    else:
+                        result = analyze(payload, model, bo1_model, mechanics)
+                    self.send_json(200, result)
+                except TeamImportError as e:
+                    self.send_json(400, {"error": str(e)})
+                except (ValueError, UnicodeError, RecursionError, OverflowError, TimeoutError):
+                    # Never reflect uploaded log fragments.
+                    self.send_json(400, {"error": "Review unavailable. Use a completed supported VGC doubles replay in HTML, JSON or plain-text log format."})
+            finally:
+                analysis_slot.release()
     return Handler
 
 
@@ -293,7 +367,7 @@ def main():
         credential = staging_credential(trusted_origin, os.environ.get("VGC_STAGING_PASSWORD"))
     except ValueError as exc:
         parser.error(str(exc))
-    with ThreadingHTTPServer((args.host, args.port),
+    with BoundedReviewServer((args.host, args.port),
                              handler(model, bo1_model, args.mechanics, sprite_pack=args.sprite_pack,
                                      trusted_host=trusted_host, trusted_origin=trusted_origin,
                                      staging_auth=credential)) as http:
@@ -302,7 +376,7 @@ def main():
         print(f"Trusted Host: {trusted_host}", flush=True)
         print(f"Trusted Origin: {trusted_origin}", flush=True)
         if bind_non_loopback:
-            print("Warning: staging only; no rate limits or production hardening. "
+            print("Warning: staging only; bounded concurrency, no per-client rate limits or production hardening. "
                   "Use loopback publish or trusted HTTPS proxy; never enable unauthenticated public access.",
                   flush=True)
         http.serve_forever()

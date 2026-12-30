@@ -73,8 +73,9 @@ Environment variables:
 ## Security and privacy (read before widening access)
 
 1. **Loopback mode has no authentication** — only publish it on a trusted local network. Externally named HTTPS staging requires a strong secret and HTTP Basic authentication. Authorized clients can POST replays (up to **8 MiB** per request). Uploads are processed in memory only and are not written to disk by the server, but traffic is still sensitive VGC replay content.
+   The upload form explicitly identifies server-side processing of replay and team text. Saved team profiles remain browser-local, but preview and analysis sends team text to the server. A remotely hosted staging preview is synthetic-only until privacy, asset and hosting clearance; do not submit private data.
 2. **Trusted Host/Origin** — default loopback binding auto-configures `127.0.0.1:PORT` and `http://127.0.0.1:PORT`. Container binds on `0.0.0.0` **keep** the gate: set `VGC_TRUSTED_HOST` / `VGC_TRUSTED_ORIGIN` to the **published** loopback port (see `compose.review.yaml`). Wildcards, remote bypass flags and absent non-loopback trusted config are rejected. Absent `Origin` is allowed only when `Host` already matches. Use a private network, VPN or authenticated reverse proxy for staging — not public exposure.
-3. **Single-user threading model** — `ThreadingHTTPServer` with read timeouts; not hardened against deliberate resource exhaustion.
+3. **Bounded single-user server** — at most eight accepted connection workers; excess sockets close before auth (client/proxy may report a connection error). One POST may read, decode, analyze and respond at a time across replay review and team validation. Authorized concurrent POSTs receive `503` with `Retry-After: 1`; retry after the prior upload finishes. Missing lengths, duplicate/malformed lengths and any Transfer-Encoding are rejected before reading; the 8 MiB limit and ten-second socket inactivity timeout remain. The web entry point additionally rejects logs over 10,000 lines, 16,384 chars per line, 200 turn markers, 1,000 move markers or 128 distinct move/item/ability reveals (including raw split branches). Mechanics retains its existing 100-turn cap, 24 move-snapshots per turn and 12-second subprocess timeout. These limits reduce amplification but are not an absolute request deadline or a per-client rate limit; slow trickle traffic, pathological JSON shape and worst-supported mechanics workload need dedicated abuse/footprint testing before public use.
 4. **CSP** — restrictive policy remains; uploaded HTML is never executed in the browser (inert log extraction server-side).
 5. **Sprites** — optional `sprite-pack` must be mounted at runtime with authorization; never bake artwork into public images.
 
@@ -91,7 +92,7 @@ Suitable targets for a **private** Jan 4 demo typically need: container or `pyth
 
 ## Verification expectations
 
-CI workflow **review-deploy-check** builds the image, waits for health, and runs `src.deploy_smoke`. Full frontend and mechanics regression suites remain in **model-check** and local `unittest`/`node --test` runs documented in [[Replay Interface]].
+CI workflow **review-deploy-check** builds the image, waits for health, runs `src.deploy_smoke --require-mechanics` under 512 MiB RAM (no swap) and 0.1 CPU, and runs actual-socket overload/framing tests on the runner. This representative synthetic smoke is not a worst-case load benchmark or observed Render performance. Full frontend and mechanics regression suites remain in **model-check** and local `unittest`/`node --test` runs documented in [[Replay Interface]].
 
 ## Candidate cloud-first staging: Render Free (no service created)
 

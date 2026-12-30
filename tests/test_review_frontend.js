@@ -1840,3 +1840,13 @@ test("Tailwind labels side targets and conditional dynamic ordering without assi
   assert.match(boardText(el("coach-contrast")),/Salamence · Tailwind → your side/);
   assert.match(el("coach-example-scope").textContent,/Tailwind may change the order of remaining same-priority actions if it executes; activation is not guaranteed/);
 });
+
+test("pre-upload privacy notice distinguishes server processing from browser storage",()=>{
+  const notice=html.match(/<p\b[^>]*id="upload-privacy"[^>]*>([\s\S]*?)<\/p>/)?.[1];
+  assert.ok(notice,"privacy notice must appear before uploads");
+  assert.ok(html.indexOf('id="upload-privacy"')<html.indexOf('id="file"'));
+  assert.match(notice,/replay and team contents.*review server/i);
+  assert.match(notice,/hosted remotely.*synthetic example only/i);
+  assert.match(html,/Profiles are saved only in this browser; team preview and analysis send your team text to the review server\./);
+  assert.doesNotMatch(html,/>Local analysis</);
+});
