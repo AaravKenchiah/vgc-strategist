@@ -2,7 +2,7 @@
 // Preturn evidence only, never a reconstructed legal action list or simulation.
 const {toID}=require("@smogon/calc");
 const {gen}=require("./review_catalog.cjs");
-const {JOINT_DIRECT,NEUTRAL_DIRECT,JOINT_SPREAD,NO_SECONDARY,SPREAD_NO_SECONDARY}=require("./replay_moves.cjs");
+const {JOINT_DIRECT,NEUTRAL_DIRECT,verifiedNeutralDirect,JOINT_SPREAD,NO_SECONDARY,SPREAD_NO_SECONDARY}=require("./replay_moves.cjs");
 const {priorityDetail,priorityPrevention}=require("./priority.cjs");
 
 const MODE="preturn-conditional-evidence";
@@ -262,8 +262,8 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
       if((protect||helpingHand||tailwind||sideGuard)&&record?.suspects.has("taunt"))reasons.push("Earlier directed Taunt attempt may prevent "+(protect?"Protect":helpingHand?"Helping Hand":tailwind?"Tailwind":wideGuard?"Wide Guard":"Quick Guard")+"; success/duration are unknown.");
       if(k.source==="earlier observed")reasons.push(...(seen.size>4?["Earlier executed moves exceed a normal four-move set."]:[]));
       const detail=priorityDetail(md,mon,a.dex,state,context,evidence);
-      if(mid==="bodypress"&&(md?.overrideOffensiveStat!=="def"||detail.base!==0||detail.effective!==0))
-        reasons.push("Neutral Body Press requires the pinned Defense offensive stat and ordinary priority.");
+      if(NEUTRAL_DIRECT.has(mid)&&(!verifiedNeutralDirect(md)||detail.base!==0||detail.effective!==0))
+        reasons.push("Neutral "+k.name+" requires the pinned offensive stat source and ordinary priority.");
       if(feint&&(md?.breaksProtect!==true||detail.base!==2||detail.effective!==2))
         reasons.push("Neutral Feint requires verified protection-breaking priority +2.");
       if(mid==="grassyglide"&&![0,1].includes(detail.effective))
@@ -330,6 +330,7 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
             firstEntry?["First-action-entry Fake Out ("+firstEntry+"): conditional flinch if a positive hit reaches an unprotected target without flinch immunity; actual item/ability immunity is not simulated."]:[],
             helpingHand?["Neutral Helping Hand: conditional 1.5× ally attack-power modifier only if it executes before that ally's supported attack; no boost if ally switches, protects or uses support. Ability effects are not simulated."]:[],
             NO_SECONDARY.has(mid)?["Conditional no-secondary-effect branch; outcomes with a triggered effect are not evaluated."]:[],
+            mid==="foulplay"?["Neutral Foul Play: pinned calculator uses the opposing recipient's hypothetical Attack stat with its recorded Attack stage, and the user's burn. Imported builds and separate opponent sensitivity are withheld."]:[],
             mid==="bodypress"?["Neutral Body Press: pinned calculator uses the user's recorded Defense stage and hypothetical neutral Defense stat; imported builds and separate opponent sensitivity are withheld."]:[],
             mid==="grassyglide"?["Grassy Glide priority uses pre-turn grounding and terrain; paired neutral scenarios require agreement with neutral typing."]:[],
             feint?["Neutral Feint: a positive hit bypasses and removes the target's modeled Protect and its side's Quick/Wide Guard for the remainder of this turn; immunity or prevented execution leaves protection intact."]:[])});
