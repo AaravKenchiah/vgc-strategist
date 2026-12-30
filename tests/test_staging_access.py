@@ -540,11 +540,68 @@ class RenderFullBoundaryTests(unittest.TestCase):
                 review_web.render_models(root / "other.json", None)
             with patch.object(review_web, "RENDER_SECRET_MAX_BYTES", 10), self.assertRaises(ValueError):
                 review_web.render_models(bo3, bo1)
+            # Exact selected filename may be a provider-projected symlink.
             alias_target = root / "alias.json"
             bo3.rename(alias_target)
             bo3.symlink_to(alias_target)
-            with self.assertRaises(ValueError):
-                review_web.render_models(bo3, None)
+            self.assertEqual(review_web.render_models(bo3, None)[0], model_fixture())
+
+    def test_projection_links_require_contained_regular_files_and_valid_domains(self):
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as outside:
+            root = Path(directory)
+            name = review_web.RENDER_MODEL_NAMES["bo3"]
+            selected = root / name
+            version = root / "..version"
+            version.mkdir()
+            target = version / name
+            target.write_text(json.dumps(model_fixture()))
+            (root / "..data").symlink_to(version.name, target_is_directory=True)
+            selected.symlink_to(Path("..data") / name)
+            with patch.object(review_web, "RENDER_SECRET_ROOT", root):
+                self.assertEqual(review_web.render_models(selected, None)[0], model_fixture())
+                target.write_text(json.dumps({**model_fixture(), "domain": "bo1"}))
+                with self.assertRaises(ValueError):
+                    review_web.render_models(selected, None)
+                target.write_text(json.dumps(model_fixture()))
+                with patch.object(review_web, "RENDER_SECRET_MAX_BYTES", 10), self.assertRaises(ValueError):
+                    review_web.render_models(selected, None)
+                outside_file = Path(outside) / name
+                outside_file.write_text(json.dumps(model_fixture()))
+                target.unlink()
+                target.symlink_to(outside_file)
+                with self.assertRaises(ValueError):
+                    review_web.render_models(selected, None)
+                target.unlink()
+                target.mkdir()
+                with self.assertRaises(ValueError):
+                    review_web.render_models(selected, None)
+                target.rmdir()
+                os.mkfifo(target)
+                with self.assertRaises(ValueError):
+                    review_web.render_models(selected, None)
+
+    def test_projected_link_rotation_during_open_fails_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            name = review_web.RENDER_MODEL_NAMES["bo3"]
+            selected = root / name
+            for revision in ("..revision1", "..revision2"):
+                version = root / revision
+                version.mkdir()
+                (version / name).write_text(json.dumps(model_fixture()))
+            link = root / "..data"
+            link.symlink_to("..revision1", target_is_directory=True)
+            selected.symlink_to(Path("..data") / name)
+            real_open = os.open
+            def rotate_after_open(path, *args, **kwargs):
+                fd = real_open(path, *args, **kwargs)
+                if path == name and kwargs.get("dir_fd") is not None:
+                    link.unlink()
+                    link.symlink_to("..revision2", target_is_directory=True)
+                return fd
+            with patch.object(review_web, "RENDER_SECRET_ROOT", root), patch.object(
+                    review_web.os, "open", side_effect=rotate_after_open), self.assertRaises(ValueError):
+                review_web.render_models(selected, None)
 
 
 @unittest.skipUnless(shutil.which("openssl"), "test-only ephemeral TLS certificate requires openssl")

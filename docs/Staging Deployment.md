@@ -272,9 +272,11 @@ route for server artwork exists.
   Render [also copies secret files into the build context](https://render.com/docs/docker-secrets);
   both names are explicitly excluded by `.dockerignore`. The application
   user remains non-root with Render's runtime secret group 1000. The reader
-  rejects different paths, symlinks, nonregular or oversized files and
-  incompatible model domains, with generic startup errors. Never weaken
-  these checks if the actual runtime secret mounts differ. Without models,
+  rejects different paths, escaping symlinks, nonregular or oversized files and
+  incompatible model domains, with generic startup errors. Render's versioned
+  runtime secret projections may resolve inside the canonical secret root;
+  the reader then walks that resolved path with no-follow descriptors and
+  rejects changes during the read. Never weaken containment or file checks. Without models,
   the app must disclose unavailable probability estimates.
 - The optional server sprite pack is **not** transferred or provisioned by
   this code. First verify authorization to host the artwork and measure the

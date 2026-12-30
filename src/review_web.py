@@ -1,6 +1,7 @@
 """Loopback-first replay review app; no uploads saved, no cloud calls."""
 import argparse
 import base64
+from contextlib import ExitStack
 import hmac
 import io
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -327,6 +328,57 @@ def validate_render_full(bind_host: str, origin: str, credential: bytes | None, 
         raise ValueError("Full cloud mode requires matching Render web-service metadata, not a preview.")
 
 
+def read_render_secret(expected: Path, remaining: int) -> bytes:
+    """Read a provider-projected file only through a contained descriptor walk.
+
+    Render may expose the exact configured filename as a symlink to a
+    versioned file inside the runtime secret root. Resolve it for containment,
+    then reopen every resolved directory and the final file without following
+    any symlink. A rotation or changed file during the read fails closed.
+    """
+    try:
+        root = RENDER_SECRET_ROOT.resolve(strict=True)
+        target = expected.resolve(strict=True)
+        relative = target.relative_to(root)
+    except RuntimeError:  # pathlib's symlink-loop error on older Python versions
+        raise ValueError from None
+    if not relative.parts:
+        raise ValueError
+
+    def stamp(info):
+        return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    with ExitStack() as stack:
+        directory_fd = os.open(root, directory_flags)
+        stack.callback(os.close, directory_fd)
+        for part in relative.parts[:-1]:
+            directory_fd = os.open(part, directory_flags, dir_fd=directory_fd)
+            stack.callback(os.close, directory_fd)
+        name = relative.parts[-1]
+        before = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+        if not stat.S_ISREG(before.st_mode) or not 0 < before.st_size <= remaining:
+            raise ValueError
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                     dir_fd=directory_fd)
+        with os.fdopen(fd, "rb") as source:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode) or stamp(info) != stamp(before):
+                raise ValueError
+            raw = source.read(remaining + 1)
+            if (len(raw) != info.st_size or len(raw) > remaining
+                    or stamp(os.fstat(source.fileno())) != stamp(info)):
+                raise ValueError
+        try:
+            if (RENDER_SECRET_ROOT.resolve(strict=True) != root
+                    or expected.resolve(strict=True) != target
+                    or stamp(os.stat(name, dir_fd=directory_fd, follow_symlinks=False)) != stamp(info)):
+                raise ValueError
+        except RuntimeError:
+            raise ValueError from None
+        return raw
+
+
 def render_models(bo3_path, bo1_path):
     """Read only the explicitly selected, bounded portable JSON secret files.
 
@@ -343,14 +395,7 @@ def render_models(bo3_path, bo1_path):
             expected = RENDER_SECRET_ROOT / RENDER_MODEL_NAMES[domain]
             if selected != expected:
                 raise ValueError
-            fd = os.open(expected, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-            with os.fdopen(fd, "rb") as source:
-                info = os.fstat(source.fileno())
-                if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= remaining:
-                    raise ValueError
-                raw = source.read(remaining + 1)
-            if len(raw) != info.st_size or len(raw) > remaining:
-                raise ValueError
+            raw = read_render_secret(expected, remaining)
             remaining -= len(raw)
             model = validate_model(json.loads(raw))
             if model.get("domain", "bo3") != domain:
