@@ -6,6 +6,7 @@ import tempfile
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -24,7 +25,10 @@ def check_viewport(browser, base, width, height):
     page.set_default_timeout(20_000)
     requests, errors, rejected = [], [], []
     permitted = {base + "/", *(base + "/" + name for name in OUTPUT_FILES)}
-    permitted.add(base + "/favicon.ico")  # automatic browser request only
+    # A browser may automatically request the favicon at the origin root.
+    origin = urlsplit(base)
+    permitted.add(f"{origin.scheme}://{origin.netloc}/favicon.ico")
+    loaded = set()
 
     def restrict(route):
         request = route.request
@@ -39,10 +43,11 @@ def check_viewport(browser, base, width, height):
             route.abort()
 
     context.route("**/*", restrict)
+    page.on("response", lambda r: loaded.add(r.url) if r.status == 200 else None)
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     try:
-        page.goto(base, wait_until="load")
+        page.goto(base + "/", wait_until="load")
         expect(page.locator("#status")).to_contain_text("Synthetic example loaded", timeout=20_000)
         expect(page.locator("#results")).to_be_visible()
         expect(page.locator("#outcome")).to_have_text("Defeat")
@@ -55,6 +60,8 @@ def check_viewport(browser, base, width, height):
             expect(page.locator(selector)).to_be_hidden()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
         assert page.evaluate("localStorage.length") == 0
+        required = {base + "/", *(base + "/" + name for name in OUTPUT_FILES - {"index.html"})}
+        assert required <= loaded, f"missing static resources: {required - loaded}"
         before_interactions = list(requests)
         page.locator("#new-replay").click()
         expect(page.locator("#preview-privacy")).to_contain_text("Public demo")
@@ -79,33 +86,37 @@ def check_viewport(browser, base, width, height):
         assert requests == before_interactions, f"new requests during replay interaction: {requests}"
         assert not rejected, f"unpermitted network requests: {rejected}"
         assert not errors, f"browser console/page errors: {errors}"
-        print(f"{width}x{height}: both synthetic perspectives, all six turns, restart, no uploads or interaction network requests", flush=True)
+        print(f"{origin.path or '/'} {width}x{height}: both synthetic perspectives, all six turns, restart, no uploads or interaction network requests", flush=True)
     finally:
         context.close()
 
 
 def main():
     with tempfile.TemporaryDirectory() as tmp:
-        output = Path(tmp) / "static"
+        output = Path(tmp) / "vgc-strategist"
         build(output)
-        handler = functools.partial(StaticHandler, directory=output)
-        with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
-            thread.start()
+        with sync_playwright() as playwright:
+            launch = {"headless": True}
+            if executable := os.environ.get("VGC_TEST_CHROMIUM"):
+                launch["executable_path"] = executable
+            browser = playwright.chromium.launch(**launch)
             try:
-                with sync_playwright() as playwright:
-                    launch = {"headless": True}
-                    if executable := os.environ.get("VGC_TEST_CHROMIUM"):
-                        launch["executable_path"] = executable
-                    browser = playwright.chromium.launch(**launch)
-                    try:
-                        for width, height in ((1280, 900), (390, 844)):
-                            check_viewport(browser, f"http://127.0.0.1:{server.server_port}", width, height)
-                    finally:
-                        browser.close()
+                # Serve the same artifact both at an origin root and a
+                # project-style subpath; no source files in this temp root.
+                for directory, prefix, width, height in [
+                    (output, "", 1280, 900), (Path(tmp), "/vgc-strategist", 390, 844)
+                ]:
+                    handler = functools.partial(StaticHandler, directory=directory)
+                    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+                        thread = threading.Thread(target=server.serve_forever, daemon=True)
+                        thread.start()
+                        try:
+                            check_viewport(browser, f"http://127.0.0.1:{server.server_port}{prefix}", width, height)
+                        finally:
+                            server.shutdown()
+                            thread.join()
             finally:
-                server.shutdown()
-                thread.join()
+                browser.close()
 
 
 if __name__ == "__main__":

@@ -25,9 +25,15 @@ class PublicDemoTests(unittest.TestCase):
             self.assertEqual([call.args[0]["side"] for call in analyze.call_args_list], ["p1", "p2"])
             self.assertEqual(set(p.name for p in output.iterdir()), demo.OUTPUT_FILES)
             self.assertEqual((output / "forest-arena.webp").read_bytes(), (demo.WEB / "forest-arena.webp").read_bytes())
-            self.assertEqual((output / "style.css").read_bytes(), (demo.WEB / "style.css").read_bytes())
+            original_style = (demo.WEB / "style.css").read_text()
+            self.assertEqual((output / "style.css").read_text(),
+                             original_style.replace('url("/forest-arena.webp")', 'url("forest-arena.webp")'))
             index = (output / "index.html").read_text()
             self.assertIn('data-preview="synthetic"', index)
+            self.assertIn('href="style.css"', index)
+            self.assertIn('src="app.js"', index)
+            self.assertNotIn('href="/style.css"', index)
+            self.assertNotIn('src="/app.js"', index)
             self.assertIn("Public demo: explore the bundled synthetic battle", index)
             self.assertIn("connect-src 'none'; form-action 'none'", index)
             self.assertIn('id="team-panel" hidden inert', index)
@@ -79,10 +85,29 @@ class PublicDemoTests(unittest.TestCase):
 
     def test_export_refuses_ambiguous_or_missing_ui_marker(self):
         index = (demo.WEB / "index.html").read_text()
-        for changed in [index.replace("<body>", "<body class='new'>"), index + "<body>"]:
+        for changed in [index.replace("<body>", "<body class='new'>"), index + "<body>",
+                        index.replace('href="/style.css"', 'href="different.css"'),
+                        index.replace('src="/app.js"', 'src="different.js"')]:
             with self.subTest(changed=changed[-10:]):
                 with self.assertRaises(ValueError):
                     demo.public_html(changed)
+
+    def test_export_refuses_ambiguous_or_missing_forest_css_marker(self):
+        style = (demo.WEB / "style.css").read_text()
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "static"
+            for changed in [style.replace('url("/forest-arena.webp")', 'url("changed.webp")'),
+                            style + 'url("/forest-arena.webp")']:
+                with self.subTest(changed=changed[-30:]):
+                    web = Path(tmp) / "web"
+                    web.mkdir(exist_ok=True)
+                    for name in ("index.html", "demo.log", "app.js", "forest-arena.webp"):
+                        (web / name).write_bytes((demo.WEB / name).read_bytes())
+                    (web / "style.css").write_text(changed)
+                    with patch.object(demo, "WEB", web), patch.object(demo, "analyze", side_effect=fake_report):
+                        with self.assertRaises(ValueError):
+                            demo.build(output)
+                    self.assertFalse(output.exists())
 
 
 if __name__ == "__main__":

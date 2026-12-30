@@ -51,9 +51,9 @@ const fetch = async (path, options = {}) => {
 
 
 def replace_once(text, old, new):
-    """Fail closed if shared HTML evolves instead of exporting a private UI."""
+    """Fail closed if a required shared HTML or CSS marker changes."""
     if text.count(old) != 1:
-        raise ValueError(f"Expected exactly one public demo HTML marker: {old}")
+        raise ValueError(f"Expected exactly one public demo marker: {old}")
     return text.replace(old, new, 1)
 
 
@@ -62,6 +62,8 @@ def public_html(source: str) -> str:
         ("<head>", f'<head>\n<meta http-equiv="Content-Security-Policy" content="{CSP}">\n'
                   '<meta name="referrer" content="no-referrer">'),
         ("<body>", '<body data-preview="synthetic">'),
+        ('href="/style.css"', 'href="style.css"'),
+        ('src="/app.js"', 'src="app.js"'),
         ("VGC Strategist | Replay Review", "VGC Strategist | Public Demo"),
         ('<span class="topbar-title" aria-hidden="true">Replay review</span>',
          '<span class="topbar-title" aria-hidden="true">Public demo</span>'),
@@ -97,6 +99,10 @@ def build(output: Path) -> None:
         reports[side] = report
 
     index = public_html((WEB / "index.html").read_text(encoding="utf-8"))
+    # Relative asset URLs allow both an origin root and a project subpath.
+    # Only this export changes; the private web server keeps its original paths.
+    style = replace_once((WEB / "style.css").read_text(encoding="utf-8"),
+                         'url("/forest-arena.webp")', 'url("forest-arena.webp")')
     data = json.dumps({"log": log, "reports": reports}, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
     app = (
         '(() => {\n"use strict";\nconst fixture = ' + data + ";\n"
@@ -108,8 +114,8 @@ def build(output: Path) -> None:
     output.mkdir(parents=True, exist_ok=True)
     (output / "index.html").write_text(index, encoding="utf-8")
     (output / "app.js").write_text(app, encoding="utf-8")
-    for name in ("style.css", "forest-arena.webp"):
-        shutil.copyfile(WEB / name, output / name)
+    (output / "style.css").write_text(style, encoding="utf-8")
+    shutil.copyfile(WEB / "forest-arena.webp", output / "forest-arena.webp")
 
 
 def main():
