@@ -1350,6 +1350,7 @@ function renderJointScenarios(t,requested=null){
         a.move==="Quick Guard"&&supportSideTarget(a,perspective)?"Conditional side support; shields against supported positive-priority attacks if executed in time, not ordinary attacks":
         "Conditional allied support; activation and effect depend on the response");
       if(a.conditional_flinch===true)notes.push("Conditional "+(a.entry_scope==="recorded replacement"?"first-action-after-recorded-replacement":"opening-turn")+" flinch on positive damage before the target acts, assuming no flinch immunity");
+      if(a.conditional_protection_break===true)notes.push("Conditional Feint: positive hit removes target Protect and target-side Quick/Wide Guard, not a partner's Protect");
       if(notes.length)item.append(el("p",notes.join(" · "),"hint"));
       list.append(item);
     }
@@ -1412,7 +1413,7 @@ function renderJointScenarios(t,requested=null){
         for(const a of response.resolved_attacks||[]){
           const rolls=(a.damage_outcomes||[]).filter(Number.isFinite);
           const helped=(a.damage_outcomes_with_helping_hand||[]).filter(Number.isFinite);
-          list.append(el("li",a.slot.toUpperCase()+" → "+a.target_slot.toUpperCase()+" · recipient "+monLabel(a.recipient_id)+(rolls.length?" · included damage values "+jointRange({min:Math.min(...rolls),max:Math.max(...rolls)},"HP"):"")+(helped.length?" · conditional Helping Hand damage values "+jointRange({min:Math.min(...helped),max:Math.max(...helped)},"HP"):"")+(a.flinch_on_positive_hit===true?" · conditional flinch if a positive hit occurs before the target acts":"")));
+          list.append(el("li",a.slot.toUpperCase()+" → "+a.target_slot.toUpperCase()+" · recipient "+monLabel(a.recipient_id)+(rolls.length?" · included damage values "+jointRange({min:Math.min(...rolls),max:Math.max(...rolls)},"HP"):"")+(helped.length?" · conditional Helping Hand damage values "+jointRange({min:Math.min(...helped),max:Math.max(...helped)},"HP"):"")+(a.flinch_on_positive_hit===true?" · conditional flinch if a positive hit occurs before the target acts":"")+(a.protection_break_on_positive_hit===true?" · conditional protection removal only on a positive hit":"")));
         }
         routing.append(list);rb.append(routing);
       }

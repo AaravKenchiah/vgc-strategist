@@ -16,7 +16,7 @@ const ASSUMPTIONS=Object.freeze([
   "No candidate is certified legal. Unknown PP, move locks, effects, trapping, random action failure and hidden battle state are not reconstructed.",
   "Unknown items and abilities are explicitly treated as absent or neutral in a hypothetical scenario, not as confirmed absent. Known and suspected restrictions are withheld.",
   "Previously revealed reserves require a prior observed entry and subsequent living switch-out with stable identity. Preview-only members are not assumed brought.",
-  "Only the fixed-hit single-target and opponent-only spread attack allowlists (optional secondary effects conditioned on not triggering) and Protect are enumerated, plus conditional Helping Hand for a living partner, ordinary-priority Tailwind and base-priority Wide Guard/Quick Guard for its own side, and Fake Out for a living opening actor or narrowly proven prior switch-in; other moves are not modeled. Switch evidence may support a separate neutral scenario, not a reconstructed legal action.",
+  "Only the fixed-hit single-target and opponent-only spread attack allowlists (optional secondary effects conditioned on not triggering) and Protect are enumerated, plus neutral direct Feint, conditional Helping Hand for a living partner, ordinary-priority Tailwind and base-priority Wide Guard/Quick Guard for its own side, and Fake Out for a living opening actor or narrowly proven prior switch-in; other moves are not modeled. Switch evidence may support a separate neutral scenario, not a reconstructed legal action.",
   "The current turn's events, later turns and the completed battle outcome are not consulted."
 ]);
 const id=x=>typeof x==="string"?toID(x):"";
@@ -239,9 +239,9 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
     if(state.ability==null)general.push("Unknown ability is treated as neutral for this hypothetical scenario.");
     const offered=[...known.entries()].slice(0,LIMITS.moves_per_actor);
     for(const [mid,k] of offered){
-      const md=gen.moves.get(mid),protect=mid==="protect",spread=JOINT_SPREAD.has(mid),fakeOut=mid==="fakeout",helpingHand=mid==="helpinghand",tailwind=mid==="tailwind",wideGuard=mid==="wideguard",quickGuard=mid==="quickguard",sideGuard=wideGuard||quickGuard;
-      if(!protect&&!JOINT_DIRECT.has(mid)&&!spread&&!fakeOut&&!helpingHand&&!tailwind&&!sideGuard){
-        unsupported_moves.push({move:k.name,source:k.source,reason:"Outside the fixed-hit direct-attack/Protect/Helping Hand/Tailwind/Wide Guard/Quick Guard allowlist."});continue;
+      const md=gen.moves.get(mid),protect=mid==="protect",spread=JOINT_SPREAD.has(mid),fakeOut=mid==="fakeout",feint=mid==="feint",helpingHand=mid==="helpinghand",tailwind=mid==="tailwind",wideGuard=mid==="wideguard",quickGuard=mid==="quickguard",sideGuard=wideGuard||quickGuard;
+      if(!protect&&!JOINT_DIRECT.has(mid)&&!spread&&!fakeOut&&!feint&&!helpingHand&&!tailwind&&!sideGuard){
+        unsupported_moves.push({move:k.name,source:k.source,reason:"Outside the fixed-hit direct-attack/Protect/Feint/Helping Hand/Tailwind/Wide Guard/Quick Guard allowlist."});continue;
       }
       const allies=helpingHand?evidence.filter(x=>x.slot!==slot&&x.slot.startsWith(side)&&knownLiving(x.mon)):[];
       if(helpingHand&&(!knownLiving(mon)||allies.length!==1)){
@@ -262,6 +262,8 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
       if((protect||helpingHand||tailwind||sideGuard)&&record?.suspects.has("taunt"))reasons.push("Earlier directed Taunt attempt may prevent "+(protect?"Protect":helpingHand?"Helping Hand":tailwind?"Tailwind":wideGuard?"Wide Guard":"Quick Guard")+"; success/duration are unknown.");
       if(k.source==="earlier observed")reasons.push(...(seen.size>4?["Earlier executed moves exceed a normal four-move set."]:[]));
       const detail=priorityDetail(md,mon,a.dex,state,context,evidence);
+      if(feint&&(md?.breaksProtect!==true||detail.base!==2||detail.effective!==2))
+        reasons.push("Neutral Feint requires verified protection-breaking priority +2.");
       if(mid==="grassyglide"&&![0,1].includes(detail.effective))
         reasons.push("Grassy Glide priority is unresolved because terrain or user grounding is uncertain.");
       // Tailwind affects the user's side, not an individual target. The neutral
@@ -326,7 +328,8 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
             firstEntry?["First-action-entry Fake Out ("+firstEntry+"): conditional flinch if a positive hit reaches an unprotected target without flinch immunity; actual item/ability immunity is not simulated."]:[],
             helpingHand?["Neutral Helping Hand: conditional 1.5× ally attack-power modifier only if it executes before that ally's supported attack; no boost if ally switches, protects or uses support. Ability effects are not simulated."]:[],
             NO_SECONDARY.has(mid)?["Conditional no-secondary-effect branch; outcomes with a triggered effect are not evaluated."]:[],
-            mid==="grassyglide"?["Grassy Glide priority uses pre-turn grounding and terrain; paired neutral scenarios require agreement with neutral typing."]:[])});
+            mid==="grassyglide"?["Grassy Glide priority uses pre-turn grounding and terrain; paired neutral scenarios require agreement with neutral typing."]:[],
+            feint?["Neutral Feint: a positive hit bypasses and removes the target's modeled Protect and its side's Quick/Wide Guard for the remainder of this turn; immunity or prevented execution leaves protection intact."]:[])});
       }
     }
     // Switch evidence requires explicit earlier living switch-out, stable identity,

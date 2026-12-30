@@ -136,3 +136,18 @@ test("Quick Guard earlier side-support evidence remains suffix invariant and unc
   assert.equal(blocked.action_evidence.actors[0].actions.find(a=>a.move==="Quick Guard")?.status,"blocked");
   assert.equal(blocked.joint_scenarios.available,false);
 });
+test("Feint earlier move evidence is conditional and prefix invariant; grounded Psychic Terrain withholds it",()=>{
+  const board={p1a:mon("Raichu","Static"),p1b:mon("Scizor","Technician"),p2a:mon("Garchomp","Rough Skin")};
+  const known={p1:[{species:"Raichu",moves:["Protect"]},{species:"Scizor",moves:["Bullet Punch"]}],p2:[{species:"Garchomp",moves:["Protect"]}]};
+  const turn=(n,events=[],field_effects=[])=>({turn:n,start:board,start_context:{...context,field_effects},events});
+  const earlier=turn(1,[move("p1a","Raichu","Feint","p2a")]);
+  const prefix=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2)]});
+  const suffix=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,[move("p1a","Raichu","Protect","p1a")]),turn(3,[],["Psychic Terrain"])]});
+  assert.ok(!prefix[0].action_evidence.actors[0].actions.some(a=>a.move==="Feint"));
+  const a=prefix[1].action_evidence.actors[0].actions.find(a=>a.move==="Feint");
+  assert.equal(a?.source,"earlier observed");assert.equal(a?.status,"conditional");
+  assert.equal(prefix[1].joint_scenarios.available,true,prefix[1].joint_scenarios.reason);
+  for(const key of ["action_evidence","joint_scenarios","opponent_build_sensitivity"])assert.deepEqual(prefix[1][key],suffix[1][key]);
+  const terrain=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,[],["Psychic Terrain"])]})[1];
+  assert.equal(terrain.action_evidence.actors[0].actions.find(a=>a.move==="Feint")?.status,"blocked");
+});

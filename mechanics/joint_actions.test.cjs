@@ -393,3 +393,21 @@ test("Quick Guard shields positive priority but not ordinary damage, including d
     assert.equal(compareJointActions(input(roster,[choice("bad",invalid,quick("p1b"))],[priority])).available,false);
   }
 });
+test("Feint breaks only hit target Protect and hit side guards before later ally damage",()=>{
+  const roster=[mon("a","p1","p1a",100,120),mon("b","p1","p1b",100,80),mon("c","p2","p2a",100,150),mon("d","p2","p2b",100,70)];
+  const feint=(rolls)=>atk("p1a","Feint","p2a",{c:rolls},2);
+  const ally=spread("p1b","Hyper Voice",["p2a","p2b"],{c:[30],d:[30]},{c:[40],d:[40]});
+  const quick={kind:"support",eligible:true,slot:"p2a",move:"Quick Guard",target_side:"p2",effective_priority:3};
+  const wide={kind:"support",eligible:true,slot:"p2a",move:"Wide Guard",target_side:"p2",effective_priority:3};
+  const choices=[choice("hit",feint([10]),ally),choice("zero",feint([0]),ally)];
+  const r=compareJointActions(input(roster,choices,[choice("protect",guard("p2a"),guard("p2b")),choice("wide",wide,guard("p2b")),choice("quick",quick,guard("p2b"))]));
+  assert.equal(r.available,true,r.reason);
+  for(const q of r.choices[0].responses){assert.deepEqual(hp(q,"c"),{min:60,max:60});assert.deepEqual(hp(q,"d"),{min:100,max:100});}
+  for(const q of r.choices[1].responses.slice(0,2)){assert.deepEqual(hp(q,"c"),{min:100,max:100});assert.deepEqual(hp(q,"d"),{min:100,max:100});}
+  const priority=compareJointActions(input(roster,[choice("hit",feint([10]),atk("p1b","Bullet Punch","p2a",{c:[30]},1)),choice("zero",feint([0]),atk("p1b","Bullet Punch","p2a",{c:[30]},1))],[choice("quick",quick,guard("p2b"))]));
+  assert.equal(priority.available,true,priority.reason);assert.deepEqual(hp(priority.choices[0].responses[0],"c"),{min:60,max:60});assert.deepEqual(hp(priority.choices[1].responses[0],"c"),{min:100,max:100});
+  const stopped=compareJointActions(input(roster,[choices[0]],[choice("interruption",guard("p2a"),fake("p2b","p1a",{a:[10]}))]));
+  assert.equal(stopped.available,true,stopped.reason);assert.deepEqual(hp(stopped.choices[0].responses[0],"c"),{min:100,max:100});
+  const bad=compareJointActions(input(roster,[choice("bad",atk("p1a","Feint","p2a",{c:[10]},3),ally)],[choice("guard",guard("p2a"),guard("p2b"))]));
+  assert.equal(bad.available,false);
+});

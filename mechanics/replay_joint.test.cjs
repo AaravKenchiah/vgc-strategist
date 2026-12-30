@@ -588,3 +588,34 @@ test("neutral Quick Guard distinguishes positive priority from ordinary attacks 
     ["rillaboom",{species:"Rillaboom",nature:"Adamant",sp:{hp:0,atk:32,def:2,spa:0,spd:0,spe:32},item:"",ability:"Grassy Surge"}]]);
   assert.equal(buildReplayJoint(t,e,"p1",{mixed:true,imported}).available,false);
 });
+test("neutral Feint damage matches pinned calculator, immunity and Psychic Terrain do not break",()=>{
+  const t=base();t.start={p1a:mon("Raichu"),p1b:mon("Scizor"),p2a:mon("Garchomp")};
+  const e=evidence([actor("p1a","Raichu",[attack("Feint","p2a"),protect("p1a")]),actor("p1b","Scizor",[attack("Bullet Punch","p2a")]),actor("p2a","Garchomp",[protect("p2a")])]);
+  const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+  const profile=r.choices.find(c=>c.your_actions.some(a=>a.move==="Feint"));assert.equal(profile.your_actions[0].effective_priority,2);
+  const q=profile.responses[0],rolls=q.resolved_attacks.find(a=>a.slot==="p1a").damage_outcomes;
+  const expected=[false,true].flatMap(isCrit=>calculate(gen,neutral("Raichu"),neutral("Garchomp"),new Move(gen,"Feint",{isCrit}),new Field({gameType:"Doubles"})).damage);
+  assert.deepEqual(rolls,[...new Set(expected)].sort((a,b)=>a-b));assert.ok(profile.your_actions[0].conditional_protection_break);
+  const p=q.remaining_hp.find(x=>x.id==="p2a");assert.ok(p.hp.max<p.max_hp);
+  t.start_context.field_effects=["Psychic Terrain"];
+  const psychic=buildReplayJoint(t,e,"p1");assert.equal(psychic.available,true,psychic.reason);
+  const pq=psychic.choices.find(c=>c.your_actions.some(a=>a.move==="Feint")).responses[0];
+  assert.deepEqual(pq.resolved_attacks.find(a=>a.slot==="p1a").damage_outcomes,[0]);
+  const pp=pq.remaining_hp.find(x=>x.id==="p2a");assert.deepEqual(pp.hp,{min:pp.max_hp,max:pp.max_hp});
+  t.start_context.field_effects=[];t.start.p2a=mon("Gengar");e.actors[2].species="Gengar";
+  const immune=buildReplayJoint(t,e,"p1");assert.equal(immune.available,true,immune.reason);
+  const iq=immune.choices.find(c=>c.your_actions.some(a=>a.move==="Feint")).responses[0];
+  assert.deepEqual(iq.resolved_attacks.find(a=>a.slot==="p1a").damage_outcomes,[0]);
+  const ip=iq.remaining_hp.find(x=>x.id==="p2a");assert.equal(ip.hp.max,ip.max_hp);
+});
+test("Feint is withheld from mixed-build paired alternatives even with a supported imported build",()=>{
+  const t=base();t.start={p1a:mon("Lucario"),p2a:mon("Garchomp")};
+  const e=evidence([actor("p1a","Lucario",[attack("Feint","p2a"),attack("Aura Sphere","p2a"),protect("p1a")]),actor("p2a","Garchomp",[protect("p2a")])]);
+  const imported=new Map([["lucario",{species:"Lucario",level:50,nature:"Jolly",sp:{hp:0,atk:32,def:2,spa:0,spd:0,spe:32},item:"",ability:"Inner Focus"}]]);
+  const neutral=buildReplayJoint(t,e,"p1");assert.ok(neutral.choices.some(c=>c.your_actions[0].move==="Feint"));
+  const mixed=buildReplayJoint(t,e,"p1",{mixed:true,imported});assert.equal(mixed.available,true,mixed.reason);
+  assert.ok(mixed.choices.some(c=>c.your_actions[0].move==="Aura Sphere"));
+  assert.ok(!mixed.choices.some(c=>c.your_actions[0].move==="Feint"));
+  assert.ok(mixed.assumptions.some(x=>x.includes("Feint")&&x.includes("not simulated")));
+  assert.ok(!mixed.assumptions.some(x=>/Feint at \+2|Feint bypasses|except verified neutral Feint|positive hit removes target Protect/.test(x)));
+});
