@@ -628,3 +628,13 @@ footer { color: var(--muted); font-size: .75rem; padding: 20px 0 5px; }
     outline: 2px solid var(--text); outline-offset: 3px; border-radius: 5px;
   }
 }
+
+/* Synthetic-only hosting mode comes from the server-rendered document.
+   Keep DOM nodes for shared local UI code, but hide all private input controls. */
+body[data-preview="synthetic"] #upload .file-field,
+body[data-preview="synthetic"] #analyze,
+body[data-preview="synthetic"] #team-panel,
+body[data-preview="synthetic"] .sprite-panel,
+body[data-preview="synthetic"] #upload-privacy { display: none !important; }
+body[data-preview="synthetic"] #upload { display: block; }
+body[data-preview="synthetic"] #preview-privacy[hidden] { display: block !important; }

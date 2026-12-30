@@ -286,13 +286,45 @@ def request_authorized(headers, trusted_host: str, trusted_origin: str) -> bool:
         return False
 
 
+def unique_preview_fields(pairs):
+    """Reject hidden duplicate JSON fields even if the final value is allowed."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate preview field.")
+        result[key] = value
+    return result
+
+
 def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
             trusted_host: str | None = None, trusted_origin: str | None = None,
             staging_auth: bytes | None = None):
-    if trusted_origin and urlparse(normalize_trusted_origin(trusted_origin)).hostname not in LOOPBACK_HOSTS and staging_auth is None:
+    if bool(trusted_host) != bool(trusted_origin):
+        raise ValueError("Trusted Host and Origin must be configured together.")
+    if trusted_origin:
+        trusted_origin = normalize_trusted_origin(trusted_origin)
+        trusted_host = validate_trusted_host(trusted_host, origin_default_port(trusted_origin))
+        if trusted_host != origin_host_port(trusted_origin):
+            raise ValueError("Trusted Host and Origin must match.")
+    external = bool(trusted_origin and urlparse(trusted_origin).hostname not in LOOPBACK_HOSTS)
+    if external and not trusted_origin.startswith("https://"):
+        raise ValueError("Remote preview requires HTTPS.")
+    if external and staging_auth is None:
         raise ValueError("Remote staging handler requires authentication.")
+    synthetic_preview = external or staging_auth is not None
+    if synthetic_preview and (model is not None or bo1_model is not None):
+        raise ValueError("Synthetic staging does not serve model artifacts.")
+    demo = (WEB / "demo.log").read_text(encoding="utf-8") if synthetic_preview else None
+    preview_error = {"error": "Synthetic preview only. Use the bundled example."}
+    preview_page = None
+    if synthetic_preview:
+        index = (WEB / "index.html").read_bytes()
+        if index.count(b"<body>") != 1:
+            raise ValueError("Synthetic preview mode marker unavailable.")
+        preview_page = index.replace(b"<body>", b'<body data-preview="synthetic">', 1)
     analysis_slot = threading.BoundedSemaphore(1)
-    pack = sprite_pack if isinstance(sprite_pack, SpritePack) else SpritePack(sprite_pack)
+    pack = (SpritePack() if synthetic_preview else
+            sprite_pack if isinstance(sprite_pack, SpritePack) else SpritePack(sprite_pack))
     class Handler(BaseHTTPRequestHandler):
         _fixed_trusted_host = trusted_host
         _fixed_trusted_origin = trusted_origin
@@ -375,7 +407,8 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
             if self.path not in STATIC:
                 return self.send_json(404, {"error": "Not found."})
             name, mime = STATIC[self.path]
-            self.send_bytes(200, (WEB/name).read_bytes(), mime)
+            body = preview_page if synthetic_preview and self.path == "/" else (WEB/name).read_bytes()
+            self.send_bytes(200, body, mime)
 
         def do_POST(self):
             if not self.authorized():
@@ -384,6 +417,8 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
                 return
             if self.path not in ("/api/review", "/api/team"):
                 return self.send_json(404, {"error": "Not found."})
+            if synthetic_preview and self.path == "/api/team":
+                return self.send_json(403, preview_error)
             if self.headers.get_content_type() != "application/json" or self.headers.get_all("Transfer-Encoding") is not None:
                 return self.send_json(415, {"error": "Expected JSON without transfer encoding."})
             lengths = self.headers.get_all("Content-Length") or []
@@ -407,7 +442,20 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
                         raise ValueError("incomplete request")
                     text = body.decode("utf-8-sig")
                     check_json_shape(text)
-                    payload = json.loads(text)
+                    if synthetic_preview:
+                        try:
+                            payload = json.loads(text, object_pairs_hook=unique_preview_fields)
+                            allowed = (isinstance(payload, dict) and
+                                       set(payload) == {"side", "format", "content"} and
+                                       payload["side"] in ("p1", "p2") and
+                                       payload["format"] == "log" and
+                                       payload["content"] == demo)
+                        except ValueError:
+                            allowed = False
+                        if not allowed:
+                            return self.send_json(403, preview_error)
+                    else:
+                        payload = json.loads(text)
                     if self.path == "/api/team":
                         if not isinstance(payload, dict) or set(payload) != {"team"}:
                             raise TeamImportError("Expected a Showdown team text export.")
@@ -442,18 +490,20 @@ def main():
     parser.add_argument("--trusted-origin", default=os.environ.get("VGC_TRUSTED_ORIGIN"),
                         help="Exact Origin for browser POSTs (default: http://127.0.0.1:PORT on loopback bind)")
     args = parser.parse_args()
-    model = validate_model(json.loads(args.model.read_text())) if args.model else None
-    bo1_model = validate_model(json.loads(args.bo1_model.read_text())) if args.bo1_model else None
-    if model is not None and model.get("domain", "bo3") != "bo3":
-        parser.error("--model requires a BO3 model")
-    if bo1_model is not None and bo1_model.get("domain") != "bo1":
-        parser.error("--bo1-model requires a BO1 model")
     try:
         trusted_host, trusted_origin, bind_non_loopback = resolve_trusted_access(
             args.host, args.port, args.trusted_host, args.trusted_origin)
         credential = staging_credential(trusted_origin, os.environ.get("VGC_STAGING_PASSWORD"))
     except ValueError as exc:
         parser.error(str(exc))
+    if credential is not None and (args.model or args.bo1_model):
+        parser.error("Synthetic staging does not serve model artifacts.")
+    model = validate_model(json.loads(args.model.read_text())) if args.model else None
+    bo1_model = validate_model(json.loads(args.bo1_model.read_text())) if args.bo1_model else None
+    if model is not None and model.get("domain", "bo3") != "bo3":
+        parser.error("--model requires a BO3 model")
+    if bo1_model is not None and bo1_model.get("domain") != "bo1":
+        parser.error("--bo1-model requires a BO1 model")
     with BoundedReviewServer((args.host, args.port),
                              handler(model, bo1_model, args.mechanics, sprite_pack=args.sprite_pack,
                                      trusted_host=trusted_host, trusted_origin=trusted_origin,

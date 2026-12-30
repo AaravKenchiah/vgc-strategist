@@ -25,10 +25,18 @@ python -m pip install playwright==1.62.0
 python -m playwright install --only-shell chromium
 python -m src.review_web --host 127.0.0.1 --port 18081 --mechanics
 # In a second terminal, at the repository root:
-python scripts/review_browser_smoke.py
+python -m scripts.review_browser_smoke
 ```
 
 The test is deliberately opt-in rather than imported by the normal unittest
 suite. A successful CI execution is required before claiming the actual
 browser smoke passed. Hosted TLS, upload disclosure, asset permissions and
 device performance remain separate release gates.
+
+
+The smoke additionally starts an isolated test-only HTTP loopback server using
+the authenticated synthetic preview handler and synthetic Basic credentials.
+It covers automatic example, hidden private-input controls, both perspectives,
+example reload and final playback, and verifies direct wrong-replay/team POSTs
+are refused without entering replay analysis. This emulates UI/auth behavior
+only: real TLS and external Host/Origin remain separate staging gates.

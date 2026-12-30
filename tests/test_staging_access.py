@@ -3,6 +3,8 @@ import base64
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 import threading
+import json
+from unittest.mock import patch
 import unittest
 
 from src import review_web
@@ -102,3 +104,63 @@ class PrivateIngressTests(unittest.TestCase):
         self.assertEqual(self.request("/api/health", headers={"Host":"attacker.invalid"})[0], 403)
         self.assertEqual(self.request(headers={"Origin":"https://attacker.invalid",
                                               "Authorization":self.token})[0], 403)
+
+    def test_preview_rejects_non_demo_or_team_before_analysis(self):
+        demo = (review_web.WEB / "demo.log").read_text()
+        headers = {"Authorization": self.token, "Content-Type": "application/json",
+                   "Origin": "https://preview.example.invalid"}
+        invalid = [
+            {"side": "p1", "format": "log", "content": demo + "\n|c|synthetic-private-marker"},
+            {"side": "p1", "format": "json", "content": demo},
+            {"side": "p1", "format": "log", "content": demo, "team": "synthetic-private-marker"},
+            {"side": "p1", "format": "log", "content": demo, "extra": "synthetic-private-marker"},
+            {"side": "p3", "format": "log", "content": demo},
+        ]
+        with patch.object(review_web, "analyze") as analyze, patch.object(review_web, "validate_team") as validate:
+            for payload in invalid:
+                with self.subTest(keys=sorted(payload)):
+                    status, _, response = self.request("/api/review", "POST", headers, json.dumps(payload).encode())
+                    self.assertEqual(status, 403)
+                    self.assertNotIn(b"synthetic-private-marker", response)
+            duplicate = ('{"content":"synthetic-private-marker","side":"p1","format":"log","content":'
+                         + json.dumps(demo) + '}').encode()
+            self.assertEqual(self.request("/api/review", "POST", headers, duplicate)[0], 403)
+            self.assertEqual(self.request("/api/team", "POST", headers, b'{"team":"synthetic-private-marker"}')[0], 403)
+            analyze.assert_not_called()
+            validate.assert_not_called()
+
+    def test_preview_both_perspectives_and_server_rendered_mode(self):
+        demo = (review_web.WEB / "demo.log").read_text()
+        headers = {"Authorization": self.token, "Content-Type": "application/json",
+                   "Origin": "https://preview.example.invalid"}
+        self.assertIn(b'data-preview="synthetic"', self.request(headers=headers)[2])
+        for side, outcome in (("p1","loss"),("p2","win")):
+            status, _, response = self.request("/api/review", "POST", headers,
+                json.dumps({"side": side, "format":"log", "content":demo}).encode())
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(response)["result"], outcome)
+
+    def test_external_preview_refuses_model_artifacts(self):
+        with self.assertRaises(ValueError):
+            review_web.handler({"test": True}, trusted_host=HOST, trusted_origin=ORIGIN,
+                               staging_auth=self.credential)
+
+    def test_preview_does_not_read_configured_sprite_pack(self):
+        with patch.object(review_web, "SpritePack", wraps=review_web.SpritePack) as pack:
+            review_web.handler(None, sprite_pack="/nonexistent-local-art",
+                               trusted_host=HOST, trusted_origin=ORIGIN,
+                               staging_auth=self.credential)
+            pack.assert_called_once_with()
+        headers={"Authorization": self.token}
+        manifest=json.loads(self.request("/api/sprites", headers=headers)[2])
+        self.assertEqual(manifest, {"front": [], "back": [], "icon": []})
+        self.assertEqual(self.request("/sprite-pack/front/incineroar", headers=headers)[0],404)
+
+    def test_handler_rejects_incomplete_or_mismatched_trusted_boundary(self):
+        for options in ({"trusted_host":HOST},
+                        {"trusted_origin":ORIGIN},
+                        {"trusted_host":HOST,"trusted_origin":"http://127.0.0.1:8000"},
+                        {"trusted_host":"preview.example.invalid","trusted_origin":"http://preview.example.invalid",
+                         "staging_auth":self.credential}):
+            with self.subTest(options=options.keys()), self.assertRaises(ValueError):
+                review_web.handler(None, **options)
