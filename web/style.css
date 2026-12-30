@@ -157,13 +157,19 @@ legend { margin-bottom: 5px; }
 .battle-workspace { border-bottom: 2px solid var(--text); }
 /* A recorded-action caption stays outside the illustrated arena, so it cannot
    obscure sprite or HP information even on a narrow screen. */
-.battle-action {
-  display: flex; align-items: center; min-height: 44px;
-  padding: 9px 18px; background: var(--panel); color: var(--text);
-  border-top: 2px solid var(--text); font-size: .92rem; font-weight: 700;
+.battle-caption {
+  /* Reserve two caption lines for playback/paused state, so Play, Pause and
+     recorded event changes do not move the controls. Long text remains
+     readable in this region rather than growing the whole stage. */
+  block-size: calc(2 * 1.45em + 20px); flex-shrink: 0;
+  display: grid; align-content: safe center; overflow-y: auto;
+  padding: 8px 18px; background: var(--panel); color: var(--text);
+  border-top: 2px solid var(--text); font-size: .92rem; line-height: 1.45;
   overflow-wrap: anywhere;
 }
-.battle-action:empty { display: none; }
+.battle-action { font-weight: 700; }
+.battle-action:not([hidden]) + .battle-caption-idle { display: none; }
+.battle-caption-idle { color: var(--muted); }
 /* Large playback toolbar under the scene. */
 .turn-nav { background: var(--bg); border-top: 2px solid var(--text); padding: 9px 18px; }
 .turn-controls { display: flex; gap: 5px; align-items: center; min-width: 0; }
@@ -379,9 +385,14 @@ legend { margin-bottom: 5px; }
 .coach-contrast { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
 .coach-contrast li { border-top: 1px solid var(--edge); padding-top: 5px; min-width: 0; font-size: .88rem; line-height: 1.4; }
 .coach-contrast li .hint { margin-top: 2px; }
-.coach-limit { border-top: 1px solid var(--edge); padding-top: 9px; }
+.coach-disclosure summary {
+  min-height: 44px; align-content: center; color: var(--muted);
+  font-size: .84rem; font-weight: 700; line-height: 1.4;
+}
+.coach-disclosure[open] > .hint { padding-bottom: 6px; }
+.coach-limit { border-top: 1px solid var(--edge); }
 .coach-panel .coach-action,.coach-panel .coach-link { min-height: 44px; margin-top: 2px; }
-.evidence-section:focus-visible,#format:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.evidence-section:focus-visible,#battle-workspace:focus-visible,#format:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .coach-action { justify-content: center; text-decoration: none; text-align: center; font-size: .96rem; margin-top: 12px; }
 .coach-action:hover { text-decoration: none; }
 .coach-link { justify-content: center; text-decoration: underline; color: var(--text); }
@@ -441,7 +452,7 @@ canvas { width: 100%; height: 100%; cursor: crosshair; display: block; }
 .chart-data summary,.inline-disclosure summary { min-height: 44px; padding: 11px 0; color: var(--muted); font-size: .85rem; font-weight: 650; }
 .chart-data summary:hover,.inline-disclosure summary:hover { color: var(--accent); }
 .turn-digest { margin: 10px 0 0; border-top: 1px solid var(--edge); padding: 13px 0 0; min-width: 0; }
-.turn-digest h3 { font-size: .95rem; margin-bottom: 8px; }
+.turn-digest > summary { font-size: .95rem; }
 #turn-digest-list { padding-left: 20px; color: var(--text); font-size: .87rem; line-height: 1.45; }
 #turn-digest-list li { padding: 6px 0 7px 2px; overflow-wrap: anywhere; }
 #turn-digest-list .digest-kind { display: block; margin-bottom: 2px; font-size: .72rem; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
@@ -563,6 +574,10 @@ canvas { width: 100%; height: 100%; cursor: crosshair; display: block; }
 .caveats li { margin-bottom: 5px; }
 footer { color: var(--muted); font-size: .75rem; padding: 20px 0 5px; }
 
+@media(min-width: 791px) {
+  .coach-turn { position: absolute; width: 1px; height: 1px; padding: 0;
+    margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+}
 @media(max-width: 1100px) {
   .game-topbar { gap: 16px; flex-wrap: wrap; }
   .stage-layout { grid-template-columns: minmax(0,2.2fr) minmax(250px,1fr); }

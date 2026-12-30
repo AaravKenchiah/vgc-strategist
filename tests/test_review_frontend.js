@@ -15,7 +15,7 @@ function frontend(storage=new Map(), fetchMock=()=>new Promise(()=>{}), extraGlo
     calls.push([key,...args]);
     if (key==="createLinearGradient") return {addColorStop(){}};
   }});
-  function node(tag){return {tagName:typeof tag==="string"?tag.toUpperCase():undefined,textContent:"",className:"",value:"",hidden:false,style:{setProperty(name,value){this[name]=value;},removeProperty(name){delete this[name];}},classList:{toggle(){}},children:[],attributes:{},setAttribute(name,value){this.attributes[name]=value;},removeAttribute(name){delete this.attributes[name];},getAttribute(name){return this.attributes[name]??null;},focus(){this.focused=true;},scrollIntoView(options){this.scrolledIntoView=options||true;},getBoundingClientRect(){return {left:10,right:60,top:100,bottom:144,width:50,height:44};},contains(target){return target===this||this.children.some(n=>n?.contains?.(target));},listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},append(...items){for(const item of items){if(item&&typeof item==="object")item.parentNode=this;}this.children.push(...items)},insertBefore(item,before){if(before==null){this.append(item);return item;}const i=this.children.indexOf(before);if(i<0)throw Error("Invalid insert anchor");item.parentNode=this;this.children.splice(i,0,item);return item;},replaceChildren(...items){for(const item of this.children){if(item&&typeof item==="object")item.parentNode=null;}this.children=[];this.append(...items);},replaceWith(...items){if(!this.parentNode)return;const p=this.parentNode,i=p.children.indexOf(this);if(i<0)return;p.children.splice(i,1,...items);for(const item of items){if(item&&typeof item==="object")item.parentNode=p;}this.parentNode=null;},remove(){this.replaceWith();}};}
+  function node(tag){return {tagName:typeof tag==="string"?tag.toUpperCase():undefined,textContent:"",className:"",value:"",hidden:false,style:{setProperty(name,value){this[name]=value;},removeProperty(name){delete this[name];}},classList:{toggle(){}},children:[],attributes:{},setAttribute(name,value){this.attributes[name]=value;},removeAttribute(name){delete this.attributes[name];},getAttribute(name){return this.attributes[name]??null;},focus(options){this.focused=true;this.focusOptions=options;},scrollIntoView(options){this.scrolledIntoView=options||true;},getBoundingClientRect(){return {left:10,right:60,top:100,bottom:144,width:50,height:44};},contains(target){return target===this||this.children.some(n=>n?.contains?.(target));},listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},append(...items){for(const item of items){if(item&&typeof item==="object")item.parentNode=this;}this.children.push(...items)},insertBefore(item,before){if(before==null){this.append(item);return item;}const i=this.children.indexOf(before);if(i<0)throw Error("Invalid insert anchor");item.parentNode=this;this.children.splice(i,0,item);return item;},replaceChildren(...items){for(const item of this.children){if(item&&typeof item==="object")item.parentNode=null;}this.children=[];this.append(...items);},replaceWith(...items){if(!this.parentNode)return;const p=this.parentNode,i=p.children.indexOf(this);if(i<0)return;p.children.splice(i,1,...items);for(const item of items){if(item&&typeof item==="object")item.parentNode=p;}this.parentNode=null;},remove(){this.replaceWith();}};}
   function getElementById(id) {
     if(missingIds.has(id))return null;
     assert.ok(html.includes('id="'+id+'"'), "missing HTML target: "+id);
@@ -213,6 +213,7 @@ test("turn keyboard controls clamp at boundaries and focus the selected button",
   assert.equal(prevented,true);
   assert.equal(evaluate("selected"),2);
   assert.equal(el("turn-buttons").children[2].focused,true);
+  assert.equal(el("turn-buttons").children[2].focusOptions.preventScroll,true);
   el("turn-buttons").listeners.keydown({key:"ArrowRight",preventDefault(){}});
   assert.equal(evaluate("selected"),2);
   el("turn-buttons").listeners.keydown({key:"Home",preventDefault(){}});
@@ -270,9 +271,11 @@ test("review roadmap groups flags without equating model changes with observed d
   assert.equal(cards[0].attributes["aria-pressed"],"true");
   assert.equal(cards[1].attributes["aria-pressed"],"false");
   evaluate(`$("turn-buttons").replaceChildren(el("button","T1"),el("button","T2"),el("button","T3"));selectTurn=i=>{selected=i};`);
+  cards[1].focus();
   cards[1].listeners.click();
   assert.equal(evaluate("selected"),0);
-  assert.equal(el("turn-buttons").children[0].focused,true);
+  assert.equal(cards[1].focused,true);
+  assert.equal(el("turn-buttons").children[0].focused,undefined,"selection must not redirect focus");
 });
 
 test("roadmap clears stale cards and hides model shifts when model unavailable",()=>{
@@ -304,6 +307,19 @@ test("turn coaching uses questions and preserves exact evidence, not move grades
   evaluate(`renderReviewPoints({turn:7,change_to_next_turn:-.3,review_points:[]},false);`);
   assert.equal(el("points").children.length,1);
   assert.match(el("points").children[0].textContent,/Unflagged turns can still/);
+});
+
+test("multiple observations retain evidence but repeat the group prompt only once",()=>{
+  const {evaluate,getElementById:el}=frontend();
+  evaluate(`renderReviewPoints({turn:6,review_points:[
+    {category:"critical_hit_received",explanation:"Sneasler received a critical hit."},
+    {category:"critical_hit_received",explanation:"Heatran received a critical hit."}
+  ]},false)`);
+  const [first,second]=el("points").children;
+  assert.equal(first.children[2].textContent,"Sneasler received a critical hit.");
+  assert.equal(second.children[2].textContent,"Heatran received a critical hit.");
+  assert.match(first.children[3].textContent,/guaranteed to be critical/);
+  assert.equal(second.children.length,3,"do not repeat the same review prompt");
 });
 
 test("observed HP loss has its own factual roadmap and coaching context",()=>{
@@ -1541,15 +1557,24 @@ test("conditional alternatives and detail links open the evidence disclosure wit
   assert.equal(el("probability-details").open,false);
   assert.equal(alternative.hidden,true);
   assert.equal(el("coach-details").hidden,false);
-  el("coach-details").listeners.click();assert.equal(detail.open,true);
+  let prevented=false;
+  el("coach-details").listeners.click({preventDefault(){prevented=true;}});
+  assert.equal(prevented,true);
+  assert.equal(detail.open,true);
+  assert.equal(el("turn-evidence").focusOptions.preventScroll,true);
+  assert.equal(el("turn-evidence").scrolledIntoView.behavior,"smooth");
   detail.open=false;
   run(`renderCoach({turn:2,mechanics:{alternatives:{available:true}}})`);
   assert.equal(alternative.hidden,false);assert.equal(alternative.href,"#alternative-panel");
+  // The full renderer exposes the section when scenario data is present.
+  el("alternative-panel").hidden=false;
   alternative.listeners.click();assert.equal(detail.open,true);
   assert.equal(el("alternative-panel").focused,true);
+  assert.equal(el("alternative-panel").focusOptions.preventScroll,true);
   detail.open=false;
   run(`renderCoach({turn:3,mechanics:{alternatives:{available:false},joint_scenarios:{available:true}}})`);
   assert.equal(alternative.hidden,false);assert.equal(alternative.href,"#joint-panel");
+  el("joint-panel").hidden=false;
   alternative.listeners.click();assert.equal(detail.open,true);
   assert.equal(el("joint-panel").focused,true);
   run(`renderCoach({turn:4,mechanics:{joint_scenarios:{available:false}}})`);
@@ -1559,6 +1584,14 @@ test("conditional alternatives and detail links open the evidence disclosure wit
   assert.equal(detail.open,true);
   detail.open=false;
   navLinks.find(link=>link.dataset.target==="battle-workspace").listeners.click();
+  assert.equal(detail.open,false);
+  assert.equal(el("battle-workspace").focused,true);
+  // Reduced motion performs one direct navigation without implicit focus scroll.
+  a.window.matchMedia=()=>({matches:true});
+  el("coach-details").listeners.click();
+  assert.equal(el("turn-evidence").scrolledIntoView.behavior,"auto");
+  detail.open=false;
+  el("coach-details").listeners.click({ctrlKey:true,preventDefault(){throw Error("modified link suppressed");}});
   assert.equal(detail.open,false);
 });
 
@@ -1573,9 +1606,10 @@ test("turn coach prefers a relevant observed-hit Protect what-if without grading
   assert.match(el("coach-question").textContent,/Sneasler.*protection while its partner acted.*opponent could choose a different response/);
   assert.equal(el("coach-example-section").hidden,false);
   assert.equal(el("coach-example-title").textContent,"Protect what-if");
-  assert.equal(el("coach-example").textContent,"Sneasler · Protect against Arcanine-Hisui's Extreme Speed (recorded critical hit)");
+  assert.match(el("coach-example").textContent,/Sneasler · Protect against Arcanine-Hisui's Extreme Speed \(recorded critical hit\).*ordinary hit 40.0–50.0%.*critical hit 60.0–75.0%/);
   assert.match(el("coach-example-scope").textContent,/If legally selectable.*no bypass/);
-  assert.match(el("coach-example-scope").textContent,/known before the turn.*retrospective.*ordinary hit 40.0–50.0%.*critical hit 60.0–75.0%/);
+  assert.match(el("coach-example-scope").textContent,/known before the turn.*retrospective/);
+  assert.equal(el("coach-example-limits").open,false);
   assert.equal(el("coach-limit").hidden,true);
   assert.equal(el("coach-alternatives").href,"#alternative-panel");
   assert.doesNotMatch(el("coach-question").textContent+" "+el("coach-example").textContent,/should have|best move|misplayed/i);
@@ -1640,7 +1674,7 @@ test("coach paired example distinguishes switches and target slots, then clears 
   assert.equal(el("coach-example-title").textContent,"Included paired-action example");
   assert.match(el("coach-example").textContent,/Sneasler switches to Heatran.*Salamence · Hyper Voice → slot P2A \+ slot P2B/);
   assert.match(el("coach-example-scope").textContent,/First included pair.*not a recommendation/);
-  assert.match(el("coach-example-scope").textContent,/Net HP exchange: −20 to \+40 HP.*Net KO exchange: −1 to \+1 Pokémon/);
+  assert.match(el("coach-example").textContent,/Net HP exchange: −20 to \+40 HP.*Net KO exchange: −1 to \+1 Pokémon/);
   assert.equal(el("coach-alternatives").href,"#joint-panel");
   run(`renderCoach({turn:10,mechanics:{joint_scenarios:{available:false,reason:"Unsupported field effects"}}});`);
   assert.equal(el("coach-example-section").hidden,true);
@@ -1648,6 +1682,8 @@ test("coach paired example distinguishes switches and target slots, then clears 
   assert.equal(el("coach-example-scope").textContent,"");
   assert.equal(el("coach-limit").hidden,false);
   assert.match(el("coach-limit").textContent,/Unsupported field effects/);
+  assert.equal(el("coach-limit-detail").hidden,false);
+  assert.equal(el("coach-limit-detail").open,false);
   assert.equal(el("coach-alternatives").hidden,true);
   run(`renderCoach({turn:11,events:[{kind:"move"}]})`);
   assert.match(el("coach-limit").textContent,/no supported scenario results/);

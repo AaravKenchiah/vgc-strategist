@@ -339,3 +339,43 @@ than an individual Pokémon. The coach and detailed profile show conditional
 same-priority order change, and the roster can show exact hypothetical speed
 with Tailwind. The UI makes clear that schedules may contain skipped actions
 and do not guarantee activation. No additional layout or arena changes.
+
+## December 30 — stable navigation and concise coaching
+
+Keep selection and navigation separate. A turning-point button now selects
+and updates the current turn without redirecting focus or scrolling to the
+battlefield; the detailed review retains the selected control's viewport
+position even when the coaching above changes height. Use Back to battle or an
+explicit evidence link to move to a different section. These links focus
+without implicit scrolling and perform a single intentional smooth scroll
+(or direct scroll when reduced motion is requested), without rewriting the URL
+or adding fragment history entries. They pause active playback before entering
+evidence. Turn-strip keyboard focus and stats popover focus also avoid
+unnecessary page scrolling.
+
+A two-line caption area below playback controls is reserved in both idle and
+playing states. The controls stay next to the battlefield, and longer captions
+remain readable in the caption region. The outcome badge retains its nowrap
+style. On wide screens the arena's turn label is sufficient; retain the coach
+turn label visually for phone layouts and in the accessibility tree on wider
+screens. Compact coaching keeps factual observations, scenario results and a
+visible hypothetical/not-a-recommendation label; detailed assumptions and
+unavailable reasons remain fully accessible in native disclosures. The digest
+is expandable, and one review question appears per evidence group without
+dropping any underlying factual observations. No change to model inputs,
+probabilities, mechanics or the frozen evaluation boundary.
+
+UI UX Pro Max content-jumping, focus not obscured, keyboard navigation,
+reduced-motion, progressive disclosure and spatial continuity guidance
+informed the fix. The original synthetic Chromium run moved the playback
+toolbar by 44 CSS pixels when play inserted the caption; the new browser
+regression asserts identical toolbar coordinates at Play/Pause. The original
+roadmap button also moved focus and scrolled back to the turn strip. The
+regression now verifies in-place keyboard selection, a stable roadmap-control
+viewport position, and explicit evidence navigation without fragment history.
+Checked desktop 1440×900, phone 390×844, small phone 375×812 and landscape
+844×390 Chromium. The available temporary Chromium binary was used because
+the standard Playwright browser download was blocked; the existing CI runner
+continues to use its pinned browser. These are synthetic geometry and
+interaction checks, not a claim of production FPS, visual quality for every
+replay, or testing on physical phones.

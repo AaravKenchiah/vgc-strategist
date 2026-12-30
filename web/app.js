@@ -90,7 +90,9 @@ function copyPlaybackBoard(snapshot){
 }
 function syncPlaybackControls(){
   const last=selected===((report?.turns?.length||0)-1);
-  $("next").disabled=!report?.turns?.length||playbackFinished||(last&&!!playbackSession);
+  const nextDisabled=!report?.turns?.length||playbackFinished||(last&&!!playbackSession);
+  if(nextDisabled&&document.activeElement===$("next"))$("play-turns").focus({preventScroll:true});
+  $("next").disabled=nextDisabled;
   const label=playbackFinished?"End of replay":last?"Play final turn":playbackSession?"Skip to next turn":"Play selected turn and advance";
   $("next").setAttribute("aria-label",label);
   $("next").setAttribute("title",label);
@@ -290,15 +292,31 @@ function beginPlayback(continuous){
   startPlaybackTurn(session);
 }
 $("play-turns").addEventListener("click",()=>beginPlayback(true));
-for(const id of ["coach-details","coach-alternatives"]){
-  $(id).addEventListener("click",()=>{
-    $("deep-review").open=true;
-    const target=id==="coach-details"?"turn-evidence":$(id).getAttribute("href")?.slice(1)||($(id).href||"").split("#")[1];
-    if(["turn-evidence","alternative-panel","joint-panel"].includes(target))$(target).focus({preventScroll:true});
+// Evidence links are explicit navigation, not a page reload/hash update. Open
+// disclosures first, move focus without its implicit scroll, then issue ONE
+// intentional scroll to the selected section (instant for reduced motion).
+function navigateSection(event,targetId){
+  if(event?.metaKey||event?.ctrlKey||event?.altKey||event?.shiftKey)return;
+  event?.preventDefault();
+  const target=$(targetId);
+  if(!target||target.hidden)return;
+  // Stop an active playback before reading evidence so its timer cannot
+  // advance the selected turn or rebuild the section while someone reads it.
+  if(playbackSession)stopPlayback();
+  if(targetId!=="battle-workspace")$("deep-review").open=true;
+  if(targetId==="explanation")target.open=true;
+  target.focus({preventScroll:true});
+  target.scrollIntoView({block:"start",inline:"nearest",behavior:
+    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches?"auto":"smooth"});
+}
+for(const id of ["coach-details","coach-alternatives","digest-evidence"]){
+  $(id).addEventListener("click",event=>{
+    const target=id==="coach-alternatives"?$(id).getAttribute("href")?.slice(1)||($(id).href||"").split("#")[1]:"turn-evidence";
+    navigateSection(event,target);
   });
 }
 document.querySelectorAll("#workspace-nav [data-target]").forEach(link=>{
-  link.addEventListener("click",()=>{if(link.dataset.target!=="battle-workspace")$("deep-review").open=true;});
+  link.addEventListener("click",event=>navigateSection(event,link.dataset.target));
 });
 $("probability-details").addEventListener("toggle",draw);
 $("deep-review").addEventListener("toggle",()=>{if($("deep-review").open&&$("probability-details").open)draw();});
@@ -309,14 +327,14 @@ $("next").addEventListener("click",()=>{
   if(playbackSession){if(selected<report.turns.length-1)selectTurn(selected+1);return;}
   beginPlayback(false);
 });
-$("jump-drop").addEventListener("click",()=>{if(largestDrop!==null)jumpToTurn(largestDrop);});
+$("jump-drop").addEventListener("click",()=>{if(largestDrop!==null)selectTurnInPlace(largestDrop,$("jump-drop"));});
 $("turn-buttons").addEventListener("keydown",e=>{
   if(!report||!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
   e.preventDefault();
   const target=e.key==="Home"?0:e.key==="End"?report.turns.length-1:
     selected+(e.key==="ArrowRight"?1:-1);
   const i=Math.max(0,Math.min(report.turns.length-1,target));
-  selectTurn(i);$("turn-buttons").children[i]?.focus();
+  selectTurn(i);$("turn-buttons").children[i]?.focus({preventScroll:true});
 });
 function render(demo) {
   stopPlayback(false);
@@ -327,12 +345,13 @@ function render(demo) {
   $("source").textContent = demo ? "Synthetic example · not a real battle" : "Uploaded replay";
   $("format").textContent = report.format;
   $("outcome").textContent = resultLabel(report.result);
-  $("outcome").className = "tag "+report.result;
+  $("outcome").className = "tag outcome "+report.result;
   $("turn-count").textContent = report.turn_count;
   $("point-count").textContent = Object.values(report.review_point_counts).reduce((a,b)=>a+b,0);
   const changes = report.turns.map((t,i)=>({t,i})).filter(({t})=>report.probability_model.available && Number.isFinite(t.change_to_next_turn) && t.change_to_next_turn<0).sort((a,b)=>a.t.change_to_next_turn-b.t.change_to_next_turn);
   largestDrop=changes.length?changes[0].i:null;
   $("jump-drop").hidden=largestDrop===null;
+  if(largestDrop!==null)$("jump-drop").textContent="Select turn "+report.turns[largestDrop].turn;
   $("drop").textContent = changes.length ? pp(changes[0].t.change_to_next_turn) : "—";
   $("drop-label").textContent = changes.length ? "During turn "+changes[0].t.turn : report.probability_model.available?"No estimated drop across turns":"Model unavailable";
   $("model-tag").textContent = report.probability_model.available ? "Extended logistic · "+report.probability_model.domain.toUpperCase() : "No model";
@@ -363,6 +382,7 @@ function selectTurn(i,fromPlayback=false){
   if(!report || i<0 || i>=report.turns.length)return;
   if(!fromPlayback)stopPlayback(false);
   selected=i;
+  $("jump-drop").setAttribute("aria-pressed",String(i===largestDrop));
   updateRoadmapSelection(i);
   const t=report.turns[i];
   [...$("turn-buttons").children].forEach((b,j)=>{
@@ -380,6 +400,7 @@ function selectTurn(i,fromPlayback=false){
   [...$("chart-data-rows").children].forEach((row,j)=>{
     row.classList.toggle("is-selected",i===j);row.setAttribute("aria-current",String(i===j));
   });
+  if(i===0&&document.activeElement===$("prev"))$("play-turns").focus({preventScroll:true});
   $("prev").disabled=i===0;syncPlaybackControls();$("play-turns").disabled=report.turns.length===0;
   $("board-title").textContent="Before turn "+t.turn;
   $("events-title").textContent="Turn "+t.turn+" events";
@@ -637,8 +658,8 @@ function jointCoachExample(joint,own,t){
   const first=choices[0];if(!first)return null;
   const hp=first.choice.across_supplied_responses?.hp_exchange,ko=first.choice.across_supplied_responses?.ko_exchange;
   const outcomes=(validExchange(hp)?" Net HP exchange: "+jointRange(hp,"HP",true)+".":"")+(validExchange(ko)?" Net KO exchange: "+jointRange(ko,"Pokémon",true)+".":"");
-  return {type:"Included paired-action example",text:first.own.labels.join(" + "),
-    scope:"First included pair in report order under "+assumptions+"."+outcomes+(first.own.actions.some(a=>a.conditional_flinch===true)?" Conditional Fake Out flinch requires a positive hit before the target acts, assuming no flinch immunity.":"")+" No aligned second profile to compare. Check the limited opposing responses; extrema are not probabilities. This is not a recommendation."+paralysisScope([...first.own.actions,...(first.choice.responses||[]).flatMap(r=>r.opponent_actions||[])])+tailwindScope([...first.own.actions,...(first.choice.responses||[]).flatMap(r=>r.opponent_actions||[])]),
+  return {type:"Included paired-action example",text:first.own.labels.join(" + ")+outcomes,
+    scope:"First included pair in report order under "+assumptions+"."+(first.own.actions.some(a=>a.conditional_flinch===true)?" Conditional Fake Out flinch requires a positive hit before the target acts, assuming no flinch immunity.":"")+" No aligned second profile to compare. Check the limited opposing responses; extrema are not probabilities. This is not a recommendation."+paralysisScope([...first.own.actions,...(first.choice.responses||[]).flatMap(r=>r.opponent_actions||[])])+tailwindScope([...first.own.actions,...(first.choice.responses||[]).flatMap(r=>r.opponent_actions||[])]),
     question:"Review this pair against another included pair and inspect their response-specific outcomes. Switch recipients and opposing responses are hypothetical, not guaranteed.",target:"joint-panel"};
 }
 function coachComparison(t,focusSlots){
@@ -657,8 +678,8 @@ function coachComparison(t,focusSlots){
     const protectExample=c=>{
       const scenario=(c.scenarios||[]).find(s=>range(s?.normal)&&range(s?.critical));
       const comparison=scenario?" "+(scenario.label||"Conditional scenario")+": ordinary hit "+rangeText(scenario.normal)+", critical hit "+rangeText(scenario.critical)+" of full HP.":"";
-      return {type:"Protect what-if",text:c.actor+" · Protect against "+c.attacker+"'s "+c.move+(c.observed_critical?" (recorded critical hit)":""),
-        scope:"Protect was known before the turn. The incoming hit is retrospective, not a prediction."+comparison+" "+c.assumption,
+      return {type:"Protect what-if",text:c.actor+" · Protect against "+c.attacker+"'s "+c.move+(c.observed_critical?" (recorded critical hit)":"")+comparison,
+        scope:"Protect was known before the turn. The incoming hit is retrospective, not a prediction. "+c.assumption,
         question:"Could "+c.actor+" use protection while its partner acted? Check selectability and the partner’s options; the opponent could choose a different response.",
         target:"alternative-panel"};
     };
@@ -717,8 +738,8 @@ function renderCoach(t,next){
   let question="What did the visible board tell you before choosing a move?";
   if(ownFaints.length>enemyFaints.length){
     title="A difficult exchange";
-    body=(ownFaints.length===1&&ownFaints[0].species?ownFaints[0].species+" fainted.":"Your side lost "+ownFaints.length+" Pokémon.")+" The opponent lost "+enemyFaints.length+"."+(critical?" A critical hit was also recorded against your side.":"");
-    question="Which actions and effects preceded this exchange? Check any supported defensive option before judging the decision."+(critical?" Account for critical-hit context.":"");
+    body=(ownFaints.length===1&&ownFaints[0].species?ownFaints[0].species+" fainted.":"Your side lost "+ownFaints.length+" Pokémon.")+(enemyFaints.length?" The opponent lost "+enemyFaints.length+".":" No opposing Pokémon fainted.")+(critical?" A critical hit was also recorded against your side.":"");
+    question="What led to the exchange? Check supported defensive options before judging the decision."+(critical?" Account for critical-hit context.":"");
   }else if(critical){
     title="Critical hit";body=critical.explanation||"A critical hit was recorded against your side.";
     if(!/randomness/i.test(body))body+=" Consider randomness before judging the decision.";
@@ -757,6 +778,10 @@ function renderCoach(t,next){
   const example=coachComparison(t,focalSlots);
   $("coach-question").textContent=example?.question||question;
   $("coach-example-section").hidden=!example;
+  // Reset the long, turn-specific details on turn change. Keep the concise
+  // comparison and its uncertainty label visible; assumptions are one tap away.
+  $("coach-example-limits").open=false;
+  $("coach-limit-detail").open=false;
   $("coach-example-title").textContent=example?.type||"Conditional comparison";
   $("coach-example").textContent=example?.text||"";
   $("coach-contrast").hidden=!example?.contrast?.length;
@@ -764,7 +789,9 @@ function renderCoach(t,next){
     const item=el("li");item.append(el("strong",row.label),el("p",row.text,"hint"));return item;
   }));
   $("coach-example-scope").textContent=example?.scope||"";
+  $("coach-limit-detail").hidden=!!example;
   $("coach-limit").hidden=!!example;
+  $("coach-limit-title").textContent=alternative||paired?"No compact comparison · Why?":"No supported comparison · Why?";
   $("coach-limit").textContent=example?"":alternative||paired?"No compact pre-turn comparison in this report; inspect the detailed scenario evidence.":
     "No supported comparison: "+(preferredJoint(t)?.reason||t.mechanics?.alternatives?.reason||"this turn has no supported scenario results.")+" An imported team or earlier move observations may improve evidence, but hidden sets and unresolved mechanics still limit evaluation.";
   $("coach-alternatives").hidden=!alternative&&!paired;
@@ -929,7 +956,7 @@ function closeSpeciesStats(restoreFocus=false){
   const panel=$("base-stats-dialog");
   if(supportsNativePopover(panel))panel.hidePopover();
   panel.hidden=true;
-  if(restoreFocus)(opener.isConnected!==false?opener:$("play-turns")).focus();
+  if(restoreFocus)(opener.isConnected!==false?opener:$("play-turns")).focus({preventScroll:true});
 }
 function positionSpeciesStats(){
   if(!baseStatsOpener)return;
@@ -959,7 +986,7 @@ function openSpeciesStats(species,labels,stats,opener,slot){
   if(playbackSession)stopPlayback();
   if(opener.isConnected===false){
     const replacement=boardSlots.get(slot)?.querySelector(".mon-dex");
-    if(!replacement||replacement.getAttribute("data-species")!==species){$("play-turns").focus();return;}
+    if(!replacement||replacement.getAttribute("data-species")!==species){$("play-turns").focus({preventScroll:true});return;}
     opener=replacement;
   }
   const wasOpen=!!baseStatsOpener;
@@ -979,7 +1006,7 @@ function openSpeciesStats(species,labels,stats,opener,slot){
     if(supportsNativePopover(panel))panel.showPopover();
   }
   positionSpeciesStats();
-  if(baseStatsOpener)$("base-stats-close").focus();
+  if(baseStatsOpener)$("base-stats-close").focus({preventScroll:true});
 }
 $("base-stats-close").addEventListener("click",()=>closeSpeciesStats(true));
 document.addEventListener?.("keydown",e=>{
@@ -1011,10 +1038,16 @@ function reviewGroup(category){
 function reviewTag(group){
   return el("span",REVIEW_GROUPS[group].label,"review-tag review-"+group);
 }
-function jumpToTurn(i){
+// Selecting a turn from detailed evidence is not a navigation action. Retain
+// the source control's focus and viewport position even if coaching above it
+// changes height. The separate Back to battle link is deliberate navigation.
+function selectTurnInPlace(i,source){
+  const top=source?.getBoundingClientRect().top;
   selectTurn(i);
-  const target=$("turn-buttons").children[i];
-  if(target)target.focus(); // Browser scrolls the focused turn control into view.
+  if(Number.isFinite(top)){
+    const delta=source.getBoundingClientRect().top-top;
+    if(Math.abs(delta)>1)window.scrollBy?.(0,delta);
+  }
 }
 function updateRoadmapSelection(i){
   for(const [index,b] of roadmapButtons){
@@ -1056,9 +1089,9 @@ function renderRoadmap(turns,largest,hasModel){
     for(const g of x.groups)tags.append(reviewTag(g));
     const reasons=[...new Set((x.t.review_points||[]).map(p=>human(p.category)))];
     b.append(headline,tags,el("span",reasons.join(" · ")||"Largest estimate drop across logged turns","roadmap-card-text"),
-      el("span","Inspect turn →","roadmap-action"));
+      el("span","Select turn","roadmap-action"));
     b.setAttribute("aria-pressed","false");
-    b.addEventListener("click",()=>jumpToTurn(x.i));
+    b.addEventListener("click",()=>selectTurnInPlace(x.i,b));
     roadmapButtons.set(x.i,b);
     (rank<3?first:rest).append(b);
   }
@@ -1066,9 +1099,16 @@ function renderRoadmap(turns,largest,hasModel){
 function renderReviewPoints(t,hasModel){
   const container=$("points");
   container.replaceChildren();$("review-title").textContent="Turn "+t.turn+" · review opportunities";
+  const shownPrompts=new Set();
   function card(group,title,body){
     const box=el("article",undefined,"point point-"+group);
-    box.append(reviewTag(group),el("strong",title),el("p",body),el("p",REVIEW_GROUPS[group].prompt,"review-prompt"));
+    box.append(reviewTag(group),el("strong",title),el("p",body));
+    // Preserve every recorded observation, but give the same coaching prompt
+    // only once per evidence group on this turn.
+    if(!shownPrompts.has(group)){
+      box.append(el("p",REVIEW_GROUPS[group].prompt,"review-prompt"));
+      shownPrompts.add(group);
+    }
     return box;
   }
   if(hasModel&&Number.isFinite(t.change_to_next_turn)&&t.change_to_next_turn<0){
@@ -1082,11 +1122,13 @@ function renderReviewPoints(t,hasModel){
   if(t.mechanics?.alternatives?.available){
     const link=el("a","Inspect conditional move comparisons →","review-link");
     link.href="#alternative-panel";
+    link.addEventListener("click",event=>navigateSection(event,"alternative-panel"));
     container.append(link);
   }
   if(preferredJoint(t)?.available){
     const link=el("a","Inspect paired-action scenarios →","review-link");
     link.href="#joint-panel";
+    link.addEventListener("click",event=>navigateSection(event,"joint-panel"));
     container.append(link);
   }
 }

@@ -488,3 +488,17 @@ successful activation remain discrete, unweighted hypotheses.
 ## 2026-12-30 | Container packaging for private staging
 
 Ship the replay-review MVP as a **small OCI image** (Python 3.12 + Node 22 copied from the official `node:22-bookworm-slim` image, pinned `npm ci --prefix mechanics`) rather than ad hoc host installs, curl-pipe shell NodeSource bootstraps, or a second web framework. Default **loopback** binding auto-configures exact trusted `Host` and `Origin` values; binding `0.0.0.0` in the container **does not** disable checks — operators must set `VGC_TRUSTED_HOST` / `VGC_TRUSTED_ORIGIN` to the host-facing published loopback port (compose wires `REVIEW_PORT`). Add minimal **`GET /api/health`** (`{"status":"ok"}` only, same gate as other routes) and **`python -m src.deploy_smoke`** for synthetic `demo.log` upload verification with matching headers. Never bake models, private replays, sprite artwork or credentials into the image; mount authorized JSON at runtime only. Document remaining gaps (no auth, no rate limits, not production-hardened) instead of implying public readiness. See [[Staging Deployment]].
+
+## December 30 — replay selection is not section navigation
+
+Do not jump the viewport when selecting a turn from the analytical roadmap.
+Keep the selected button focused and preserve its position when content above
+the selection changes layout. Reserve playback-caption space beneath the
+controls so entering or pausing a recorded action does not displace the
+toolbar. Explicit analytical navigation opens the relevant disclosure,
+pauses playback, focuses with preventScroll, then performs one deliberate
+scroll with reduced-motion support. This avoids browser-fragment history and
+automatic focus-scroll side effects without introducing routing or a new UI
+framework. Keep uncertainty visible in compact summaries and all technical
+assumptions accessible in native disclosures; never discard scenario evidence
+or model caveats to achieve a smaller UI. See [[UI Design]].
