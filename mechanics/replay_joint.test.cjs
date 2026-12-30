@@ -525,3 +525,27 @@ test("conditional Thunder and Hurricane use pinned rolls and omit accuracy miss 
   t.start_context.weather="Unverified weather";
   assert.equal(buildReplayJoint(t,e,"p1").available,false);
 });
+test("Grassy Glide conditional priority follows pre-turn terrain and agrees with neutral grounding",()=>{
+  const t=base();t.start={p1a:mon("Rillaboom"),p2a:mon("Garchomp")};
+  const e=evidence([actor("p1a","Rillaboom",[attack("Grassy Glide","p2a",{conditional_priority:1}),protect("p1a")]),
+    actor("p2a","Garchomp",[attack("Dragon Claw","p1a")])]);
+  t.start_context.field_effects=["Grassy Terrain"];
+  const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+  const glide=r.choices.find(c=>c.your_actions[0].move==="Grassy Glide");
+  assert.equal(glide.your_actions[0].effective_priority,1);
+  assert.ok(glide.responses[0].feasible_move_orders.every(x=>x.indexOf("p1a")<x.indexOf("p2a")));
+  const expected=[false,true].flatMap(isCrit=>calculate(gen,neutral("Rillaboom"),neutral("Garchomp"),new Move(gen,"Grassy Glide",{isCrit}),new Field({gameType:"Doubles",terrain:"Grassy"})).damage);
+  assert.deepEqual(glide.responses[0].resolved_attacks.find(a=>a.slot==="p1a").damage_outcomes,[...new Set(expected)].sort((a,b)=>a-b));
+  for(const bad of [undefined,null,0,2]){
+    const copy=structuredClone(e);copy.actors[0].actions[0].conditional_priority=bad;
+    assert.equal(buildReplayJoint(t,copy,"p1").available,false);
+  }
+  const imported=new Map([["rillaboom",{species:"Rillaboom",level:50,nature:"Adamant",sp:{hp:0,atk:32,def:2,spa:0,spd:0,spe:32},item:"",ability:"Grassy Surge"}]]);
+  assert.equal(buildReplayJoint(t,e,"p1",{mixed:true,imported}).available,false);
+  t.start_context.field_effects=[];
+  e.actors[0].actions[0].conditional_priority=0;
+  const plain=buildReplayJoint(t,e,"p1");assert.equal(plain.available,true,plain.reason);
+  const plainGlide=plain.choices.find(c=>c.your_actions[0].move==="Grassy Glide");
+  assert.equal(plainGlide.your_actions[0].effective_priority,0);
+  assert.ok(plainGlide.responses[0].feasible_move_orders.every(x=>x.indexOf("p2a")<x.indexOf("p1a")));
+});

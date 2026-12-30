@@ -76,3 +76,23 @@ test("rain-accurate direct moves require pre-turn evidence, retain no-proc cavea
       assert.deepEqual(prefix[1][key],suffix[1][key]);
   }
 });
+test("Grassy Glide uses earlier move and known grounding evidence, never suffix terrain or item observations",()=>{
+  const board={p1a:mon("Rillaboom","Grassy Surge"),p2a:mon("Garchomp","Rough Skin")};
+  const known={p1:[{species:"Rillaboom",moves:["Protect"]}],p2:[{species:"Garchomp",moves:["Dragon Claw"]}]};
+  const turn=(n,events=[],start=board,field_effects=["Grassy Terrain"])=>({turn:n,start,start_context:{...context,field_effects},events});
+  const earlier=turn(1,[move("p1a","Rillaboom","Grassy Glide","p2a")]);
+  const prefix=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2)]});
+  const changed={...board,p1a:{...board.p1a,observed:{...board.p1a.observed,item:"Air Balloon"}}};
+  const suffix=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,[move("p1a","Rillaboom","Protect","p1a")]),turn(3,[],changed,[])]});
+  assert.ok(!prefix[0].action_evidence.actors[0].actions.some(x=>x.move==="Grassy Glide"));
+  const candidate=prefix[1].action_evidence.actors[0].actions.find(x=>x.move==="Grassy Glide");
+  assert.equal(candidate?.source,"earlier observed");assert.equal(candidate?.status,"conditional");
+  assert.equal(candidate.conditional_priority,1);
+  assert.equal(prefix[1].joint_scenarios.available,true,prefix[1].joint_scenarios.reason);
+  for(const key of ["action_evidence","joint_scenarios","opponent_build_sensitivity"])assert.deepEqual(prefix[1][key],suffix[1][key]);
+  for(const item of ["Air Balloon",null]){
+    const uncertain={...board,p1a:{...board.p1a,observed:{...board.p1a.observed,item}}};
+    const result=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,[],uncertain)]})[1];
+    assert.equal(result.joint_scenarios.available,false);
+  }
+});

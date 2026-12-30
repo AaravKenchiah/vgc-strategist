@@ -77,6 +77,7 @@ ACTOR_REASON_PREFIXES = {
     "Tailwind side/field context": "unsupported_recorded_effect_context",
     "Tailwind is already recorded active": "unmodeled_tailwind_refresh",
     "Neutral Tailwind requires an ordinary priority": "uncertain_support_priority",
+    "Grassy Glide priority is unresolved": "unsupported_recorded_effect_context",
     "Earlier directed Encore/Disable/Torment": "possible_move_lock",
     "Earlier Imprison": "possible_imprison",
     "Move is absent": "missing_move_catalog",
