@@ -27,8 +27,9 @@ USER app
 
 EXPOSE 8000
 
+# Health probe uses default PORT 8000; override PORT together with compose healthcheck if needed.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD-SHELL curl -fsS "http://127.0.0.1:${PORT:-8000}/api/health" || exit 1
+  CMD curl -fsS http://127.0.0.1:8000/api/health || exit 1
 
 # Mechanics enabled; mount trusted JSON models at runtime if authorized.
 CMD ["python", "-m", "src.review_web", "--host", "0.0.0.0", "--mechanics"]
