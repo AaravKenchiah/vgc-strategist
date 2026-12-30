@@ -80,8 +80,8 @@ Environment variables:
 
 ## Security and privacy (read before widening access)
 
-1. **Loopback mode has no authentication** — only publish it on a trusted local network. Externally named HTTPS staging requires a strong secret and HTTP Basic authentication. Local clients can POST replays (up to **8 MiB** per request). External HTTPS staging accepts only the exact bundled synthetic log with a valid perspective and no additional fields; team validation is refused. It cannot serve model artifacts or a local sprite pack. Uploads are processed in memory only and are not written to disk by the server. A host or proxy still receives bytes for rejected requests; this is not a guarantee of transport privacy.
-   The upload form explicitly identifies server-side processing of replay and team text. Saved team profiles remain browser-local, but preview and analysis sends team text to the server. The server-rendered preview hides replay upload, team and artwork inputs, and provides only the synthetic example. Do not submit private data; privacy, asset and hosting clearance remain separate release gates.
+1. **Loopback mode has no authentication** — only publish it on a trusted local network. Externally named HTTPS staging requires a strong secret and HTTP Basic authentication. Local clients can POST replays (up to **8 MiB** per request). Ordinary external HTTPS staging accepts only the exact bundled synthetic log with a valid perspective and no additional fields; team validation is refused. It cannot serve model artifacts or a local sprite pack. The explicit, owner-only Tailscale Serve mode below is the sole opt-in exception. Uploads are processed in memory only and are not written to disk by the server. A host or proxy still receives bytes for rejected requests; this is not a guarantee of transport privacy.
+   The upload form explicitly identifies server-side processing of replay and team text. Saved team profiles remain browser-local, but preview and analysis sends team text to the server. The server-rendered preview hides replay upload, team and artwork inputs, and provides only the synthetic example. Never submit private data to the synthetic hosted preview. The private Serve mode may accept local-authorized uploads only after the actual owner-only deployment gate below passes; privacy, asset and hosting clearance remain separate release gates.
 2. **Trusted Host/Origin** — default loopback binding auto-configures `127.0.0.1:PORT` and `http://127.0.0.1:PORT`. Container binds on `0.0.0.0` **keep** the gate: set `VGC_TRUSTED_HOST` / `VGC_TRUSTED_ORIGIN` to the **published** loopback port (see `compose.review.yaml`). Wildcards, remote bypass flags and absent non-loopback trusted config are rejected. Absent `Origin` is allowed only when `Host` already matches. Use a private network, VPN or authenticated reverse proxy for staging — not public exposure.
 3. **Bounded single-user server** — at most eight accepted connection workers; excess sockets close before auth (client/proxy may report a connection error). One POST may read, decode, analyze and respond at a time across replay review and team validation. Authorized concurrent POSTs receive `503` with `Retry-After: 1`; retry after the prior upload finishes. Missing lengths, duplicate/malformed lengths and any Transfer-Encoding are rejected before reading; the 8 MiB limit and ten-second socket inactivity timeout remain. Each connection has a 15-second total monotonic request-line/header read deadline and each admitted body has a separate 30-second total read deadline (not extended by trickle traffic). Expired header reads close the socket; expired body reads return a generic 408 when possible and release the POST permit. The JSON request and any embedded replay JSON accept at most 4,096 scanned string/structural tokens and 16 levels of container nesting before materializing JSON; replay content inside strings does not count toward these limits. The web entry point additionally rejects logs over 10,000 lines, 16,384 chars per line, 200 turn markers, 1,000 move markers or 128 distinct move/item/ability reveals (including raw split branches). Mechanics retains its existing 100-turn cap, 24 move-snapshots per turn and 12-second subprocess timeout. These are read deadlines only, not a hard total CPU/analysis deadline or a per-client rate limit. HTML extraction, large replay processing, response writes and worst-supported mechanics workloads still require dedicated abuse/footprint testing before public use; the existing Node timeout does not preempt Python analysis.
 4. **CSP** — restrictive policy remains; uploaded HTML is never executed in the browser (inert log extraction server-side).
@@ -144,3 +144,80 @@ Conditional configuration, only after the deploy gates:
 Alternative: [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) on an awake
 developer host provides private tailnet access, with a [free personal plan](https://tailscale.com/pricing?plan=personal).
 It is not cloud-first and requires the host to stay awake. Do not enable Funnel.
+
+## Private Mac hosting: owner-only Tailscale Serve (not Funnel)
+
+This is the full local review app accessed through the owner's tailnet, not
+the synthetic-only public-host preview. The Mac must be awake, running the
+app and signed into the same personal tailnet as the phone. No new paid
+hosting is required. Do not expose the service through Funnel, router port
+forwarding, shared devices, LAN listeners, or arbitrary reverse proxies.
+
+[Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) injects
+authenticated identity headers and removes client-supplied versions. Funnel
+and tagged-device requests lack these identities; shared-device users may
+have them. The backend trusts this boundary only on exact IPv4 loopback
+(`127.0.0.1`), with an exact HTTPS `device.tailnet.ts.net` authority,
+a single matching `Tailscale-User-Login` for the owner's ASCII login, and a
+separate strong Basic password. Local Mac processes are inherently trusted.
+All routes, including health, static assets, model-backed review, team
+validation and local sprites, require both credentials in this mode.
+The existing native loopback and synthetic-only hosted modes are unchanged.
+
+### Local preparation and start
+
+1. On the Mac and phone, use the same owner account and verify the tailnet's
+   access policy permits **only the owner's approved devices** to reach the
+   Mac's Serve HTTPS endpoint. Verify the Mac is not shared, no Funnel is
+   configured for this service, and Serve/HTTPS certificates are enabled
+   with the owner's approval. Review the actual assigned MagicDNS device
+   name and exact login in the Tailscale client; never invent either.
+2. Install pinned local mechanics dependencies:
+   `npm ci --prefix mechanics --ignore-scripts --no-audit --no-fund`.
+   Use the verified existing local model and sprite files; never upload
+   artifacts or copy them to a cloud service.
+3. Set the following environment variables locally via a secure mechanism
+   (do not put secrets or the owner login in command history, repo, .env,
+   shell profile, chat or logs):
+   - `VGC_TRUSTED_HOST`: exact assigned `device.tailnet.ts.net`;
+   - `VGC_TRUSTED_ORIGIN`: matching `https://device.tailnet.ts.net`;
+   - `VGC_TAILSCALE_OWNER_LOGIN`: the exact owner login from Tailscale;
+   - `VGC_STAGING_PASSWORD`: unique random 24–128 printable ASCII
+     characters; Basic username is `review`.
+
+   Run in the verified local checkout. Include both local model flags only
+   when those trusted files exist and are compatible:
+   ```bash
+   python3 -m src.review_web --private-serve --host 127.0.0.1 --port 8000 --mechanics \
+     --model data/processed/review-model-extended-v1.json \
+     --bo1-model data/processed/bo1-pilot/review-model-bo1-v1.json
+   ```
+   For mechanics-only preview, omit the two model flags. Existing
+   authorized local sprite pack lookup is retained. The explicit Serve
+   mode does not accept a public bind or ordinary HTTP origin. Ordinary
+   `src.launch_review` remains loopback-native, not the Serve launcher.
+4. After the above checks and start, use the installed Tailscale CLI's
+   current Serve instructions. The documented foreground command is
+   `tailscale serve 8000` (proxy target must be `http://127.0.0.1:8000`).
+   Keep the app and Serve running and inspect `tailscale serve status`.
+   Verify the service says it is tailnet-only, not public; inspect Funnel
+   status and do not change other services or policies without approval.
+   If the CLI/HTTPS setup differs, stop and inspect official documentation.
+5. **Actual release gate before any private upload:** independently verify
+   actual listener is loopback-only; phone opens the exact HTTPS URL with
+   normal certificate validation; unauthorized or disconnected client has
+   no access, missing/wrong login or password is denied; correct owner's
+   authenticated phone loads UI and its assets, and synthetic replay
+   playback, both perspectives, team import and any authorized sprite/model
+   behavior work. Confirm the Serve edge supplies the original Host and
+   exact owner identity and doesn't leak credential or request data in logs.
+   A failure is a blocker, not a reason to loosen the Host or identity gate.
+   The public `--staging-acceptance` probe intentionally does not apply
+   to this full private mode: the actual owner must access through Serve,
+   never fake its header from a remote client.
+
+To roll back, stop this foreground Serve command and the review process;
+verify the route is gone and unset the private configuration. Do not reset
+unrelated Serve services. Keep the app local-only if the access boundary,
+asset permissions or phone connection cannot be verified. The January 12+
+offline model evaluation remains separate.

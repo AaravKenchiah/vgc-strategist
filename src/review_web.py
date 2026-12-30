@@ -94,9 +94,12 @@ class BoundedReviewServer(ThreadingHTTPServer):
     """Reject excess sockets before ThreadingMixIn creates a worker."""
     request_queue_size = MAX_CONNECTIONS
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, server_address, RequestHandlerClass, *args, **kwargs):
+        if (getattr(RequestHandlerClass, "_private_serve", False)
+                and server_address[0] != "127.0.0.1"):
+            raise ValueError("Private Serve requires an exact IPv4 loopback bind.")
         self._connections = threading.BoundedSemaphore(MAX_CONNECTIONS)
-        super().__init__(*args, **kwargs)
+        super().__init__(server_address, RequestHandlerClass, *args, **kwargs)
 
     def handle_error(self, request, client_address):
         # Exception traces can contain request-derived data or client addresses.
@@ -286,6 +289,51 @@ def request_authorized(headers, trusted_host: str, trusted_origin: str) -> bool:
         return False
 
 
+def validate_private_serve(bind_host: str, origin: str, owner_login: str,
+                           credential: bytes | None) -> bytes:
+    """Explicit owner-only Tailscale Serve mode; ordinary HTTPS stays synthetic.
+
+    Serve injects identity headers after removing incoming client values.
+    The only trust boundary for these headers is a loopback-only upstream.
+    Local processes are inherently trusted. Tagged/Funnel traffic lacks identity.
+    """
+    if bind_host != "127.0.0.1":
+        raise ValueError("Private Serve requires an exact IPv4 loopback bind.")
+    parsed = urlparse(normalize_trusted_origin(origin))
+    # Standard MagicDNS device + tailnet + ts.net, HTTPS default port only.
+    if (parsed.scheme != "https" or parsed.port != 443
+            or not re.fullmatch(r"[^.]+\.[^.]+\.ts\.net", parsed.hostname or "")):
+        raise ValueError("Private Serve requires an exact HTTPS device.tailnet.ts.net origin.")
+    try:
+        if not credential or not credential.startswith(b"Basic "):
+            raise ValueError
+        decoded = base64.b64decode(credential[6:], validate=True).decode("ascii")
+        if not decoded.startswith("review:") or staging_credential(origin, decoded[7:]) != credential:
+            raise ValueError
+    except (ValueError, UnicodeError, TypeError):
+        raise ValueError("Private Serve requires a strong staging password.") from None
+    # Explicit ASCII email-form login, not a display name, group, wildcard or list.
+    if (not isinstance(owner_login, str) or len(owner_login) > 254
+            or not re.fullmatch(r"[A-Za-z0-9.!#$%&'+/=?^_`{|}~-]{1,64}@[A-Za-z0-9.-]+", owner_login)):
+        raise ValueError("Private Serve requires an exact ASCII owner login.")
+    domain = owner_login.rsplit("@", 1)[1]
+    if "." not in domain:
+        raise ValueError("Private Serve requires an exact ASCII owner login.")
+    try:
+        validate_trusted_host(domain, 443)
+    except ValueError:
+        raise ValueError("Private Serve requires an exact ASCII owner login.") from None
+    return owner_login.encode("ascii")
+
+
+def serve_identity_authorized(headers, expected: bytes) -> bool:
+    try:
+        login = single_header(headers, "Tailscale-User-Login")
+        return login is not None and hmac.compare_digest(login.encode("ascii"), expected)
+    except (ValueError, UnicodeError):
+        return False
+
+
 def unique_preview_fields(pairs):
     """Reject hidden duplicate JSON fields even if the final value is allowed."""
     result = {}
@@ -298,7 +346,7 @@ def unique_preview_fields(pairs):
 
 def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
             trusted_host: str | None = None, trusted_origin: str | None = None,
-            staging_auth: bytes | None = None):
+            staging_auth: bytes | None = None, private_serve_owner: str | None = None):
     if bool(trusted_host) != bool(trusted_origin):
         raise ValueError("Trusted Host and Origin must be configured together.")
     if trusted_origin:
@@ -311,7 +359,11 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
         raise ValueError("Remote preview requires HTTPS.")
     if external and staging_auth is None:
         raise ValueError("Remote staging handler requires authentication.")
-    synthetic_preview = external or staging_auth is not None
+    private_serve = private_serve_owner is not None
+    expected_login = (validate_private_serve("127.0.0.1", trusted_origin or "",
+                                             private_serve_owner, staging_auth)
+                      if private_serve else None)
+    synthetic_preview = (external or staging_auth is not None) and not private_serve
     if synthetic_preview and (model is not None or bo1_model is not None):
         raise ValueError("Synthetic staging does not serve model artifacts.")
     demo = (WEB / "demo.log").read_text(encoding="utf-8") if synthetic_preview else None
@@ -326,6 +378,7 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
     pack = (SpritePack() if synthetic_preview else
             sprite_pack if isinstance(sprite_pack, SpritePack) else SpritePack(sprite_pack))
     class Handler(BaseHTTPRequestHandler):
+        _private_serve = private_serve
         _fixed_trusted_host = trusted_host
         _fixed_trusted_origin = trusted_origin
 
@@ -382,6 +435,14 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
             self.send_bytes(status, json.dumps(result, allow_nan=False).encode(), "application/json")
 
         def staging_allowed(self):
+            if private_serve:
+                # Defense in depth for callers constructing a generic server.
+                # Only the local Serve proxy may supply a trusted identity.
+                if (self.server.server_address[0] != "127.0.0.1"
+                        or self.client_address[0] != "127.0.0.1"
+                        or not serve_identity_authorized(self.headers, expected_login)):
+                    self.send_json(403, {"error": "Private access only."})
+                    return False
             if credentials_authorized(self.headers, staging_auth):
                 return True
             self.send_bytes(401, b'{"error":"Authentication required."}', "application/json",
@@ -391,10 +452,12 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
         def do_GET(self):
             if not self.authorized():
                 return self.send_json(403, {"error": "Local access only."})
-            if self.path == "/api/health":
+            if self.path == "/api/health" and not private_serve:
                 return self.send_json(200, {"status": "ok"})
             if not self.staging_allowed():
                 return
+            if self.path == "/api/health":
+                return self.send_json(200, {"status": "ok"})
             if self.path == "/api/sprites":
                 return self.send_json(200, pack.manifest())
             sprite = SPRITE_ROUTE.fullmatch(self.path)
@@ -489,14 +552,19 @@ def main():
                         help="Exact Host header clients must send (default: 127.0.0.1:PORT on loopback bind)")
     parser.add_argument("--trusted-origin", default=os.environ.get("VGC_TRUSTED_ORIGIN"),
                         help="Exact Origin for browser POSTs (default: http://127.0.0.1:PORT on loopback bind)")
+    parser.add_argument("--private-serve", action="store_true",
+                        help="Explicit owner-only Tailscale Serve via exact loopback bind and HTTPS origin")
     args = parser.parse_args()
     try:
         trusted_host, trusted_origin, bind_non_loopback = resolve_trusted_access(
             args.host, args.port, args.trusted_host, args.trusted_origin)
         credential = staging_credential(trusted_origin, os.environ.get("VGC_STAGING_PASSWORD"))
+        owner = os.environ.get("VGC_TAILSCALE_OWNER_LOGIN", "") if args.private_serve else None
+        if args.private_serve:
+            validate_private_serve(args.host, trusted_origin, owner, credential)
     except ValueError as exc:
         parser.error(str(exc))
-    if credential is not None and (args.model or args.bo1_model):
+    if credential is not None and not args.private_serve and (args.model or args.bo1_model):
         parser.error("Synthetic staging does not serve model artifacts.")
     model = validate_model(json.loads(args.model.read_text())) if args.model else None
     bo1_model = validate_model(json.loads(args.bo1_model.read_text())) if args.bo1_model else None
@@ -507,11 +575,16 @@ def main():
     with BoundedReviewServer((args.host, args.port),
                              handler(model, bo1_model, args.mechanics, sprite_pack=args.sprite_pack,
                                      trusted_host=trusted_host, trusted_origin=trusted_origin,
-                                     staging_auth=credential)) as http:
-        scope = "loopback defaults" if not bind_non_loopback else "explicit trusted Host/Origin"
+                                     staging_auth=credential, private_serve_owner=owner)) as http:
+        scope = ("private Serve" if args.private_serve else
+                 "loopback defaults" if not bind_non_loopback else "explicit trusted Host/Origin")
         print(f"Replay review: http://{args.host}:{http.server_port} ({scope})", flush=True)
-        print(f"Trusted Host: {trusted_host}", flush=True)
-        print(f"Trusted Origin: {trusted_origin}", flush=True)
+        if not args.private_serve:
+            print(f"Trusted Host: {trusted_host}", flush=True)
+            print(f"Trusted Origin: {trusted_origin}", flush=True)
+        if args.private_serve:
+            print("Private Serve requires an owner-only tailnet, HTTPS, and no Funnel. "
+                  "Verify the actual proxy boundary before private uploads.", flush=True)
         if bind_non_loopback:
             print("Warning: staging only; bounded concurrency, no per-client rate limits or production hardening. "
                   "Use loopback publish or trusted HTTPS proxy; never enable unauthenticated public access.",
