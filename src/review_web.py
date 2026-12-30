@@ -1,5 +1,7 @@
 """Loopback-first replay review app; no uploads saved, no cloud calls."""
 import argparse
+import base64
+import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -54,35 +56,62 @@ def single_header(headers, name: str) -> str | None:
     return value
 
 
-def validate_trusted_host(value: str) -> str:
-    if not value or "://" in value or "/" in value or " " in value:
-        raise ValueError("Trusted host must be host:port without a scheme or path.")
-    host, sep, port = value.rpartition(":")
-    if not sep or not host or not port.isdigit() or int(port) < 1 or int(port) > 65535:
-        raise ValueError("Trusted host must be host:port.")
+def validate_trusted_host(value: str, default_port: int | None = None) -> str:
+    """Canonicalize an exact ASCII DNS/IPv4 authority, without wildcards."""
+    match = re.fullmatch(
+        r"([A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?)(?::([0-9]{1,5}))?", value or "")
+    if not match:
+        raise ValueError("Trusted host must be an exact DNS name or IPv4 address.")
+    host, supplied_port = match.groups()
+    if len(host) > 253 or any(not label or len(label) > 63 or label[0] == "-" or label[-1] == "-"
+                             for label in host.split(".")):
+        raise ValueError("Invalid trusted host.")
+    port = int(supplied_port) if supplied_port is not None else default_port
+    if port is None or not 1 <= port <= 65535:
+        raise ValueError("Trusted host requires a valid port or origin scheme.")
     return f"{host.lower()}:{port}"
 
 
 def normalize_trusted_origin(value: str) -> str:
-    parsed = urlparse(value)
-    if parsed.scheme not in ("http", "https"):
-        raise ValueError("Trusted origin must use http or https.")
-    if parsed.username or parsed.password or parsed.params or parsed.path not in ("", None) or parsed.query or parsed.fragment:
-        raise ValueError("Trusted origin must not include a path, query, or credentials.")
-    if not parsed.hostname:
-        raise ValueError("Trusted origin must include a host.")
-    host = parsed.hostname.lower()
-    port = parsed.port
-    if port is None:
-        port = 443 if parsed.scheme == "https" else 80
-    return f"{parsed.scheme}://{host}:{port}"
+    match = re.fullmatch(r"(https?)://([^/?#\s]+)", value or "")
+    if not match:
+        raise ValueError("Trusted origin must be http(s) with an exact authority only.")
+    scheme, authority = match.groups()
+    canonical = validate_trusted_host(authority, 443 if scheme == "https" else 80)
+    return f"{scheme}://{canonical}"
 
 
 def origin_host_port(origin: str) -> str:
-    parsed = urlparse(origin)
-    host = (parsed.hostname or "").lower()
-    port = parsed.port or (443 if parsed.scheme == "https" else 80)
-    return f"{host}:{port}"
+    return normalize_trusted_origin(origin).split("://", 1)[1]
+
+
+def origin_default_port(origin: str) -> int:
+    return 443 if origin.startswith("https://") else 80
+
+
+def staging_credential(origin: str, password: str | None) -> bytes | None:
+    """Require a user-supplied secret for externally named HTTPS staging."""
+    parsed = urlparse(normalize_trusted_origin(origin))
+    external = parsed.hostname not in LOOPBACK_HOSTS
+    if external and parsed.scheme != "https":
+        raise ValueError("Remote staging requires an HTTPS origin behind trusted TLS termination.")
+    if not password and not external:
+        return None
+    if not password or not re.fullmatch(r"[!-~]{24,128}", password):
+        raise ValueError("Remote staging requires a strong 24–128 character VGC_STAGING_PASSWORD.")
+    if parsed.scheme != "https":
+        raise ValueError("Staging credentials require an HTTPS origin.")
+    return b"Basic " + base64.b64encode(("review:" + password).encode("ascii"))
+
+
+def credentials_authorized(headers, credential: bytes | None) -> bool:
+    if credential is None:
+        return True
+    try:
+        authorization = single_header(headers, "Authorization")
+        return authorization is not None and hmac.compare_digest(authorization.encode("ascii"), credential)
+    except (ValueError, UnicodeError):
+        return False
 
 
 def resolve_trusted_access(bind_host: str, port: int, trusted_host: str | None, trusted_origin: str | None):
@@ -92,8 +121,8 @@ def resolve_trusted_access(bind_host: str, port: int, trusted_host: str | None, 
             "Non-loopback bind requires explicit --trusted-host and --trusted-origin "
             "(or VGC_TRUSTED_HOST and VGC_TRUSTED_ORIGIN)."
         )
-    host_hdr = validate_trusted_host(trusted_host or f"127.0.0.1:{port}")
     origin = normalize_trusted_origin(trusted_origin or f"http://127.0.0.1:{port}")
+    host_hdr = validate_trusted_host(trusted_host or f"127.0.0.1:{port}", origin_default_port(origin))
     if origin_host_port(origin) != host_hdr:
         raise ValueError("Trusted origin host/port must match trusted Host.")
     return host_hdr, origin, bind_non_loopback
@@ -104,7 +133,7 @@ def request_authorized(headers, trusted_host: str, trusted_origin: str) -> bool:
         host = single_header(headers, "Host")
         if host is None:
             return False
-        if validate_trusted_host(host) != trusted_host:
+        if validate_trusted_host(host, origin_default_port(trusted_origin)) != trusted_host:
             return False
         if hasattr(headers, "get_all"):
             origins = headers.get_all("Origin") or []
@@ -127,7 +156,10 @@ def request_authorized(headers, trusted_host: str, trusted_origin: str) -> bool:
 
 
 def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
-            trusted_host: str | None = None, trusted_origin: str | None = None):
+            trusted_host: str | None = None, trusted_origin: str | None = None,
+            staging_auth: bytes | None = None):
+    if trusted_origin and urlparse(normalize_trusted_origin(trusted_origin)).hostname not in LOOPBACK_HOSTS and staging_auth is None:
+        raise ValueError("Remote staging handler requires authentication.")
     pack = sprite_pack if isinstance(sprite_pack, SpritePack) else SpritePack(sprite_pack)
     class Handler(BaseHTTPRequestHandler):
         _fixed_trusted_host = trusted_host
@@ -146,13 +178,14 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
             port = self.server.server_port
             host_hdr = self._fixed_trusted_host or f"127.0.0.1:{port}"
             origin = self._fixed_trusted_origin or f"http://127.0.0.1:{port}"
-            return validate_trusted_host(host_hdr), normalize_trusted_origin(origin)
+            origin = normalize_trusted_origin(origin)
+            return validate_trusted_host(host_hdr, origin_default_port(origin)), origin
 
         def authorized(self):
             host_hdr, origin = self.trusted_pair()
             return request_authorized(self.headers, host_hdr, origin)
 
-        def send_bytes(self, status, body, mime):
+        def send_bytes(self, status, body, mime, extra_headers=None):
             self.send_response(status)
             self.send_header("Content-Type", mime)
             self.send_header("Content-Length", str(len(body)))
@@ -160,17 +193,28 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+            for header, value in (extra_headers or {}).items():
+                self.send_header(header, value)
             self.end_headers()
             self.wfile.write(body)
 
         def send_json(self, status, result):
             self.send_bytes(status, json.dumps(result, allow_nan=False).encode(), "application/json")
 
+        def staging_allowed(self):
+            if credentials_authorized(self.headers, staging_auth):
+                return True
+            self.send_bytes(401, b'{"error":"Authentication required."}', "application/json",
+                            {"WWW-Authenticate": 'Basic realm="VGC private staging", charset="UTF-8"'})
+            return False
+
         def do_GET(self):
             if not self.authorized():
                 return self.send_json(403, {"error": "Local access only."})
             if self.path == "/api/health":
                 return self.send_json(200, {"status": "ok"})
+            if not self.staging_allowed():
+                return
             if self.path == "/api/sprites":
                 return self.send_json(200, pack.manifest())
             sprite = SPRITE_ROUTE.fullmatch(self.path)
@@ -188,6 +232,8 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
         def do_POST(self):
             if not self.authorized():
                 return self.send_json(403, {"error": "Local access only."})
+            if not self.staging_allowed():
+                return
             if self.path not in ("/api/review", "/api/team"):
                 return self.send_json(404, {"error": "Not found."})
             if self.headers.get_content_type() != "application/json" or self.headers.get("Transfer-Encoding"):
@@ -244,18 +290,20 @@ def main():
     try:
         trusted_host, trusted_origin, bind_non_loopback = resolve_trusted_access(
             args.host, args.port, args.trusted_host, args.trusted_origin)
+        credential = staging_credential(trusted_origin, os.environ.get("VGC_STAGING_PASSWORD"))
     except ValueError as exc:
         parser.error(str(exc))
     with ThreadingHTTPServer((args.host, args.port),
                              handler(model, bo1_model, args.mechanics, sprite_pack=args.sprite_pack,
-                                     trusted_host=trusted_host, trusted_origin=trusted_origin)) as http:
+                                     trusted_host=trusted_host, trusted_origin=trusted_origin,
+                                     staging_auth=credential)) as http:
         scope = "loopback defaults" if not bind_non_loopback else "explicit trusted Host/Origin"
         print(f"Replay review: http://{args.host}:{http.server_port} ({scope})", flush=True)
         print(f"Trusted Host: {trusted_host}", flush=True)
         print(f"Trusted Origin: {trusted_origin}", flush=True)
         if bind_non_loopback:
-            print("Warning: binding on all interfaces; no authentication, rate limits or persistence controls. "
-                  "Use loopback publish, VPN or an authorized reverse proxy for staging — not public exposure.",
+            print("Warning: staging only; no rate limits or production hardening. "
+                  "Use loopback publish or trusted HTTPS proxy; never enable unauthenticated public access.",
                   flush=True)
         http.serve_forever()
 
