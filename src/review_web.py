@@ -44,7 +44,7 @@ def analyze(payload, model, bo1_model=None, mechanics=False):
 
 def single_header(headers, name: str) -> str | None:
     if hasattr(headers, "get_all"):
-        values = headers.get_all(name)
+        values = headers.get_all(name) or []
         if len(values) > 1:
             raise ValueError(f"ambiguous {name}")
         return values[0] if values else None

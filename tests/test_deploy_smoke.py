@@ -19,7 +19,7 @@ class _Headers:
 
     def get_all(self, name):
         value = self._items.get(name.lower())
-        return [value] if value is not None else []
+        return [value] if value is not None else None
 
 
 class DeploySmokeTests(unittest.TestCase):
@@ -111,6 +111,20 @@ class ContainerBindSecurityTests(unittest.TestCase):
             403,
         )
         self.assertEqual(self.request("/api/health", headers={"Host": "attacker.invalid"})[0], 403)
+
+    def test_missing_and_duplicate_host_rejected(self):
+        for values in ([], [self.trusted_host, self.trusted_host]):
+            c = HTTPConnection("127.0.0.1", self.conn_port, timeout=5)
+            try:
+                c.putrequest("GET", "/api/health", skip_host=True)
+                for value in values:
+                    c.putheader("Host", value)
+                c.endheaders()
+                response = c.getresponse()
+                self.assertEqual(response.status, 403)
+                response.read()
+            finally:
+                c.close()
 
     def test_trusted_smoke_against_simulated_publish(self):
         publish = "http://127.0.0.1:18080"

@@ -137,14 +137,33 @@ test("incomplete persistent context retains candidates but withholds conditional
   }
 });
 test("opponent-only spread move appears once for all targets; allied-target spread withheld",()=>{
-  const ss={...sheets,p1:[{...sheets.p1[0],moves:["Rock Slide","Hyper Voice","Surf","Snarl"]}]};
+  const ss={...sheets,p1:[{...sheets.p1[0],moves:["Rock Slide","Hyper Voice","Surf"]}]};
   const r=buildActionEvidence(turn(1,board),ss,new Map(),"p1");
   const attacks=actions(r,"p1a","attack");
   assert.equal(attacks.length,2);
   assert.ok(attacks.every(a=>a.status==="conditional"&&a.target_slot===undefined));
   assert.ok(attacks.every(a=>JSON.stringify(a.target_slots)===JSON.stringify(["p2a","p2b"])));
   assert.ok(attacks.find(a=>a.move==="Rock Slide").reasons.some(x=>x.includes("no-secondary-effect")));
-  assert.deepEqual(actor(r,"p1a").unsupported_moves.map(m=>m.move).sort(),["Snarl","Surf"]);
+  assert.deepEqual(actor(r,"p1a").unsupported_moves.map(m=>m.move).sort(),["Surf"]);
+});
+test("guaranteed stat-drop spread moves stay outside the joint allowlist",()=>{
+  const ss={...sheets,p1:[{...sheets.p1[0],moves:["Snarl","Electroweb","Protect"]}]};
+  const r=buildActionEvidence(turn(1,board),ss,new Map(),"p1");
+  assert.equal(actions(r,"p1a","attack").length,0);
+  assert.deepEqual(actor(r,"p1a").unsupported_moves.map(m=>m.move).sort(),["Electroweb","Snarl"]);
+});
+test("Aura Sphere is a fixed direct joint candidate without optional secondary branches",()=>{
+  const ss={...sheets,p1:[{...sheets.p1[0],moves:["Aura Sphere","Protect"]}]};
+  const r=buildActionEvidence(turn(1,board),ss,new Map(),"p1");
+  const aura=actions(r,"p1a","attack").find(a=>a.move==="Aura Sphere");
+  assert.equal(aura?.status,"conditional");
+  assert.ok(!aura?.reasons.some(x=>x.includes("no-secondary-effect")));
+});
+test("allied-target spread moves remain outside the opponent-only allowlist",()=>{
+  const ss={...sheets,p1:[{...sheets.p1[0],moves:["Bulldoze","Protect"]}]};
+  const r=buildActionEvidence(turn(1,board),ss,new Map(),"p1");
+  assert.deepEqual(actor(r,"p1a").unsupported_moves.map(m=>m.move),["Bulldoze"]);
+  assert.equal(actions(r,"p1a","attack").length,0);
 });
 test("Fake Out opening-turn candidate requires source and withholds uncertain later entry age",()=>{
   const ss={...sheets,p1:[{...sheets.p1[0],moves:["Fake Out","Protect","Head Smash"]}]};

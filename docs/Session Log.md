@@ -682,3 +682,15 @@ updated: 2026-12-25
 - Added hostile Host/Origin negative tests and simulated publish smoke tests.
   Jan 4 staging remains private (loopback/VPN/proxy only); Jan 11/Jan 12+
   gates unchanged.
+
+## December 30 — Snarl QA correction: Aura Sphere fixed direct
+
+- Removed **Snarl** from replay joint allowlists after mechanics QA: successful
+  hits guarantee −1 Sp. Atk, which the engine cannot model without same-turn stat
+  propagation; the prior no-secondary branch was invalid. Added **Aura Sphere**
+  to the fixed direct set (pinned Champions 80 BP special).
+- Negative regression: Snarl and Electroweb stay unsupported; prefix-invariance
+  integration fixtures unchanged. Private historical checkpoints unavailable;
+  audit coverage not remeasured. See [[Decision Coverage Audit]].
+
+- Independent QA also rejects missing/duplicate Host headers and confirms the container's configured health probe uses the host-facing trusted Host.

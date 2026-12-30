@@ -3,7 +3,7 @@
 // interval sandbox keeps its own stricter allowlist. Optional secondary
 // effects are conditioned on *not* triggering, not silently simulated.
 const {DIRECT}=require("./alternatives.cjs");
-const FIXED=new Set(["kowtowcleave","dragonpulse","sacredsword","smartstrike","highhorsepower","stoneedge"]);
+const FIXED=new Set(["kowtowcleave","dragonpulse","sacredsword","smartstrike","highhorsepower","stoneedge","aurasphere"]);
 const NO_SECONDARY=new Set(["moonblast","earthpower","shadowball","psychic","thunderbolt","icebeam","flamethrower",
   "energyball","sludgebomb","playrough","liquidation","icepunch","firepunch","thunderpunch",
   "flashcannon","scald","poisonjab","ironhead","darkpulse","focusblast"]);

@@ -45,7 +45,7 @@ jobs:
             -e VGC_TRUSTED_ORIGIN=http://127.0.0.1:18080 \
             vgc-review:ci
           for i in $(seq 1 30); do
-            if curl -fsS -H "Host: 127.0.0.1:18080" http://127.0.0.1:18080/api/health | grep -q '"status"'; then
+            if [ "$(docker inspect -f '{{.State.Health.Status}}' vgc-review-ci)" = healthy ] && curl -fsS -H "Host: 127.0.0.1:18080" http://127.0.0.1:18080/api/health | grep -q '"status"'; then
               exit 0
             fi
             sleep 2
