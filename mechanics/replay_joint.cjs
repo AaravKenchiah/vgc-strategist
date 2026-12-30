@@ -2,7 +2,7 @@
 // Bounded, pre-turn-only neutral replay scenarios; not actual legal decisions.
 const {Pokemon,Move,Field,calculate,toID}=require("@smogon/calc");
 const {gen}=require("./review_catalog.cjs");
-const {JOINT_DIRECT,NEUTRAL_DIRECT,JOINT_SPREAD,MISS,SPREAD_MISS,RAIN_ACCURATE}=require("./replay_moves.cjs");
+const {JOINT_DIRECT,NEUTRAL_DIRECT,JOINT_SPREAD,JOINT_SPREAD_SPA_DROP,MAX_SNARL_SPA_DROPS_PER_TURN,MISS,SPREAD_MISS,RAIN_ACCURATE}=require("./replay_moves.cjs");
 const {compareJointActions,MODE:ENGINE_MODE,LIMITS}=require("./joint_actions.cjs");
 const {selectBudgetedProfiles}=require("./profile_selection.cjs");
 const MODE="replay-neutral-joint-v1";
@@ -21,7 +21,7 @@ const ASSUMPTIONS=Object.freeze([
   "Each observed HP fraction is rounded to hypothetical maximum HP (minimum one HP for a living actor). These are assumed integers, not exact replay HP or actual set calculations.",
   "Only supported attacks, Protect, neutral Feint, verified first-entry Fake Out, Helping Hand, neutral Tailwind, Wide Guard, Quick Guard and narrow reserve switches from conditional pre-turn evidence are included; PP, move legality and new Mega Evolution choices are not reconstructed. A narrow hypothetical switch is considered only for a previously observed living reserve with stable identity, known displayed HP and last known supported status.",
   "Uses observed standard stat stages, ordinary weather, one recorded terrain, supported screens, Tailwind and Trick Room. Damage and grounded terrain interactions use neutral species typing and no ability/item. Grassy Glide uses +1 priority only with recorded Grassy Terrain and grounded neutral typing, and requires agreement with known pre-turn priority evidence. Other recorded field effects, incomplete persistent-effect context, sleep and freeze are withheld. Recorded paralysis halves neutral effective speed and each attempted move can either fail to execute due to paralysis or proceed, without odds. Hidden effects remain unknown.",
-  "Fixed single-target and opponent-only spread attacks use discrete normal and critical rolls. Named inaccurate attacks include a no-damage miss branch (Blizzard except in recorded snow/hail, Thunder and Hurricane except in recorded rain); other attacks assume connection. Moves with optional secondary effects are conditioned on NO proc (including no flinch, status, or stat changes). Secondary-trigger outcomes are NOT evaluated. Protect may succeed or fail. No likelihood is supplied.",
+  "Fixed single-target and opponent-only spread attacks use discrete normal and critical rolls. Named inaccurate attacks include a no-damage miss branch (Blizzard except in recorded snow/hail, Thunder and Hurricane except in recorded rain); other attacks assume connection. Moves with optional secondary effects are conditioned on NO proc (including no flinch, status, or other stat changes). Allowlisted Snarl guarantees one lower SpA stage on each positively hit opposing recipient this turn, capped at two cumulative Snarl drops per recipient; same-turn special damage selects pinned calculator rolls for the attacker's current stage after earlier Snarls in the schedule. Physical attacks ignore in-turn SpA changes. Electroweb and other guaranteed non-SpA effects remain excluded. Secondary-trigger outcomes are NOT evaluated. Protect may succeed or fail. No likelihood is supplied.",
   "Fake Out requires pre-turn move evidence and a verified first-action entry (observed living opening actor or narrowly verified prior-turn replacement). Its positive hit on a living unprotected target causes flinch in this neutral scenario; flinch prevents only a later action this turn. Abilities/items that prevent flinch are not included. Other later entry eligibility is not inferred. Helping Hand targets a distinct living ally and increases only its later attack in this turn under neutral assumptions. Boosted rolls are separately calculated using the pinned calculator; no effect on Protect, a switch, or another Helping Hand. Neutral Tailwind dynamically doubles effective speed before paralysis rounding for the remaining actions in its side this turn; it does not stack. Exact speeds, priority brackets, Trick Room and interrupted setup branches are required. Neutral Wide Guard at +3 shields its whole side from supported spread damage after execution this turn; it does not block direct attacks, does not stack, and can be interrupted. Neutral Quick Guard at +3 instead shields that side from supported opposing positive-effective-priority attacks after execution, except verified neutral Feint. Ordinary attacks and support moves are unaffected by the modeled guard; activation odds are not inferred. Neutral Feint at +2 bypasses modeled Protect and Quick Guard, and a positive hit clears the target's Protect and both Quick/Wide Guard effects on the target's side for the remainder of this turn; immunity or no-hit leaves protection intact. Ordinary priority prevention still applies.",
   "Spread attacks target all living opposing occupants when the action begins, using the pinned doubles spread modifier when two are alive and single-target damage when one is alive. Protect blocks only its recipient; independent rolls/misses per recipient. No friendly fire or spread redirection.",
   "Reserve entries assume their last publicly known status and HP fraction are unchanged while benched, zero stat stages, and no hazards, trapping, entry/exit effects or interception. Attack rolls are recalculated for each possible incoming recipient.",
@@ -92,6 +92,11 @@ function outcomes(attacker,defender,move,context,spreadCount=null,helped=false){
   const distinct=[...new Set(rolls)].sort((a,b)=>a-b);
   return distinct.length<=LIMITS.rolls?distinct:null;
 }
+function spaStages(base){return [...new Set([0,1,2].map(d=>Math.max(-6,base-d)))];}
+function anySnarl(lists){
+  for(const actions of lists.values())for(const a of actions)if(id(a.move)==="snarl")return true;
+  return false;
+}
 function* product(lists,i=0,prefix=[]){
   if(i===lists.length){yield prefix;return;}
   for(const a of lists[i])yield* product(lists,i+1,[...prefix,a]);
@@ -134,7 +139,9 @@ function profileBound(p,q,board,roster){
   }).map((n,i)=>n+(board.get(actions[i].slot).paralyzed?1:0)).sort((a,b)=>b-a);
   let product=1,prefixSum=0;
   for(const n of branches){product*=n;prefixSum+=product;}
-  return orders*(prefixSum+product);
+  const snarl=actions.some(a=>a.kind==="attack"&&a.move==="Snarl");
+  const spaStates=snarl?Math.pow(MAX_SNARL_SPA_DROPS_PER_TURN+1,board.size):1;
+  return orders*spaStates*(prefixSum+product);
 }
 function workBound(own,opp,board,roster){
   let n=0;for(const p of own)for(const q of opp){n+=profileBound(p,q,board,roster);if(n>TRANSITION_CAP)return n;}
@@ -232,7 +239,7 @@ function buildReplayJoint(turn,actionEvidence,perspective,options={}){
     }
     if([...rosterById.values()].some(a=>[...rosterById.values()].filter(x=>x.side===a.side).length>4))
       return unavailable("An observed active/reserve identity exceeds the four-Pokémon battle roster.");
-    const lists=new Map();let withheldSpread=0;
+    const lists=new Map();let withheldSpread=0,withheldSnarlHelp=0;
     const possibleHelp=new Set(),incompleteHelp=new Set();
     if(!mixed)for(const actor of actionEvidence.actors){
       if(!board.has(actor.slot)||id(board.get(actor.slot).species)!==id(actor.species)||!Array.isArray(actor.actions)||actor.actions.length>128)continue;
@@ -247,7 +254,8 @@ function buildReplayJoint(turn,actionEvidence,perspective,options={}){
       for(const e of aligned[0].actions){
         if(e?.status!=="conditional"||!SOURCES.has(e.source))continue;
         const mid=id(e.move),m=gen.moves.get(mid);
-        const spread=JOINT_SPREAD.has(mid),fakeOut=mid==="fakeout",feint=mid==="feint",help=mid==="helpinghand",tailwind=mid==="tailwind",sideGuard=mid==="wideguard"||mid==="quickguard",targets=[...board.keys()].filter(k=>!k.startsWith(a.side)).sort();
+        const spreadSpa=JOINT_SPREAD_SPA_DROP.has(mid),spread=JOINT_SPREAD.has(mid)||spreadSpa,
+          fakeOut=mid==="fakeout",feint=mid==="feint",help=mid==="helpinghand",tailwind=mid==="tailwind",sideGuard=mid==="wideguard"||mid==="quickguard",targets=[...board.keys()].filter(k=>!k.startsWith(a.side)).sort();
         if(!m||((e.kind!=="protect"||mid!=="protect")&&(e.kind!=="support"||!help&&!tailwind&&!sideGuard)&&(e.kind!=="attack"||!JOINT_DIRECT.has(mid)&&!NEUTRAL_DIRECT.has(mid)&&!spread&&!fakeOut&&!feint)))continue;
         const openingFake=turn.turn===1&&e.source!=="earlier observed"&&e.opening_entry===true;
         const replacementFake=turn.turn>1&&e.first_action_entry===true&&e.entry_evidence==="recorded replacement"&&e.entry_turn===turn.turn;
@@ -286,6 +294,7 @@ function buildReplayJoint(turn,actionEvidence,perspective,options={}){
         if(e.kind==="protect"){
           actions.push({...action,success_outcomes:[true,false]});continue;
         }
+        const special=m.category==="Special";
         if(spread){
           const damage_by_target={},single_damage_by_target={},helped_damage_by_target={},helped_single_damage_by_target={};
           let complete=true;
@@ -296,7 +305,7 @@ function buildReplayJoint(turn,actionEvidence,perspective,options={}){
                 const single=outcomes(a,defender,m.name,context,1),reduced=outcomes(a,defender,m.name,context,2);
                 if(!single||!reduced){complete=false;break outer;}
                 single_damage_by_target[rid]=single;damage_by_target[rid]=reduced;
-                if(possibleHelp.has(a.slot)&&!incompleteHelp.has(a.slot)){
+                if(possibleHelp.has(a.slot)&&!incompleteHelp.has(a.slot)&&!spreadSpa){
                   try{
                     const hs=outcomes(a,defender,m.name,context,1,true),hm=outcomes(a,defender,m.name,context,2,true);
                     if(!hs||!hm)incompleteHelp.add(a.slot);
@@ -306,10 +315,29 @@ function buildReplayJoint(turn,actionEvidence,perspective,options={}){
               }
             }
           }catch{complete=false;}
+          if(spreadSpa&&possibleHelp.has(a.slot))withheldSnarlHelp++;
           // An incomplete spread candidate is never simulated. The independent
           // direct/protect/switch scenarios can still be supported.
           if(!complete){withheldSpread++;continue;}
+          let damage_by_attacker_spa;
+          if(spreadSpa&&special){
+            damage_by_attacker_spa={};
+            outer2:for(const spa of spaStages(a.boosts.spa)){
+              const spaDamage={},spaSingle={};
+              for(const rid of Object.keys(damage_by_target)){
+                const defender=rosterById.get(rid);
+                const single=outcomes({...a,boosts:{...a.boosts,spa}},defender,m.name,context,1),
+                  reduced=outcomes({...a,boosts:{...a.boosts,spa}},defender,m.name,context,2);
+                if(!single||!reduced){complete=false;break outer2;}
+                spaSingle[rid]=single;spaDamage[rid]=reduced;
+              }
+              if(!complete)break outer2;
+              damage_by_attacker_spa[spa]={damage_by_target:spaDamage,single_damage_by_target:spaSingle};
+            }
+            if(!complete||!Object.keys(damage_by_attacker_spa).length){withheldSpread++;continue;}
+          }
           actions.push({...action,target_slots:targets,damage_by_target,single_damage_by_target,
+            ...(spreadSpa&&special?{damage_by_attacker_spa}:{}),
             ...(possibleHelp.has(a.slot)&&!incompleteHelp.has(a.slot)?{helped_damage_by_target,helped_single_damage_by_target}:{})});continue;
         }
         const damage=outcomes(a,board.get(e.target_slot),m.name,context);
@@ -339,6 +367,35 @@ function buildReplayJoint(turn,actionEvidence,perspective,options={}){
         .localeCompare(y.kind==="switch"?"~"+y.entrant_id:id(y.move)+":"+(y.target_slot??"")));
       if(!actions.length)return unavailable("At least one living active Pokémon has no supported conditional attack, Protect, Helping Hand, Tailwind, Wide Guard, Quick Guard or verified reserve switch.");
       lists.set(a.slot,actions);
+    }
+    if(anySnarl(lists)){
+      for(const [slot,actions] of lists){
+        const next=[];
+        for(const act of actions){
+          if(act.kind!=="attack"||act.damage_by_attacker_spa){next.push(act);continue;}
+          const md=gen.moves.get(id(act.move));
+          if(md?.category!=="Special"){next.push(act);continue;}
+          if(possibleHelp.has(slot)&&actions.some(x=>x.kind==="support"&&id(x.move)==="helpinghand")){
+            withheldSnarlHelp++;continue;
+          }
+          const attacker=board.get(slot),damage_by_attacker_spa={};
+          let complete=true;
+          for(const spa of spaStages(attacker.boosts.spa)){
+            const perTarget={};
+            for(const rid of Object.keys(act.damage_by_target)){
+              const rolls=outcomes({...attacker,boosts:{...attacker.boosts,spa}},rosterById.get(rid),act.move,context);
+              if(!rolls){complete=false;break;}
+              perTarget[rid]=rolls;
+            }
+            if(!complete)break;
+            damage_by_attacker_spa[spa]=perTarget;
+          }
+          if(!complete)continue;
+          next.push({...act,damage_by_attacker_spa});
+        }
+        if(!next.length)return unavailable("At least one living active Pokémon has no supported conditional attack, Protect, Helping Hand, Tailwind, Wide Guard, Quick Guard or verified reserve switch.");
+        lists.set(slot,next);
+      }
     }
     // A support action cannot be compared if any supported partner attack
     // lacked a complete boosted roll set. Preserve unrelated base choices.
@@ -384,7 +441,8 @@ function buildReplayJoint(turn,actionEvidence,perspective,options={}){
     const dynamic=[...own,...other].some(p=>p.actions.some(a=>a.kind==="support"&&a.move==="Tailwind"));
     const tailwind_sides=Object.fromEntries(["p1","p2"].map(s=>[s,context.side_effects[s].includes("Tailwind")]));
     const roster=[...rosterById.values()].sort((a,b)=>a.id.localeCompare(b.id))
-      .map(({boosts,status,build,speed_with_tailwind,...a})=>({...a,...(dynamic&&a.slot!==null?{speed_with_tailwind}:{})}));
+      .map(({boosts,status,build,speed_with_tailwind,...a})=>({...a,spa_stage:boosts?.spa??0,
+        ...(dynamic&&a.slot!==null?{speed_with_tailwind}:{})}));
     const compared=compareJointActions({mode:ENGINE_MODE,fixed_effects_confirmed:true,
       perspective,trick_room:context.field_effects.includes("Trick Room"),roster,
       ...(dynamic?{tailwind_sides}:{}),own_choices:own,opponent_choices:other});

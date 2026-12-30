@@ -94,6 +94,17 @@ independently per living unprotected recipient. A prior KO can leave one
 recipient, selecting the full-power array. No friendly fire, redirection,
 secondary-proc outcomes or likelihoods are modeled.
 
+## Snarl (bounded same-turn SpA drop)
+
+**Snarl** is allowlisted separately from optional-secondary spreads. Each
+positive hit on an unprotected opposing recipient applies a guaranteed −1 Sp. Atk
+stage (up to two cumulative Snarl drops per recipient this turn). The joint engine
+tracks drops in its transition state and re-selects pinned **special** damage
+rolls by attacker Sp. Atk stage via caller-supplied `damage_by_attacker_spa`
+tables. Physical attacks ignore in-turn Sp. Atk changes. Electroweb, mixed-build
+Helping Hand + Snarl on the same special attacker, and other guaranteed
+non-SpA effects remain outside this engine.
+
 ## Opening Fake Out extension
 
 Explicit Fake Out input requires confirmed opening-entry eligibility and

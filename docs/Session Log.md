@@ -695,6 +695,17 @@ updated: 2026-12-25
 
 - Independent QA also rejects missing/duplicate Host headers and confirms the container's configured health probe uses the host-facing trusted Host.
 
+## December 30 — Bounded neutral Snarl same-turn SpA propagation
+
+- Re-enabled **Snarl** on `setup/replay-data` only: joint state tracks capped
+  Snarl drops; same-turn **special** damage uses `damage_by_attacker_spa` rolls from
+  the pinned `@smogon/calc` Champions adapter. **Electroweb** and mixed-build
+  Snarl + Helping Hand special pairs remain withheld.
+- Tests: `mechanics/joint_actions.test.cjs` (forced order + HP envelope),
+  `mechanics/replay_joint.test.cjs` (spread roll parity, Electroweb rejection),
+  `mechanics/action_evidence.test.cjs` (evidence label); full `mechanics/*.test.cjs`
+  pass (173). Python pytest unavailable in this VM; JS coverage is synthetic only.
+
 ## December 30 — authenticated staging ingress
 
 - Externally named staging origins require HTTPS termination and a privately

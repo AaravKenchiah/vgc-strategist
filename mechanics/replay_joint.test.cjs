@@ -215,10 +215,24 @@ test("Aura Sphere enables joint comparison when fixed direct damage is the only 
   assert.equal(r.available,true,r.reason);
   assert.ok(r.choices.some(c=>c.your_actions[0].move==="Aura Sphere"));
 });
-test("Snarl spread joint scenarios are withheld because SpAtk drop is guaranteed on hit",()=>{
-  const t=base();t.start.p1a=mon("Incineroar");t.start.p2a=mon("Rillaboom",.4);
+test("Snarl enables joint comparison and matches pinned spread rolls at observed SpA",()=>{
+  const t=base();t.start.p1a=mon("Incineroar");t.start.p2a=mon("Primarina",.4);
   const e=evidence([actor("p1a","Incineroar",[
     {kind:"attack",move:"Snarl",target_slots:["p2a"],source:"team sheet",status:"conditional"},protect("p1a")]),
+    actor("p2a","Primarina",[protect("p2a")])]);
+  const r=buildReplayJoint(t,e,"p1");
+  assert.equal(r.available,true,r.reason);
+  assert.ok(r.choices.some(c=>c.your_actions[0].move==="Snarl"));
+  const row=r.choices.find(c=>c.your_actions[0].move==="Snarl").responses[0].resolved_attacks[0];
+  const expected=[false,true].flatMap(isCrit=>calculate(gen,neutral("Incineroar"),neutral("Primarina"),
+    new Move(gen,"Snarl",{isCrit,overrides:{target:"any"}}),new Field({gameType:"Doubles"})).damage);
+  assert.deepEqual(row.damage_outcomes_by_living_target_count["1"],[...new Set(expected)].sort((a,b)=>a-b));
+  assert.ok(row.damage_outcomes.every(x=>x>0));
+});
+test("Electroweb joint spread remains withheld while Snarl is supported",()=>{
+  const t=base();t.start.p1a=mon("Incineroar");t.start.p2a=mon("Rillaboom",.4);
+  const e=evidence([actor("p1a","Incineroar",[
+    {kind:"attack",move:"Electroweb",target_slots:["p2a"],source:"team sheet",status:"conditional"},protect("p1a")]),
     actor("p2a","Rillaboom",[protect("p2a")])]);
   const r=buildReplayJoint(t,e,"p1");
   assert.equal(r.available,false);

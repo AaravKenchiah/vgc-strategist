@@ -2,7 +2,7 @@
 // Preturn evidence only, never a reconstructed legal action list or simulation.
 const {toID}=require("@smogon/calc");
 const {gen}=require("./review_catalog.cjs");
-const {JOINT_DIRECT,NEUTRAL_DIRECT,JOINT_SPREAD,NO_SECONDARY,SPREAD_NO_SECONDARY}=require("./replay_moves.cjs");
+const {JOINT_DIRECT,NEUTRAL_DIRECT,JOINT_SPREAD,JOINT_SPREAD_SPA_DROP,NO_SECONDARY,SPREAD_NO_SECONDARY}=require("./replay_moves.cjs");
 const {priorityDetail,priorityPrevention}=require("./priority.cjs");
 
 const MODE="preturn-conditional-evidence";
@@ -239,7 +239,8 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
     if(state.ability==null)general.push("Unknown ability is treated as neutral for this hypothetical scenario.");
     const offered=[...known.entries()].slice(0,LIMITS.moves_per_actor);
     for(const [mid,k] of offered){
-      const md=gen.moves.get(mid),protect=mid==="protect",spread=JOINT_SPREAD.has(mid),fakeOut=mid==="fakeout",feint=mid==="feint",helpingHand=mid==="helpinghand",tailwind=mid==="tailwind",wideGuard=mid==="wideguard",quickGuard=mid==="quickguard",sideGuard=wideGuard||quickGuard;
+      const md=gen.moves.get(mid),protect=mid==="protect",spreadSpa=JOINT_SPREAD_SPA_DROP.has(mid),spread=JOINT_SPREAD.has(mid)||spreadSpa,
+        fakeOut=mid==="fakeout",feint=mid==="feint",helpingHand=mid==="helpinghand",tailwind=mid==="tailwind",wideGuard=mid==="wideguard",quickGuard=mid==="quickguard",sideGuard=wideGuard||quickGuard;
       if(!protect&&!JOINT_DIRECT.has(mid)&&!NEUTRAL_DIRECT.has(mid)&&!spread&&!fakeOut&&!feint&&!helpingHand&&!tailwind&&!sideGuard){
         unsupported_moves.push({move:k.name,source:k.source,reason:"Outside the fixed-hit direct-attack/Protect/Feint/Helping Hand/Tailwind/Wide Guard/Quick Guard allowlist."});continue;
       }
@@ -308,6 +309,7 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
         if(opposing.length)actions.push({kind:"attack",move:md?.name||k.name,target_slots:opposing.map(t=>t.slot).sort(),source:k.source,
           status:contextIncomplete?"unsupported":definitelyBlocked?"blocked":local.length?"unsupported":"conditional",
           reasons:local.concat(general,["Conditional opponent-only spread attack."],
+            spreadSpa?["Guaranteed SpA drop on positive hit is modeled for same-turn special damage; Electroweb and other guaranteed non-SpA effects are not."]:
             SPREAD_NO_SECONDARY.has(mid)?["Conditional no-secondary-effect branch; outcomes with a triggered effect are not evaluated."]:[])});
         continue;
       }

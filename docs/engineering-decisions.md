@@ -412,6 +412,20 @@ direct allowlist instead (pinned Champions 80 BP special, no guaranteed
 battle effect). Allied-target spreads stay excluded. No model-feature or
 prospective-evaluation change.
 
+### Bounded neutral Snarl SpA drop propagation (December 30, `setup/replay-data`)
+
+Supersedes the blanket Snarl exclusion for the **neutral replay paired engine
+only**. **Snarl** is allowlisted as an opponent-only spread with guaranteed
+−1 Sp. Atk on each positively hit unprotected opposing recipient, capped at
+**two cumulative Snarl drops per recipient per turn**. The joint engine tracks
+drop counts in the transition state and selects **pinned calculator** special
+damage rolls keyed by the attacker’s current Sp. Atk stage; physical attacks
+ignore in-turn Sp. Atk changes. Pre-turn observed stages and prefix-invariant
+evidence are unchanged; mixed builds, Helping Hand + Snarl on the same special
+attacker, Electroweb, and other guaranteed non-SpA effects stay withheld.
+`profileBound` multiplies by at most `(MAX_SNARL_SPA_DROPS_PER_TURN+1)^actives`
+when Snarl is present. No model-feature or prospective-evaluation change.
+
 ### Conditional fixed-hit expansion and terrain
 
 Extend only the replay-linked neutral paired engine with explicitly

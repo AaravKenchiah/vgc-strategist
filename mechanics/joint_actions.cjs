@@ -2,7 +2,7 @@
 // Explicit hypothetical paired-action scenarios; no replay-derived legality or win estimates.
 const {toID}=require("@smogon/calc");
 const {gen}=require("./review_catalog.cjs");
-const {JOINT_DIRECT,NEUTRAL_DIRECT,JOINT_SPREAD}=require("./replay_moves.cjs");
+const {JOINT_DIRECT,NEUTRAL_DIRECT,JOINT_SPREAD,JOINT_SPREAD_SPA_DROP,MAX_SNARL_SPA_DROPS_PER_TURN}=require("./replay_moves.cjs");
 const MODE="explicit-paired-actions-v1";
 const LIMITS=Object.freeze({choices_per_side:16,profile_pairs:64,roster_per_side:6,rolls:128,
   transitions:250000,states:20000,hp:1000,damage:10000,speed:10000});
@@ -13,7 +13,7 @@ const ASSUMPTIONS=Object.freeze([
   "Each supplied discrete damage outcome is possible; zero can represent a miss or other no-damage outcome. No odds, roll weights, or hit probabilities are inferred.",
   "Protect can succeed or fail as explicitly supplied; a successful Protect blocks supported direct attacks except verified neutral Feint. Neutral Feint at +2 bypasses target Protect and Quick Guard, and a positive hit removes target Protect and target-side Quick/Wide Guard for the turn. Zero damage due to immunity or prevention does not remove them. No consecutive-use odds are inferred. Neutral Wide Guard blocks supported spread attacks against its side after successful execution; it has no direct-attack protection and no stacking. Neutral Quick Guard separately blocks supported opposing attacks with positive effective priority after execution, except verified neutral Feint; ordinary attacks are unaffected.",
   "Speed within each effective priority bracket is ordered by supplied intervals and Trick Room; either tie order is allowed. Tailwind setup in the neutral exact-speed case dynamically reorders remaining actions in the same priority bracket, with Trick Room respected; it does not stack. Scheduled order includes skipped action placeholders. Fainted actors do not act. A caller-marked paralyzed actor has already-adjusted effective speed supplied and can fail to execute any attempted move or proceed; no odds. Switches are not prevented by paralysis.",
-  "Damage outcome sets stay fixed through a turn except selecting between supplied one-target and two-target spread rolls and Helping Hand boosted rolls. Helping Hand targets a living ally and boosts only its later attack in this turn. Attacks with optional secondary effects are conditioned on not triggering. No recoil, healing, allied-target spread, status, stat changes, other dynamic effects, redirection, or end-of-turn mechanics. First-action-entry Fake Out flinches on positive damage under the explicitly neutral, no-flinch-immunity assumptions. Other flinch triggers are not modeled.",
+  "Damage outcome sets stay fixed through a turn except selecting between supplied one-target and two-target spread rolls, Helping Hand boosted rolls, and same-turn special damage keyed to the attacker's current Special Attack stage after bounded Snarl hits. Allowlisted Snarl guarantees one lower SpA stage on each positively hit unprotected opposing recipient, capped at two cumulative Snarl drops per recipient this turn. Physical attacks ignore in-turn SpA changes. Helping Hand targets a living ally and boosts only its later attack in this turn. Other attacks with optional secondary effects are conditioned on not triggering. No recoil, healing, allied-target spread, other status, other stat changes, redirection, or end-of-turn mechanics. First-action-entry Fake Out flinches on positive damage under the explicitly neutral, no-flinch-immunity assumptions. Other flinch triggers are not modeled.",
   "Results are conditional HP/KO envelopes over the supplied profiles, not exhaustive game outcomes, win probabilities or move grades. Counts of distinct states are not frequencies."
 ]);
 class ScenarioError extends Error{constructor(code,message){super(message);this.code=code;}}
@@ -37,7 +37,9 @@ function normalize(input){
     requireCondition(current===null||(slot(current)&&current.startsWith(a.side)&&!active.has(current)),"Invalid or duplicate active slot.");
     if(current!==null)requireCondition(int(a.speed?.min,1,LIMITS.speed)&&int(a.speed?.max,a.speed.min,LIMITS.speed),"Active members require exact effective speed intervals.");
     requireCondition(a.paralyzed===undefined||typeof a.paralyzed==="boolean","Optional paralysis flag must be a boolean.");
-    const i=actors.length;actors.push({id:a.id,side:a.side,slot:current,hp:a.hp,max_hp:a.max_hp,speed:a.speed,paralyzed:a.paralyzed===true,speed_with_tailwind:a.speed_with_tailwind});
+    requireCondition(a.spa_stage===undefined||int(a.spa_stage,-6,6),"Optional spa stage must be an integer from -6 to +6.");
+    const i=actors.length;actors.push({id:a.id,side:a.side,slot:current,hp:a.hp,max_hp:a.max_hp,speed:a.speed,
+      paralyzed:a.paralyzed===true,speed_with_tailwind:a.speed_with_tailwind,initial_spa:a.spa_stage??0});
     byId.set(a.id,i);if(current!==null)active.set(current,i);
   }
   for(const s of ["p1","p2"]){
@@ -91,8 +93,11 @@ function normalize(input){
         }
         requireCondition(a.target_side==null&&a.entrant_id==null&&a.success_outcomes==null,"Attack cannot specify side, switch or Protect fields.");
         const id=typeof a.move==="string"?toID(a.move):"",m=gen.moves.get(id);
-        const spread=JOINT_SPREAD.has(id),fakeOut=id==="fakeout",feint=id==="feint",target_slots=[...active.keys()].filter(k=>!k.startsWith(s)).sort();
-        requireCondition(m&&(JOINT_DIRECT.has(id)||NEUTRAL_DIRECT.has(id)&&m.overrideOffensiveStat==="def"&&a.effective_priority===0||spread&&m.target==="allAdjacentFoes"||fakeOut||feint&&m.breaksProtect===true&&m.priority===2&&a.effective_priority===2),"Attack outside the supported fixed-damage set.","unsupported_move");
+        const spread=JOINT_SPREAD.has(id)||JOINT_SPREAD_SPA_DROP.has(id),spaDrop=JOINT_SPREAD_SPA_DROP.has(id),
+          fakeOut=id==="fakeout",feint=id==="feint",target_slots=[...active.keys()].filter(k=>!k.startsWith(s)).sort();
+        requireCondition(m&&(JOINT_DIRECT.has(id)||NEUTRAL_DIRECT.has(id)&&m.overrideOffensiveStat==="def"&&a.effective_priority===0||
+          spread&&m.target==="allAdjacentFoes"||fakeOut||feint&&m.breaksProtect===true&&m.priority===2&&a.effective_priority===2),"Attack outside the supported fixed-damage set.","unsupported_move");
+        requireCondition(!spaDrop||m.category==="Special","Snarl must be a special opponent-only spread.","unsupported_move");
         const openingEntry=a.opening_entry_confirmed===true&&a.first_action_entry_confirmed==null&&a.entry_scope==null;
         const replacementEntry=a.opening_entry_confirmed==null&&a.first_action_entry_confirmed===true&&a.entry_scope==="recorded replacement";
         requireCondition(fakeOut?(openingEntry||replacementEntry)&&a.effective_priority===3:a.opening_entry_confirmed==null&&a.first_action_entry_confirmed==null&&a.entry_scope==null,
@@ -113,10 +118,32 @@ function normalize(input){
           return damage;
         };
         requireCondition(a.helped_single_damage_by_target==null||a.helped_damage_by_target!=null,"Helping Hand spread rolls must be complete.");
-        return {kind:"attack",slot:a.slot,actor,move:m.name,priority:a.effective_priority,flinch:fakeOut,feint,
+        const readSpaDamage=values=>{
+          requireCondition(object(values),"Supply special damage outcomes keyed by attacker Special Attack stage.");
+          const map=new Map();
+          for(const [stage,rolls] of Object.entries(values)){
+            requireCondition(int(Number(stage),-6,6),"Special damage keys must be integer SpA stages.");
+            if(Array.isArray(rolls)){
+              requireCondition(rolls.length>=1&&rolls.length<=LIMITS.rolls&&rolls.every(x=>int(x,0,LIMITS.damage)),
+                "Supply one to 128 nonnegative integer damage outcomes per SpA stage.");
+              map.set(Number(stage),sortNumbers(rolls));continue;
+            }
+            if(object(rolls)&&!rolls.damage_by_target){
+              map.set(Number(stage),readDamage(rolls));continue;
+            }
+            requireCondition(object(rolls)&&rolls.damage_by_target!=null&&rolls.single_damage_by_target!=null,
+              "Spread special damage must supply one- and two-target rolls per SpA stage.");
+            map.set(Number(stage),{damage:readDamage(rolls.damage_by_target),single:readDamage(rolls.single_damage_by_target)});
+          }
+          return map;
+        };
+        const category=m.category==="Special"?"Special":"Physical";
+        const spaDamage=category==="Special"&&a.damage_by_attacker_spa!=null?readSpaDamage(a.damage_by_attacker_spa):null;
+        return {kind:"attack",slot:a.slot,actor,move:m.name,priority:a.effective_priority,category,flinch:fakeOut,feint,spa_drop:spaDrop,
           ...(fakeOut?{entry_scope:openingEntry?"opening":"recorded replacement"}:{}),
           ...(a.helped_damage_by_target!=null?{helped:readDamage(a.helped_damage_by_target)}:{}),
           ...(a.helped_single_damage_by_target!=null?{helped_single:readDamage(a.helped_single_damage_by_target)}:{}),
+          ...(spaDamage?{spa_damage:spaDamage}:{}),
           ...(spread?{target_slots,damage:readDamage(a.damage_by_target),single:readDamage(a.single_damage_by_target)}:
             {target_slot:a.target_slot,damage:readDamage(a.damage_by_target)})};
       }).sort((a,b)=>a.slot.localeCompare(b.slot));
@@ -125,6 +152,9 @@ function normalize(input){
   };
   const own=readChoices(input.own_choices,input.perspective),opp=readChoices(input.opponent_choices,input.perspective==="p1"?"p2":"p1");
   requireCondition(own.length*opp.length<=LIMITS.profile_pairs,"Too many paired profiles; narrow the supplied choices.","limit");
+  const snarlPresent=[...own,...opp].some(c=>c.actions.some(a=>a.kind==="attack"&&a.spa_drop));
+  if(snarlPresent)for(const c of [...own,...opp])for(const a of c.actions)if(a.kind==="attack"&&a.category==="Special")
+    requireCondition(a.spa_damage!=null,"Special attacks require damage_by_attacker_spa when Snarl is present.","missing_damage");
   const dynamic=[...own,...opp].some(c=>c.actions.some(a=>a.kind==="support"&&a.move==="Tailwind"));
   let initialTailwind=0;
   if(dynamic){
@@ -163,7 +193,29 @@ function merge(e,source){extend(e,source.min);extend(e,source.max);}
 function publicAction(a,actors){
   if(a.kind==="switch")return {kind:a.kind,slot:a.slot,actor_id:actors[a.actor].id,entrant_id:actors[a.entrant].id};
   return {kind:a.kind,slot:a.slot,actor_id:actors[a.actor].id,move:a.move,effective_priority:a.priority,
-    ...(a.kind==="support"?(a.target_side?{target_side:a.target_side}:{target_slot:a.target_slot}):a.kind==="attack"?(a.target_slots?{target_slots:a.target_slots}:{target_slot:a.target_slot,...(a.flinch?{conditional_flinch:true,entry_scope:a.entry_scope}:{}),...(a.feint?{conditional_protection_break:true}:{})}):{success_outcomes:a.success})};
+    ...(a.kind==="support"?(a.target_side?{target_side:a.target_side}:{target_slot:a.target_slot}):a.kind==="attack"?
+      (a.target_slots?{target_slots:a.target_slots,...(a.spa_drop?{guaranteed_spa_drop_on_positive_hit:true}:{})}:
+        {target_slot:a.target_slot,...(a.flinch?{conditional_flinch:true,entry_scope:a.entry_scope}:{}),...(a.feint?{conditional_protection_break:true}:{})}):{success_outcomes:a.success})};
+}
+const spaAt=(actors,drops,i)=>Math.max(-6,actors[i].initial_spa-Math.min(drops[i],MAX_SNARL_SPA_DROPS_PER_TURN));
+const dropsKey=d=>d.join(".");
+function rollsFor(a,actors,drops,helped,t,livingCount){
+  const spread=livingCount!==undefined;
+  const helpedRolls=helped&&(spread?(livingCount===1?t.helped_single:t.helped):t.helpedRolls);
+  if(helpedRolls)return helpedRolls;
+  if(a.category==="Special"&&a.spa_damage){
+    const stage=spaAt(actors,drops,a.actor),mapped=a.spa_damage.get(stage);
+    requireCondition(mapped!==undefined,"Missing special damage for attacker SpA stage.","missing_damage");
+    if(spread){
+      const layer=livingCount===1?mapped.single:mapped.damage;
+      const pick=layer.get(t.target);
+      requireCondition(pick!==undefined,"Missing spread special damage for attacker SpA stage.","missing_damage");
+      return pick;
+    }
+    const target=t.target!==undefined?t.target:a.target;
+    return mapped instanceof Map?mapped.get(target):mapped;
+  }
+  return spread?(livingCount===1?t.single:t.rolls):t.rolls;
 }
 function profile(own,opp,scenario,budget){
   const {actors,perspective,trick_room}=scenario;
@@ -209,58 +261,67 @@ function profile(own,opp,scenario,budget){
     return true;
   };
   const completedOrders=[];
-  const hp0=actors.map(a=>a.hp),outcomes=new Map();
+  const hp0=actors.map(a=>a.hp),drops0=actors.map(()=>0),outcomes=new Map();
   const tick=()=>requireCondition(++budget.transitions<=LIMITS.transitions,"Scenario exceeded transition budget; no partial results.","limit");
   for(const order of orders){
     const initialTailwind=dynamic?scenario.initialTailwind:0;
-    let states=new Map([[hp0.join(",")+":0:0:0:"+initialTailwind+":0",{hp:hp0,guard:0,flinch:0,help:0,tailwind:initialTailwind,sideGuards:0}]]);
+  const seed=hp0.join(",")+":0:0:0:"+initialTailwind+":0:"+dropsKey(drops0);
+    let states=new Map([[seed,{hp:hp0,guard:0,flinch:0,help:0,tailwind:initialTailwind,sideGuards:0,drops:drops0}]]);
     for(let index=0;index<order.length;index++){
       const a=order[index],next=new Map();
       for(const s of states.values()){
         if(dynamic&&!feasibleNext(order,index,s.tailwind))continue;
-        const add=(hp,guard,flinch,help,tailwind=s.tailwind,sideGuards=s.sideGuards)=>{tick();next.set(hp.join(",")+":"+guard+":"+flinch+":"+help+":"+tailwind+":"+sideGuards,{hp,guard,flinch,help,tailwind,sideGuards});requireCondition(next.size<=LIMITS.states,"Scenario exceeded state budget; no partial results.","limit");};
-        if(s.hp[a.actor]===0||(s.flinch&(1<<a.actor))){add(s.hp,s.guard,s.flinch,s.help);continue;}
+        const add=(hp,guard,flinch,help,drops,tailwind=s.tailwind,sideGuards=s.sideGuards)=>{tick();
+          next.set(hp.join(",")+":"+guard+":"+flinch+":"+help+":"+tailwind+":"+sideGuards+":"+dropsKey(drops),
+            {hp,guard,flinch,help,tailwind,sideGuards,drops});
+          requireCondition(next.size<=LIMITS.states,"Scenario exceeded state budget; no partial results.","limit");};
+        if(s.hp[a.actor]===0||(s.flinch&(1<<a.actor))){add(s.hp,s.guard,s.flinch,s.help,s.drops);continue;}
         // Full paralysis is a discrete no-action possibility, independent of
         // the alternate proceeding branch. No probabilities are assigned.
-        if(actors[a.actor].paralyzed)add(s.hp,s.guard,s.flinch,s.help);
+        if(actors[a.actor].paralyzed)add(s.hp,s.guard,s.flinch,s.help,s.drops);
         if(a.kind==="protect"){
-          for(const success of a.success)add(s.hp,success?s.guard|(1<<a.actor):s.guard,s.flinch,s.help);
+          for(const success of a.success)add(s.hp,success?s.guard|(1<<a.actor):s.guard,s.flinch,s.help,s.drops);
           continue;
         }
         if(a.kind==="support"){
-          if(a.move==="Tailwind")add(s.hp,s.guard,s.flinch,s.help,s.tailwind|bit(a.target_side));
+          if(a.move==="Tailwind")add(s.hp,s.guard,s.flinch,s.help,s.drops,s.tailwind|bit(a.target_side));
           else if(a.move==="Wide Guard"||a.move==="Quick Guard"){
             const mask=bit(a.target_side)<<(a.move==="Quick Guard"?2:0);
-            add(s.hp,s.guard,s.flinch,s.help,s.tailwind,
+            add(s.hp,s.guard,s.flinch,s.help,s.drops,s.tailwind,
               index===order.length-1?s.sideGuards:s.sideGuards|mask);
           }
-          else add(s.hp,s.guard,s.flinch,s.hp[a.target]>0?s.help|(1<<a.target):s.help);
+          else add(s.hp,s.guard,s.flinch,s.hp[a.target]>0?s.help|(1<<a.target):s.help,s.drops);
           continue;
         }
         const helped=!!(s.help&(1<<a.actor));
         if(a.targets){
           // Guard the side, not individual slots. Even one remaining target
           // is protected from these intrinsically multi-target moves.
-          if((s.sideGuards&bit(actors[a.targets[0].target].side))||(a.priority>0&&(s.sideGuards&(bit(actors[a.targets[0].target].side)<<2)))){add(s.hp,s.guard,s.flinch,s.help);continue;}
+          if((s.sideGuards&bit(actors[a.targets[0].target].side))||(a.priority>0&&(s.sideGuards&(bit(actors[a.targets[0].target].side)<<2)))){add(s.hp,s.guard,s.flinch,s.help,s.drops);continue;}
           // Determine the spread penalty from all living opposing recipients
           // at the start of the move, including ones with successful Protect.
           // Resolve all recipients as one move; no intervening action effects.
           const living=a.targets.filter(t=>s.hp[t.target]>0);
           const hits=living.filter(t=>!(s.guard&(1<<t.target)));
-          const walk=(i,hp)=>{
-            if(i===hits.length){add(hp,s.guard,s.flinch,s.help);return;}
-            const t=hits[i],rolls=living.length===1?(helped?t.helped_single:t.single):(helped?t.helped:t.rolls);
+          const walk=(i,hp,drops)=>{
+            if(i===hits.length){add(hp,s.guard,s.flinch,s.help,drops);return;}
+            const t=hits[i],rolls=rollsFor(a,actors,drops,helped,t,living.length);
             for(const remaining of new Set(rolls.map(d=>Math.max(0,s.hp[t.target]-d)))){
-              const changed=[...hp];changed[t.target]=remaining;walk(i+1,changed);
+              const hit=remaining<s.hp[t.target];
+              const changed=[...hp];changed[t.target]=remaining;
+              const nextDrops=[...drops];
+              if(a.spa_drop&&hit&&nextDrops[t.target]<MAX_SNARL_SPA_DROPS_PER_TURN)nextDrops[t.target]+=1;
+              walk(i+1,changed,nextDrops);
             }
           };
-          walk(0,s.hp);continue;
+          walk(0,s.hp,[...s.drops]);continue;
         }
-        if(s.hp[a.target]===0||!a.feint&&((s.guard&(1<<a.target))||(a.priority>0&&(s.sideGuards&(bit(actors[a.target].side)<<2))))){add(s.hp,s.guard,s.flinch,s.help);continue;}
+        if(s.hp[a.target]===0||!a.feint&&((s.guard&(1<<a.target))||(a.priority>0&&(s.sideGuards&(bit(actors[a.target].side)<<2))))){add(s.hp,s.guard,s.flinch,s.help,s.drops);continue;}
         // All overkill rolls have the same successor. Enumerate that state only
         // once per input state, so the replay adapter's distinct-clipped branch
         // bound is conservative; the damage-outcome evidence remains unchanged.
-        const nextHp=new Set((helped?a.helpedRolls:a.rolls).map(damage=>Math.max(0,s.hp[a.target]-damage)));
+        const attackRolls=rollsFor(a,actors,s.drops,helped,a);
+        const nextHp=new Set(attackRolls.map(damage=>Math.max(0,s.hp[a.target]-damage)));
         for(const remaining of nextHp){
           const hp=[...s.hp];hp[a.target]=remaining;
           // Since a living recipient is required, lower HP means positive
@@ -268,7 +329,7 @@ function profile(own,opp,scenario,budget){
           // intact. Only this recipient's Protect, and its side-wide guards,
           // are removed; a partner's personal Protect is not affected.
           const hit=remaining<s.hp[a.target],breaks=a.feint&&hit,sideBit=bit(actors[a.target].side);
-          add(hp,breaks?s.guard&~(1<<a.target):s.guard,a.flinch&&hit?s.flinch|(1<<a.target):s.flinch,s.help,s.tailwind,
+          add(hp,breaks?s.guard&~(1<<a.target):s.guard,a.flinch&&hit?s.flinch|(1<<a.target):s.flinch,s.help,s.drops,s.tailwind,
             breaks?s.sideGuards&~(sideBit|(sideBit<<2)):s.sideGuards);
         }
       }

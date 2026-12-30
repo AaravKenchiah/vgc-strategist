@@ -146,11 +146,13 @@ test("opponent-only spread move appears once for all targets; allied-target spre
   assert.ok(attacks.find(a=>a.move==="Rock Slide").reasons.some(x=>x.includes("no-secondary-effect")));
   assert.deepEqual(actor(r,"p1a").unsupported_moves.map(m=>m.move).sort(),["Surf"]);
 });
-test("guaranteed stat-drop spread moves stay outside the joint allowlist",()=>{
+test("Electroweb stays unsupported; Snarl is a bounded conditional spread candidate",()=>{
   const ss={...sheets,p1:[{...sheets.p1[0],moves:["Snarl","Electroweb","Protect"]}]};
   const r=buildActionEvidence(turn(1,board),ss,new Map(),"p1");
-  assert.equal(actions(r,"p1a","attack").length,0);
-  assert.deepEqual(actor(r,"p1a").unsupported_moves.map(m=>m.move).sort(),["Electroweb","Snarl"]);
+  const snarl=actions(r,"p1a","attack").find(a=>a.move==="Snarl");
+  assert.equal(snarl?.status,"conditional");
+  assert.ok(snarl?.reasons.some(x=>x.includes("Guaranteed SpA drop")));
+  assert.deepEqual(actor(r,"p1a").unsupported_moves.map(m=>m.move),["Electroweb"]);
 });
 test("Aura Sphere is a fixed direct joint candidate without optional secondary branches",()=>{
   const ss={...sheets,p1:[{...sheets.p1[0],moves:["Aura Sphere","Protect"]}]};

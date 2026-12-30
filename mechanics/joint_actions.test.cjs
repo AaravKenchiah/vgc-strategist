@@ -411,3 +411,34 @@ test("Feint breaks only hit target Protect and hit side guards before later ally
   const bad=compareJointActions(input(roster,[choice("bad",atk("p1a","Feint","p2a",{c:[10]},3),ally)],[choice("guard",guard("p2a"),guard("p2b"))]));
   assert.equal(bad.available,false);
 });
+test("Snarl guarantees SpA drop before a later special attack when speed forces Snarl first",()=>{
+  const {Pokemon,Move,Field,calculate}=require("@smogon/calc");
+  const {gen}=require("./champions.cjs");
+  const rolls=(spa,move="Moonblast")=>{
+    const attacker=new Pokemon(gen,"Primarina",{level:50,nature:"Serious",ability:"No Ability",item:"",
+      evs:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0},boosts:{atk:0,def:0,spa,spd:0,spe:0}});
+    const defender=new Pokemon(gen,"Incineroar",{level:50,nature:"Serious",ability:"No Ability",item:"",
+      evs:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0}});
+    return [...new Set([false,true].flatMap(c=>calculate(gen,attacker,defender,new Move(gen,move,{isCrit:c}),
+      new Field({gameType:"Doubles"})).damage))].sort((a,b)=>a-b);
+  };
+  const snarl=[24];
+  const roster=[
+    {...mon("a","p1","p1a",100,110),spa_stage:0},
+    mon("b","p1","p1b",100,50),
+    {...mon("c","p2","p2a",90,60),spa_stage:2},
+    mon("d","p2","p2b",100,50),
+  ];
+  const spaSnarl={0:{damage_by_target:{c:snarl,d:snarl},single_damage_by_target:{c:snarl,d:snarl}}};
+  const s=input(roster,
+    [choice("snarl",{slot:"p1a",kind:"attack",eligible:true,move:"Snarl",effective_priority:0,target_slots:["p2a","p2b"],
+      damage_by_target:{c:snarl,d:snarl},single_damage_by_target:{c:snarl,d:snarl},damage_by_attacker_spa:spaSnarl},guard("p1b"))],
+    [choice("blast",{slot:"p2a",kind:"attack",eligible:true,move:"Moonblast",effective_priority:0,target_slot:"p1a",
+      damage_by_target:{a:rolls(2)},damage_by_attacker_spa:{2:{a:rolls(2)},1:{a:rolls(1)},0:{a:rolls(0)}}},guard("p2b"))]
+  );
+  const r=compareJointActions(s);assert.equal(r.available,true,r.reason);
+  const q=r.choices[0].responses[0];
+  assert.ok(q.feasible_move_orders.every(o=>o.indexOf("p1a")<o.indexOf("p2a")));
+  assert.deepEqual(hp(q,"a"),{min:Math.max(0,100-Math.max(...rolls(1))),max:Math.max(0,100-Math.min(...rolls(1)))});
+  assert.ok(Math.max(...rolls(2))>Math.max(...rolls(1)));
+});
