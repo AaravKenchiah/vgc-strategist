@@ -102,8 +102,9 @@ class PipelineTests(unittest.TestCase):
         lake = self.run / "turn-lake"
         lake.mkdir()
         (lake / "manifest.json").write_text('{"schema_version": 1, "raw_sha256": "unrelated"}')
-        with self.assertRaisesRegex(ValueError, "frozen source"):
-            validate_turn_lake(self.run, cfg)
+        with patch.dict("sys.modules", {"pyarrow": None, "pyarrow.dataset": None}):
+            with self.assertRaisesRegex(ValueError, "frozen source"):
+                validate_turn_lake(self.run, cfg)
         self.assertFalse((self.run / "validated-turn-lake.json").exists())
 
     def test_cloud_opt_in_and_receipts(self):
