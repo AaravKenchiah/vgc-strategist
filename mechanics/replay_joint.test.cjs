@@ -724,3 +724,67 @@ test("Foul Play remains withheld from mixed builds and separate opponent sensiti
   assert.ok(s.comparisons.some(c=>c.move==="Stone Edge"));
   assert.ok(s.comparisons.every(c=>c.move!=="Foul Play"));
 });
+test("neutral Psyshock targets Defense stages but is Special for burn and screens",()=>{
+  const t=base();t.start={p1a:mon("Gardevoir"),p2a:mon("Milotic")};
+  const e=evidence([actor("p1a","Gardevoir",[attack("Psyshock","p2a"),protect("p1a")]),actor("p2a","Milotic",[protect("p2a")])]);
+  const m=new Move(gen,"Psyshock");assert.equal(m.bp,80);assert.equal(m.category,"Special");assert.equal(m.overrideDefensiveStat,"def");assert.equal(m.priority,0);
+  const outcomes=(def,spd,spa=0,burn=false,screen=null)=>{
+    t.start.p2a.boosts.def=def;t.start.p2a.boosts.spd=spd;t.start.p1a.boosts.spa=spa;t.start.p1a.status=burn?"brn":null;
+    t.start_context.side_effects.p2=screen?[screen]:[];
+    const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+    const row=r.choices.find(c=>c.your_actions[0].move==="Psyshock").responses[0].resolved_attacks[0];
+    const expected=[false,true].flatMap(isCrit=>{
+      const a=neutral("Gardevoir"),d=neutral("Milotic");a.boosts.spa=spa;d.boosts.def=def;d.boosts.spd=spd;a.status=burn?"brn":"";
+      return calculate(gen,a,d,new Move(gen,"Psyshock",{isCrit}),new Field({gameType:"Doubles",defenderSide:{isReflect:screen==="Reflect",isLightScreen:screen==="Light Screen"}})).damage;
+    });
+    assert.deepEqual(row.damage_outcomes,[...new Set(expected)].sort((a,b)=>a-b));return row.damage_outcomes;
+  };
+  assert.deepEqual(outcomes(0,0),outcomes(0,3));
+  assert.deepEqual(outcomes(0,0),outcomes(0,0,0,true,"Reflect"));
+  assert.ok(Math.min(...outcomes(2,0))<Math.min(...outcomes(0,0)));
+  assert.ok(Math.max(...outcomes(-2,0))>Math.max(...outcomes(0,0)));
+  assert.ok(Math.max(...outcomes(0,0,2))>Math.max(...outcomes(0,0)));
+  assert.ok(Math.min(...outcomes(0,0,0,false,"Light Screen"))<Math.min(...outcomes(0,0)));
+  assert.ok(outcomes(0,0).every(d=>d>0));
+  t.start.p2a=mon("Tyranitar");e.actors[1].species="Tyranitar";
+  const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+  assert.deepEqual(r.choices.find(c=>c.your_actions[0].move==="Psyshock").responses[0].resolved_attacks[0].damage_outcomes,[0]);
+  t.start.p2a.boosts.def=undefined;assert.equal(buildReplayJoint(t,e,"p1").available,false);
+});
+test("Psyshock recalculates switch recipient Defense and separately boosted Helping Hand rolls",()=>{
+  const t=base();t.start={p1a:mon("Alakazam"),p1b:mon("Indeedee"),p2a:mon("Milotic")};
+  t.start.p2a.boosts.def=2;
+  const help={kind:"support",move:"Helping Hand",target_slot:"p1a",source:"team sheet",status:"conditional"};
+  const defender=actor("p2a","Milotic",[protect("p2a"),{kind:"switch",entrant_species:"Garchomp",source:"earlier observed reserve",status:"conditional"}]);
+  defender.reserve_evidence=[{species:"Garchomp",hp_fraction:1,last_seen_turn:1,switched_out_turn:1,last_known_status:null,source:"earlier observed reserve"}];
+  const e=evidence([actor("p1a","Alakazam",[attack("Psyshock","p2a")]),actor("p1b","Indeedee",[help,protect("p1b")]),defender]);
+  const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+  const choice=r.choices.find(c=>c.your_actions.some(a=>a.move==="Helping Hand"));
+  const expected=(species,stage,helped)=>[...new Set([false,true].flatMap(isCrit=>{
+    const d=neutral(species);d.boosts.def=stage;
+    return calculate(gen,neutral("Alakazam"),d,new Move(gen,"Psyshock",{isCrit}),new Field({gameType:"Doubles",attackerSide:{isHelpingHand:helped}})).damage;
+  }))].sort((a,b)=>a-b);
+  const sw=choice.responses.find(q=>q.opponent_actions[0].kind==="switch"),entrant=sw.active_slots.find(a=>a.slot==="p2a").recipient_id;
+  const row=sw.resolved_attacks.find(a=>a.slot==="p1a"),rolls=expected("Garchomp",0,true);
+  assert.equal(row.recipient_id,entrant);
+  assert.deepEqual(row.damage_outcomes_with_helping_hand,rolls);
+  const p=sw.remaining_hp.find(a=>a.id===entrant);
+  assert.deepEqual(p.hp,{min:Math.max(0,p.max_hp-Math.max(...rolls)),max:Math.max(0,p.max_hp-Math.min(...rolls))});
+  assert.ok(sw.feasible_move_orders.every(o=>o.indexOf("p1b")<o.indexOf("p1a")));
+  const stay=choice.responses.find(q=>q.opponent_actions[0].move==="Protect");
+  assert.deepEqual(stay.resolved_attacks.find(a=>a.slot==="p1a").damage_outcomes_with_helping_hand,expected("Milotic",2,true));
+  const active=stay.remaining_hp.find(a=>a.id==="p2a");assert.equal(active.hp.max,active.max_hp);
+});
+test("Psyshock remains excluded from imported pairs and standalone sensitivity",()=>{
+  const t=base();t.start={p1a:mon("Alakazam"),p2a:mon("Milotic")};
+  const e=evidence([actor("p1a","Alakazam",[attack("Psyshock","p2a"),attack("Psychic","p2a"),protect("p1a")]),actor("p2a","Milotic",[protect("p2a")])]);
+  const imported=new Map([["alakazam",{species:"Alakazam",level:50,nature:"Timid",sp:{hp:2,atk:0,def:0,spa:32,spd:0,spe:32},item:"",ability:"Inner Focus"}]]);
+  assert.ok(buildReplayJoint(t,e,"p1").choices.some(c=>c.your_actions[0].move==="Psyshock"));
+  const m=buildReplayJoint(t,e,"p1",{mixed:true,imported});assert.equal(m.available,true,m.reason);
+  assert.ok(m.choices.some(c=>c.your_actions[0].move==="Psychic"));
+  assert.ok(m.choices.every(c=>c.your_actions[0].move!=="Psyshock"));
+  assert.ok(m.assumptions.some(a=>a.includes("Psyshock")&&a.includes("not simulated")));
+  const s=require("./opponent_sensitivity.cjs").buildOpponentSensitivity(t,e,"p1",imported);
+  assert.ok(s.comparisons.some(c=>c.move==="Psychic"));
+  assert.ok(s.comparisons.every(c=>c.move!=="Psyshock"));
+});

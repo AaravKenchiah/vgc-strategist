@@ -317,3 +317,21 @@ parity, both users' status, positive/negative Attack stages, Reflect,
 recipient-specific switch calculations, Helping Hand ordering, earlier-only
 evidence and a synthetic loopback upload. Unknown context withholds the
 scenario. Historical paired coverage was not remeasured.
+
+## December 30 neutral Psyshock (synthetic only)
+
+The [Champions move reference](https://www.smogon.com/dex/champions/moves/psyshock/)
+and pinned calculator identify Psyshock as an 80-base-power, 100%-accurate
+Special Psychic attack with ordinary priority and
+`overrideDefensiveStat: "def"`. It uses the user's Special Attack but the
+recipient's Defense stat and stage, not Special Defense. Its Special
+category still means Light Screen, not Reflect, reduces noncritical damage;
+physical burn damage reduction does not apply. Known pre-turn opposing-target
+candidates are admitted in neutral paired scenarios only. Switch-recipient
+rolls and separately calculated Helping Hand rolls follow the existing
+bounded paths; imported-build and standalone opponent sensitivity remain
+excluded. In particular, no Assault Vest or other build interaction is
+inferred. Tests compare pinned normal/critical rolls, stage and screen
+distinctions, burn, Dark immunity, switches, Helping Hand order, incomplete
+context, prefix invariance, and a synthetic loopback replay upload. Historical
+paired coverage was not remeasured.

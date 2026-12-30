@@ -188,3 +188,21 @@ test("Foul Play only becomes known after earlier evidence and never borrows a fu
   const unknown=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,[],board,{...context,mechanics_context_complete:false})]})[1];
   assert.equal(unknown.joint_scenarios.available,false);
 });
+test("Psyshock needs pre-turn evidence and does not consume future Defense or Sp. Def",()=>{
+  const board={p1a:mon("Alakazam","Inner Focus"),p2a:mon("Milotic","Competitive")};
+  board.p2a.boosts.def=2;board.p2a.boosts.spd=-1;
+  const known={p1:[{species:"Alakazam",moves:["Protect"]}],p2:[{species:"Milotic",moves:["Protect"]}]};
+  const turn=(n,events=[],start=board,start_context=context)=>({turn:n,start,start_context,events});
+  const earlier=turn(1,[move("p1a","Alakazam","Psyshock","p2a")]);
+  const prefix=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2)]});
+  const future={...board,p2a:{...board.p2a,boosts:{...board.p2a.boosts,def:-3,spd:4}}};
+  const suffix=analyze({perspective:"p1",sheets:known,turns:[earlier,{...turn(2,[move("p1a","Alakazam","Protect","p1a")]),end:future},turn(3,[],future)]});
+  assert.ok(!prefix[0].action_evidence.actors[0].actions.some(a=>a.move==="Psyshock"));
+  const c=prefix[1].action_evidence.actors[0].actions.find(a=>a.move==="Psyshock");
+  assert.equal(c?.source,"earlier observed");assert.equal(c.status,"conditional");
+  assert.ok(c.reasons.some(x=>x.includes("recorded Defense stage")));
+  assert.equal(prefix[1].joint_scenarios.available,true,prefix[1].joint_scenarios.reason);
+  for(const key of ["action_evidence","joint_scenarios","opponent_build_sensitivity"])assert.deepEqual(prefix[1][key],suffix[1][key]);
+  const unknown=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,[],board,{...context,mechanics_context_complete:false})]})[1];
+  assert.equal(unknown.joint_scenarios.available,false);
+});
