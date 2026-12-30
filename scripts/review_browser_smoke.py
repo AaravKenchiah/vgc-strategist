@@ -51,8 +51,17 @@ def check_viewport(browser, width: int, height: int):
             (message.location.get("url") == BASE + "/favicon.ico" and
              "Failed to load resource" in message.text) else None)
 
+    stage = "initial example"
     try:
+        # The application automatically loads its synthetic example at boot.
+        # Wait for that request to finish before opening the upload form; the
+        # initial review collapses setup and temporarily disables form inputs.
         page.goto(BASE, wait_until="load")
+        expect(page.locator("#status")).to_contain_text("Synthetic example loaded without your team",
+                                                         timeout=60_000)
+        expect(page.locator("#results")).to_be_visible()
+        stage = "open upload and submit file"
+        page.locator("#new-replay").click()
         expect(page.locator("#upload-privacy")).to_be_visible()
         page.locator("#file").set_input_files(DEMO)
         with page.expect_response(
@@ -66,10 +75,12 @@ def check_viewport(browser, width: int, height: int):
         assert report.get("mechanics", {}).get("available"), "mechanics unavailable"
         assert report.get("turn_count") == 6 and report.get("result") == "loss"
         assert not report.get("probability_model", {}).get("available"), "unexpected model"
+        expect(page.locator("#status")).to_have_text("Replay analyzed.", timeout=60_000)
         expect(page.locator("#results")).to_be_visible()
         expect(page.locator("#outcome")).to_have_text("Defeat")
         expect(page.locator("#turn-position")).to_have_text("Turn 1 · 1 of 6")
 
+        stage = "viewport geometry"
         # Internal timeline scrolling is allowed; the document itself should
         # fit the viewport and the arena/outcome must not escape horizontally.
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (
@@ -79,6 +90,7 @@ def check_viewport(browser, width: int, height: int):
             assert box["x"] >= -1 and box["x"] + box["width"] <= width + 1, (
                 f"{selector} outside {width}px viewport: {box}")
 
+        stage = "idle toggle"
         idle = page.locator("#idle-motion")
         expect(idle).to_have_attribute("aria-pressed", "true")
         idle.click()
@@ -86,6 +98,7 @@ def check_viewport(browser, width: int, height: int):
         idle.click()
         expect(idle).to_have_attribute("aria-pressed", "true")
 
+        stage = "base-stat inspector"
         opener = page.locator("#boards .mon-dex").first
         opener.scroll_into_view_if_needed()
         arena_before = bounds(page.locator("#boards"))
@@ -107,6 +120,7 @@ def check_viewport(browser, width: int, height: int):
         expect(inspector).to_be_hidden()
         expect(opener).to_be_focused()
 
+        stage = "continuous playback and restart"
         # Complete all six recorded turns rather than jumping to the final
         # state; wait on application state, not a brittle fixed sleep.
         play = page.locator("#play-turns")
@@ -125,10 +139,22 @@ def check_viewport(browser, width: int, height: int):
         play.click()
         expect(play).to_have_attribute("aria-label", "Play turns")
 
+        stage = "browser resource and console errors"
         assert not external_requests, f"Unexpected external requests: {external_requests}"
         assert not errors, f"Browser errors: {errors}"
         print(f"{width}x{height}: browser upload/mechanics, layout, inspector, "
               "idle, all six turns, final result and restart passed", flush=True)
+    except Exception:
+        # CI diagnostics are synthetic-only; no replay contents, cookies or
+        # credentials are printed. Preserve the original assertion traceback.
+        print(f"{width}x{height}: failed during {stage}", flush=True)
+        try:
+            print("UI status:", page.locator("#status").text_content(timeout=2_000),
+                  "turn:", page.locator("#turn-position").text_content(timeout=2_000),
+                  "errors:", errors, "external:", external_requests, flush=True)
+        except Exception as diagnostic:
+            print(f"Could not collect UI state: {diagnostic}", flush=True)
+        raise
     finally:
         context.close()
 
