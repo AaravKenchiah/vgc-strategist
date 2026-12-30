@@ -139,6 +139,62 @@ class MechanicsTests(unittest.TestCase):
             server.server_close()
             thread.join()
 
+    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
+    def test_http_psyshock_conditional_neutral_pair(self):
+        # A complete synthetic upload with known pre-turn moves and no private
+        # models or replay data. The two possible Psyshock targets use
+        # different recipient Defense stats; no actual move grade is inferred.
+        first = [("Alakazam", "Psyshock"), ("Rillaboom", "Protect"),
+                 ("Garchomp", "Dragon Claw"), ("Rotom-Wash", "Hydro Pump"),
+                 ("Gardevoir", "Moonblast"), ("Talonflame", "Flare Blitz")]
+        second = [("Arcanine", "Flamethrower"), ("Milotic", "Protect"),
+                  ("Gengar", "Shadow Ball"), ("Scizor", "Bullet Punch"),
+                  ("Dragonite", "Dragon Claw"), ("Umbreon", "Foul Play")]
+        def sheet(members):
+            return "]".join("|".join((species, "", "", "", move, "", "", "", "", "", "50", ""))
+                            for species, move in members)
+        log = LOG.split("|turn|1\n")[0].replace("Incineroar", "Alakazam").replace(
+            "|start\n", "|showteam|p1|" + sheet(first) +
+            "\n|showteam|p2|" + sheet(second) + "\n|start\n")
+        log += """|turn|1
+|move|p2b: Milotic|Protect|p2b: Milotic
+|-singleturn|p2b: Milotic|Protect
+|move|p1b: Rillaboom|Protect|p1b: Rillaboom
+|-singleturn|p1b: Rillaboom|Protect
+|move|p2a: Arcanine|Flamethrower|p1b: Rillaboom
+|-activate|p1b: Rillaboom|move: Protect
+|move|p1a: Alakazam|Psyshock|p2a: Arcanine
+|-damage|p2a: Arcanine|80/100
+|win|Example One
+"""
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler(None, mechanics=True))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        c = HTTPConnection("127.0.0.1", server.server_port, timeout=15)
+        try:
+            c.request("POST", "/api/review", json.dumps({"format": "log", "content": log, "side": "p1"}),
+                      {"Content-Type": "application/json"})
+            response = c.getresponse()
+            self.assertEqual(response.status, 200)
+            result = json.loads(response.read())
+            joint = result["turns"][0]["mechanics"]["joint_scenarios"]
+            self.assertTrue(joint["available"], joint.get("reason"))
+            self.assertEqual(joint["mode"], "replay-neutral-joint-v1")
+            by_target = {}
+            for choice in joint["choices"]:
+                action = next(a for a in choice["your_actions"] if a["move"] == "Psyshock")
+                row = next(a for a in choice["responses"][0]["resolved_attacks"] if a["slot"] == "p1a")
+                self.assertEqual(row["target_slot"], action["target_slot"])
+                self.assertTrue(all(n > 0 for n in row["damage_outcomes"]))
+                by_target[row["target_slot"]] = row["damage_outcomes"]
+            self.assertEqual(set(by_target), {"p2a", "p2b"})
+            self.assertNotEqual(by_target["p2a"], by_target["p2b"])
+        finally:
+            c.close()
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
 
 def demo_team():
     sets = [
