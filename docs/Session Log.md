@@ -661,6 +661,28 @@ updated: 2026-12-25
   additional dynamic mechanics, legal decision reconstruction, and
   prospective collection as dates become eligible.
 
+## December 30 — staging deployment packaging
+
+- Added OCI `Dockerfile`, `compose.review.yaml`, `GET /api/health`, bind/`PORT`
+  configuration, and `python -m src.deploy_smoke` synthetic upload smoke for
+  the replay-review web app with pinned `npm ci --prefix mechanics`.
+- Documented security limitations and Jan 4/Jan 11 gates in
+  [[Staging Deployment]]; no models, private replays, sprites or credentials
+  in the image. Prospective Jan 12+ evaluation workflows remain untouched.
+
+## December 30 — packaging security correction (PR #6)
+
+- Removed automatic Host/Origin bypass on non-loopback bind and the
+  `--allow-remote` flag. Non-loopback containers require explicit
+  `VGC_TRUSTED_HOST` / `VGC_TRUSTED_ORIGIN` matching the published loopback
+  port; compose and CI set these for port-mapped smoke.
+- Minimal `/api/health` returns only `{"status":"ok"}` behind the same gate.
+- Dockerfile copies Node 22 from the official slim image (no NodeSource curl
+  pipe); health probe respects `PORT`.
+- Added hostile Host/Origin negative tests and simulated publish smoke tests.
+  Jan 4 staging remains private (loopback/VPN/proxy only); Jan 11/Jan 12+
+  gates unchanged.
+
 ## December 30 — Snarl QA correction: Aura Sphere fixed direct
 
 - Removed **Snarl** from replay joint allowlists after mechanics QA: successful
@@ -670,3 +692,5 @@ updated: 2026-12-25
 - Negative regression: Snarl and Electroweb stay unsupported; prefix-invariance
   integration fixtures unchanged. Private historical checkpoints unavailable;
   audit coverage not remeasured. See [[Decision Coverage Audit]].
+
+- Independent QA also rejects missing/duplicate Host headers and confirms the container's configured health probe uses the host-facing trusted Host.

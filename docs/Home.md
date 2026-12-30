@@ -43,6 +43,7 @@ Completed: repository setup, tested replay ETL, PostgreSQL relational model, ana
 - [[Turn Lake|Versioned pre-turn feature and label tables]]
 - [[Model Benchmark|Series-separated probability model comparison]]
 - [[Replay Interface|Local upload and probability viewer]]
+- [[Staging Deployment|Container packaging and private staging runbook]]
 - [[BO1 Model|Separate best-of-one probability pilot]]
 - [[Mechanics Review|Champions matchup, speed and damage scenarios]]
 - [[Team Profiles|Showdown team import and saved local profiles]]

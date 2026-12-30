@@ -1,0 +1,31 @@
+# Staging/demo compose for the replay-review web app only (no PostgreSQL).
+# Build: docker compose -f compose.review.yaml build
+# Run:   docker compose -f compose.review.yaml up --wait
+services:
+  review:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:${REVIEW_PORT:-8000}:8000"
+    environment:
+      PORT: "8000"
+      # Host-facing publish port must match trusted Host/Origin (defaults: 127.0.0.1:8000).
+      VGC_TRUSTED_HOST: "127.0.0.1:${REVIEW_PORT:-8000}"
+      VGC_TRUSTED_ORIGIN: "http://127.0.0.1:${REVIEW_PORT:-8000}"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os,urllib.request; h=os.environ['VGC_TRUSTED_HOST']; p=os.environ.get('PORT','8000'); urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{p}/api/health', headers={'Host': h}), timeout=4)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 25s
+    # Optional trusted portable models (never commit these paths into Git):
+    # volumes:
+    #   - /path/on/host/review-model-extended-v1.json:/run/models/bo3.json:ro
+    # command: ["python", "-m", "src.review_web", "--host", "0.0.0.0", "--mechanics", "--model", "/run/models/bo3.json"]

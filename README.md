@@ -140,6 +140,8 @@ observed-state estimates, not causal move grades. No model weights are committed
 
 ### Local replay review app
 
+For Docker packaging, health checks and synthetic upload smoke (Jan 4 private staging), see [Staging Deployment](docs/Staging%20Deployment.md).
+
 Run the loopback-only viewer (Python 3.12, no dependencies needed for timeline-only mode):
 
 ```bash

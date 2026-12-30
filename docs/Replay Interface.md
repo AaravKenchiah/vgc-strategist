@@ -10,7 +10,7 @@ From the repository root, Python 3.12 recommended:
 python3 -m src.review_web
 ```
 
-Open http://127.0.0.1:8000. The application starts with a synthetic six-turn example; without a model it reports events and observed states but no probabilities. Press Ctrl+C to stop. Select a completed downloaded Showdown HTML replay (.html/.htm), JSON containing a `log` field, or a plain-text protocol log; select your player side. The HTML reader extracts exactly one inert `script[type=text/plain].battle-log-data` block, without executing JavaScript, fetching external files, or rendering uploaded markup. Replay URLs, live matches and remote hosting are not implemented.
+Open http://127.0.0.1:8000. For reproducible private staging packaging (Docker, health check and synthetic upload smoke), see [[Staging Deployment]]. The application starts with a synthetic six-turn example; without a model it reports events and observed states but no probabilities. Press Ctrl+C to stop. Select a completed downloaded Showdown HTML replay (.html/.htm), JSON containing a `log` field, or a plain-text protocol log; select your player side. The HTML reader extracts exactly one inert `script[type=text/plain].battle-log-data` block, without executing JavaScript, fetching external files, or rendering uploaded markup. Replay URLs, live matches and remote hosting are not implemented.
 
 To generate the portable model from the trusted private benchmark:
 

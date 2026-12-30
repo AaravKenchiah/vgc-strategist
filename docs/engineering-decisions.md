@@ -484,3 +484,7 @@ side mask, priority-consistent orders and pre-paralysis speed rounding.
 Expand the conservative branch-work estimate (factorials of priority
 groups) without raising the transition cap. Conditional interruption and
 successful activation remain discrete, unweighted hypotheses.
+
+## 2026-12-30 | Container packaging for private staging
+
+Ship the replay-review MVP as a **small OCI image** (Python 3.12 + Node 22 copied from the official `node:22-bookworm-slim` image, pinned `npm ci --prefix mechanics`) rather than ad hoc host installs, curl-pipe shell NodeSource bootstraps, or a second web framework. Default **loopback** binding auto-configures exact trusted `Host` and `Origin` values; binding `0.0.0.0` in the container **does not** disable checks — operators must set `VGC_TRUSTED_HOST` / `VGC_TRUSTED_ORIGIN` to the host-facing published loopback port (compose wires `REVIEW_PORT`). Add minimal **`GET /api/health`** (`{"status":"ok"}` only, same gate as other routes) and **`python -m src.deploy_smoke`** for synthetic `demo.log` upload verification with matching headers. Never bake models, private replays, sprite artwork or credentials into the image; mount authorized JSON at runtime only. Document remaining gaps (no auth, no rate limits, not production-hardened) instead of implying public readiness. See [[Staging Deployment]].
