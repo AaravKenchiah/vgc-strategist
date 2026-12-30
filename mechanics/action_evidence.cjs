@@ -16,7 +16,7 @@ const ASSUMPTIONS=Object.freeze([
   "No candidate is certified legal. Unknown PP, move locks, effects, trapping, random action failure and hidden battle state are not reconstructed.",
   "Unknown items and abilities are explicitly treated as absent or neutral in a hypothetical scenario, not as confirmed absent. Known and suspected restrictions are withheld.",
   "Previously revealed reserves require a prior observed entry and subsequent living switch-out with stable identity. Preview-only members are not assumed brought.",
-  "Only the fixed-hit single-target and opponent-only spread attack allowlists (optional secondary effects conditioned on not triggering) and Protect are enumerated, plus conditional Helping Hand for a living partner, ordinary-priority Tailwind for its own side, and Fake Out for a living opening actor or narrowly proven prior switch-in; other moves are not modeled. Switch evidence may support a separate neutral scenario, not a reconstructed legal action.",
+  "Only the fixed-hit single-target and opponent-only spread attack allowlists (optional secondary effects conditioned on not triggering) and Protect are enumerated, plus conditional Helping Hand for a living partner, ordinary-priority Tailwind and base-priority Wide Guard for its own side, and Fake Out for a living opening actor or narrowly proven prior switch-in; other moves are not modeled. Switch evidence may support a separate neutral scenario, not a reconstructed legal action.",
   "The current turn's events, later turns and the completed battle outcome are not consulted."
 ]);
 const id=x=>typeof x==="string"?toID(x):"";
@@ -239,9 +239,9 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
     if(state.ability==null)general.push("Unknown ability is treated as neutral for this hypothetical scenario.");
     const offered=[...known.entries()].slice(0,LIMITS.moves_per_actor);
     for(const [mid,k] of offered){
-      const md=gen.moves.get(mid),protect=mid==="protect",spread=JOINT_SPREAD.has(mid),fakeOut=mid==="fakeout",helpingHand=mid==="helpinghand",tailwind=mid==="tailwind";
-      if(!protect&&!JOINT_DIRECT.has(mid)&&!spread&&!fakeOut&&!helpingHand&&!tailwind){
-        unsupported_moves.push({move:k.name,source:k.source,reason:"Outside the fixed-hit direct-attack/Protect/Helping Hand/Tailwind allowlist."});continue;
+      const md=gen.moves.get(mid),protect=mid==="protect",spread=JOINT_SPREAD.has(mid),fakeOut=mid==="fakeout",helpingHand=mid==="helpinghand",tailwind=mid==="tailwind",wideGuard=mid==="wideguard";
+      if(!protect&&!JOINT_DIRECT.has(mid)&&!spread&&!fakeOut&&!helpingHand&&!tailwind&&!wideGuard){
+        unsupported_moves.push({move:k.name,source:k.source,reason:"Outside the fixed-hit direct-attack/Protect/Helping Hand/Tailwind/Wide Guard allowlist."});continue;
       }
       const allies=helpingHand?evidence.filter(x=>x.slot!==slot&&x.slot.startsWith(side)&&knownLiving(x.mon)):[];
       if(helpingHand&&(!knownLiving(mon)||allies.length!==1)){
@@ -254,12 +254,12 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
       let blocked=false;
       if(!md)reasons.push("Move is absent from the pinned Champions data.");
       if(fakeOut&&!firstEntry)reasons.push("Fake Out first-action entry eligibility is not established by a living opening actor or proven prior switch-in.");
-      if((protect||helpingHand||tailwind)&&ownItem==="assaultvest"&&!itemDisabled&&!contextIncomplete){
-        const name=protect?"Protect":helpingHand?"Helping Hand":"Tailwind";
+      if((protect||helpingHand||tailwind||wideGuard)&&ownItem==="assaultvest"&&!itemDisabled&&!contextIncomplete){
+        const name=protect?"Protect":helpingHand?"Helping Hand":tailwind?"Tailwind":"Wide Guard";
         if(state.ability&&state.ability_source!=="uncertain"){blocked=true;reasons.push("Reported active Assault Vest prevents selecting "+name+".");}
         else reasons.push("Assault Vest may prevent "+name+"; ability/item suppression is unresolved.");
       }
-      if((protect||helpingHand||tailwind)&&record?.suspects.has("taunt"))reasons.push("Earlier directed Taunt attempt may prevent "+(protect?"Protect":helpingHand?"Helping Hand":"Tailwind")+"; success/duration are unknown.");
+      if((protect||helpingHand||tailwind||wideGuard)&&record?.suspects.has("taunt"))reasons.push("Earlier directed Taunt attempt may prevent "+(protect?"Protect":helpingHand?"Helping Hand":tailwind?"Tailwind":"Wide Guard")+"; success/duration are unknown.");
       if(k.source==="earlier observed")reasons.push(...(seen.size>4?["Earlier executed moves exceed a normal four-move set."]:[]));
       const detail=priorityDetail(md,mon,a.dex,state,context,evidence);
       if(mid==="grassyglide"&&![0,1].includes(detail.effective))
@@ -277,6 +277,16 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
         actions.push({kind:"support",move:md?.name||k.name,target_side:side,source:k.source,
           status:contextIncomplete?"unsupported":blocked?"blocked":reasons.length?"unsupported":"conditional",
           reasons:reasons.concat(general,["Neutral Tailwind: if executed, doubles effective speed for remaining unacted allies this turn; duration and subsequent turns are not simulated."])});
+        continue;
+      }
+      if(wideGuard){
+        if(!knownLiving(mon)||!Array.isArray(context.field_effects)||!Array.isArray(context.side_effects?.[side]))
+          reasons.push("Wide Guard requires complete living actor and side context.");
+        if(detail.base!==3||detail.effective!==3)
+          reasons.push("Neutral Wide Guard requires base priority +3; ability modifiers are not simulated.");
+        actions.push({kind:"support",move:md?.name||k.name,target_side:side,source:k.source,
+          status:contextIncomplete?"unsupported":blocked?"blocked":reasons.length?"unsupported":"conditional",
+          reasons:reasons.concat(general,["Neutral Wide Guard: if executed, shields the side from supported spread attacks for this turn, not direct attacks. Last-action or duplicate activation does not create additional protection."])});
         continue;
       }
       // Spread attacks are one action against all current opposing occupants,

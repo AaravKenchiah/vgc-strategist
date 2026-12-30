@@ -1891,3 +1891,16 @@ test("synthetic preview uses example controls and refuses local file or team sub
   assert.match(css,/body\[data-preview="synthetic"\] #team-panel,/);
   assert.match(css,/body\[data-preview="synthetic"\] \.sprite-panel,/);
 });
+test("Wide Guard is labeled side-wide spread-only support rather than Pokémon targeting",()=>{
+  const {evaluate:run,getElementById:el}=frontend();
+  run(`report={perspective:"p1",probability_model:{available:false}};
+    const wide={kind:"support",slot:"p1a",actor_id:"p1a",move:"Wide Guard",target_side:"p1",effective_priority:3};
+    const guard=(slot)=>({kind:"protect",slot,actor_id:slot,move:"Protect"});
+    const r={opponent_choice_id:"response",opponent_actions:[guard("p2a")],hp_exchange:{min:0,max:0},ko_exchange:{min:0,max:0},resolved_support:[{slot:"p1a",move:"Wide Guard",target_side:"p1"}]};
+    const t={turn:1,mechanics:{joint_scenarios:{available:true,mode:"replay-neutral-joint-v1",roster:[{id:"p1a",slot:"p1a",species:"Garganacl"},{id:"p2a",slot:"p2a",species:"Pelipper"}],choices:[{your_actions:[wide],responses:[r]}]},action_evidence:{mode:"preturn-conditional-evidence",actors:[{slot:"p1a",species:"Garganacl",actions:[{...wide,source:"team sheet",status:"conditional"}]}]}}};
+    renderJointScenarios(t);`);
+  const scenarios=boardText(el("joint-choices"));
+  assert.match(scenarios,/Wide Guard → your side/);
+  assert.match(scenarios,/Wide Guard side support \(not a Pokémon target\).*supported spread attacks if executed in time, not direct attacks/);
+  assert.doesNotMatch(scenarios,/Wide Guard recipient/);
+});
