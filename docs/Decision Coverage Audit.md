@@ -163,3 +163,13 @@ Conditional paired coverage is still only 9.0% of physical turns; this is
 not predictive accuracy or evidence of optimality. Candidate and included
 counts are separate: computational selection can omit Tailwind profiles.
 No prospective replay outcomes inspected.
+
+## December 30 Aura Sphere fixed direct / Snarl exclusion (synthetic verification only)
+
+Private M-D raw checkpoints are not present in this environment, so the
+fixed 24-game historical sample was **not** rerun. Synthetic Node tests
+verify Aura Sphere conditional evidence and joint feasibility, negative
+refusal of guaranteed stat-drop spreads (Snarl), pinned-calculator spread
+parity for existing allowlisted moves, allied-target spread refusal and
+existing prefix-invariance fixtures. **Historical paired coverage was not
+measured** for this change.
