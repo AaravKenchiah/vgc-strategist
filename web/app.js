@@ -39,7 +39,7 @@ async function submitReplay(input) {
     selected = 0;
     render(input.demo);
     $("setup-disclosure").open=false;
-    setStatus(input.demo ? "Example loaded without your team. Upload your own completed replay to review it." : data.mechanics?.team_matched ? "Replay analyzed locally. Imported roster matches the selected player. Verify this is the same team version." : "Replay analyzed locally.");
+    setStatus(input.demo ? "Synthetic example loaded without your team." : data.mechanics?.team_matched ? "Replay analyzed. Imported roster matches the selected player. Verify this is the same team version." : "Replay analyzed.");
     if(data.mechanics?.team_matched)$("team-badge").textContent="Roster matched";
     else if(input.demo&&$("team-text").value?.trim())$("team-badge").textContent="Team not used in example";
   } catch (e) {

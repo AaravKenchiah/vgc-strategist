@@ -1849,4 +1849,5 @@ test("pre-upload privacy notice distinguishes server processing from browser sto
   assert.match(notice,/hosted remotely.*synthetic example only/i);
   assert.match(html,/Profiles are saved only in this browser; team preview and analysis send your team text to the review server\./);
   assert.doesNotMatch(html,/>Local analysis</);
+  assert.doesNotMatch(source,/Replay analyzed locally|Upload your own completed replay to review it/);
 });
