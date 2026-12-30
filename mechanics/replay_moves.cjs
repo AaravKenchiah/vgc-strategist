@@ -18,6 +18,11 @@ const SPREAD_MISS=new Set(["rockslide","heatwave","muddywater","blizzard","aircu
 // Thunder and Hurricane have an accuracy-dependent miss branch outside rain.
 const RAIN_ACCURATE=new Set(["thunder","hurricane"]);
 const MISS=new Set(["hydropump","highhorsepower","stoneedge","playrough","focusblast",...RAIN_ACCURATE]);
+// Verified Champions accuracy >=60% with zero accuracy/evasion stages:
+// Gravity multiplies evasion by 0.6. Thunder/Hurricane in sun instead use 50%.
+// Keep this separate from MISS so newly added moves cannot inherit a guarantee.
+const GRAVITY_ACCURATE=new Set(["hydropump","highhorsepower","stoneedge","playrough","focusblast",
+  "thunder","hurricane","rockslide","heatwave","muddywater","blizzard","aircutter"]);
 // Body Press borrows user Defense; Foul Play borrows target Attack; Psyshock
 // targets Defense rather than Sp. Def. Remain neutral-only until imported/
 // static build effects and separate sensitivity are explicitly verified.
@@ -29,4 +34,4 @@ function verifiedNeutralDirect(move){
      move.category==="Special"&&move.id==="psyshock"&&move.basePower===80&&move.type==="Psychic"&&move.overrideDefensiveStat==="def");
 }
 const JOINT_DIRECT=new Set([...DIRECT,...FIXED,...NO_SECONDARY]);
-module.exports={JOINT_DIRECT,NEUTRAL_DIRECT,verifiedNeutralDirect,JOINT_SPREAD,NO_SECONDARY,SPREAD_NO_SECONDARY,MISS,SPREAD_MISS,RAIN_ACCURATE};
+module.exports={JOINT_DIRECT,NEUTRAL_DIRECT,verifiedNeutralDirect,JOINT_SPREAD,NO_SECONDARY,SPREAD_NO_SECONDARY,MISS,SPREAD_MISS,RAIN_ACCURATE,GRAVITY_ACCURATE};

@@ -105,7 +105,7 @@ test("expanded moves preserve miss branches and fixed-hit parity",()=>{
 test("missing conditions and one choice fail closed",()=>{
   const tests=[t=>{t.start.p1a.hp_fraction=null;},t=>{t.start.p1a.boosts.spe=null;},
     t=>{t.start.p1a.boosts.accuracy=1;},t=>{t.start.p1a.status="slp";},
-    t=>{t.start.p1a.species="Unknown";},t=>{t.start_context.field_effects.push("Gravity");},
+    t=>{t.start.p1a.species="Unknown";},t=>{t.start_context.field_effects.push("Wonder Room");},
     t=>{t.start_context.field_effects.push("Psychic Terrain","Electric Terrain");},
     t=>{t.start_context.mechanics_context_complete=false;}];
   for(const mutate of tests){const t=base();mutate(t);const r=buildReplayJoint(t,two(),"p1");
@@ -787,4 +787,68 @@ test("Psyshock remains excluded from imported pairs and standalone sensitivity",
   const s=require("./opponent_sensitivity.cjs").buildOpponentSensitivity(t,e,"p1",imported);
   assert.ok(s.comparisons.some(c=>c.move==="Psychic"));
   assert.ok(s.comparisons.every(c=>c.move!=="Psyshock"));
+});
+test("recorded Gravity grounds Flying recipients and adjusts verified inaccurate attacks only",()=>{
+  const t=base();t.start={p1a:mon("Garchomp"),p2a:mon("Salamence")};
+  const e=evidence([actor("p1a","Garchomp",[attack("High Horsepower","p2a"),protect("p1a")]),actor("p2a","Salamence",[protect("p2a")])]);
+  const rolls=r=>r.choices.find(c=>c.your_actions[0].move==="High Horsepower").responses[0].resolved_attacks[0].damage_outcomes;
+  assert.deepEqual(rolls(buildReplayJoint(t,e,"p1")),[0]);
+  t.start_context.field_effects=["Gravity"];
+  const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+  const expected=[false,true].flatMap(isCrit=>calculate(gen,neutral("Garchomp"),neutral("Salamence"),
+    new Move(gen,"High Horsepower",{isCrit}),new Field({gameType:"Doubles",isGravity:true})).damage);
+  assert.deepEqual(rolls(r),[...new Set(expected)].sort((a,b)=>a-b));assert.ok(rolls(r).every(n=>n>0));
+  const p=r.choices.find(c=>c.your_actions[0].move==="High Horsepower").responses[0].remaining_hp.find(a=>a.id==="p2a");
+  assert.ok(p.hp.min<p.max_hp&&p.hp.max===p.max_hp);
+  t.start_context.field_effects.push("Wonder Room");assert.equal(buildReplayJoint(t,e,"p1").available,false);
+});
+test("Gravity miss suppression is conditional on verified accuracy, with Thunder/Hurricane sun exception",()=>{
+  const t=base();t.start={p1a:mon("Dragonite"),p2a:mon("Rillaboom")};
+  for(const move of ["Hydro Pump","Stone Edge","Play Rough","Focus Blast","Thunder","Hurricane"]){
+    const e=evidence([actor("p1a","Dragonite",[attack(move,"p2a"),protect("p1a")]),actor("p2a","Rillaboom",[protect("p2a")])]);
+    for(const weather of [null,"SunnyDay","RainDance"]){
+      t.start_context.weather=weather;t.start_context.field_effects=["Gravity"];
+      const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+      const rolls=r.choices.find(c=>c.your_actions[0].move===move).responses[0].resolved_attacks[0].damage_outcomes;
+      const expected=[false,true].flatMap(isCrit=>calculate(gen,neutral("Dragonite"),neutral("Rillaboom"),
+        new Move(gen,move,{isCrit}),new Field({gameType:"Doubles",isGravity:true,...(weather?{weather:weather==="SunnyDay"?"Sun":"Rain"}:{})})).damage);
+      if(weather==="SunnyDay"&&["Thunder","Hurricane"].includes(move))expected.push(0);
+      assert.deepEqual(rolls,[...new Set(expected)].sort((a,b)=>a-b));
+    }
+  }
+  const e=evidence([actor("p1a","Dragonite",[attack("Thunder","p2a"),protect("p1a")]),actor("p2a","Rillaboom",[protect("p2a")])]);
+  t.start.p2a.boosts.evasion=1;assert.equal(buildReplayJoint(t,e,"p1").available,false);
+});
+test("Gravity suppresses supported spread misses for both target-count roll sets",()=>{
+  const t=base();t.start={p1a:mon("Dragonite"),p2a:mon("Rillaboom",.1),p2b:mon("Garchomp",.1)};
+  t.start_context.field_effects=["Gravity"];
+  for(const move of ["Rock Slide","Heat Wave","Muddy Water","Blizzard","Air Cutter"]){
+    const e=evidence([actor("p1a","Dragonite",[{kind:"attack",move,target_slots:["p2a","p2b"],source:"team sheet",status:"conditional"},protect("p1a")]),actor("p2a","Rillaboom",[protect("p2a")]),actor("p2b","Garchomp",[protect("p2b")])]);
+    const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+    const q=r.choices.find(c=>c.your_actions[0].move===move).responses[0];
+    for(const row of q.resolved_attacks){
+      const expected=count=>[...new Set([false,true].flatMap(isCrit=>calculate(gen,neutral("Dragonite"),neutral(t.start[row.target_slot].species),
+        new Move(gen,move,{isCrit,...(count===1?{overrides:{target:"any"}}:{})}),new Field({gameType:"Doubles",isGravity:true})).damage))].sort((a,b)=>a-b);
+      assert.deepEqual(row.damage_outcomes_by_living_target_count,{1:expected(1),2:expected(2)});
+      assert.ok(row.damage_outcomes.every(n=>n>0));
+    }
+  }
+});
+test("Gravity respects Psychic Terrain, neutral grounding for Grassy Glide, and strict mixed exclusion",()=>{
+  const t=base();t.start={p1a:mon("Dragonite"),p2a:mon("Salamence")};
+  const e=evidence([actor("p1a","Dragonite",[attack("Extreme Speed","p2a"),protect("p1a")]),actor("p2a","Salamence",[protect("p2a")])]);
+  t.start_context.field_effects=["Psychic Terrain","Gravity"];
+  const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+  assert.deepEqual(r.choices.find(c=>c.your_actions[0].move==="Extreme Speed").responses[0].resolved_attacks[0].damage_outcomes,[0]);
+  const imported=new Map([["dragonite",{species:"Dragonite",level:50,nature:"Serious",sp:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0},item:"",ability:"Inner Focus"}]]);
+  assert.equal(buildReplayJoint(t,e,"p1",{mixed:true,imported}).available,false);
+  assert.equal(require("./opponent_sensitivity.cjs").buildOpponentSensitivity(t,e,"p1",imported).available,false);
+  t.start_context.field_effects=["Grassy Terrain","Gravity"];
+  // A hypothetical supplied move candidate, not a claim of species move legality.
+  e.actors[0].actions[0]=attack("Grassy Glide","p2a",{conditional_priority:1});
+  const grassy=buildReplayJoint(t,e,"p1");assert.equal(grassy.available,true,grassy.reason);
+  const choice=grassy.choices.find(c=>c.your_actions[0].move==="Grassy Glide");assert.equal(choice.your_actions[0].effective_priority,1);
+  const expected=[false,true].flatMap(isCrit=>calculate(gen,neutral("Dragonite"),neutral("Salamence"),new Move(gen,"Grassy Glide",{isCrit}),new Field({gameType:"Doubles",terrain:"Grassy",isGravity:true})).damage);
+  assert.deepEqual(choice.responses[0].resolved_attacks[0].damage_outcomes,[...new Set(expected)].sort((a,b)=>a-b));
+  e.actors[0].actions[0].conditional_priority=0;assert.equal(buildReplayJoint(t,e,"p1").available,false);
 });

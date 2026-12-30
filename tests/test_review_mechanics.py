@@ -196,6 +196,63 @@ class MechanicsTests(unittest.TestCase):
             thread.join()
 
 
+    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
+    def test_http_recorded_gravity_start_end_and_neutral_pair(self):
+        first = [("Clefable", "Protect"), ("Garchomp", "High Horsepower"),
+                 ("Incineroar", "Fake Out"), ("Gardevoir", "Moonblast"),
+                 ("Rillaboom", "Protect"), ("Talonflame", "Protect")]
+        second = [("Salamence", "Protect"), ("Milotic", "Protect"),
+                  ("Gengar", "Shadow Ball"), ("Scizor", "Bullet Punch"),
+                  ("Dragonite", "Dragon Claw"), ("Umbreon", "Foul Play")]
+        def sheet(members):
+            return "]".join("|".join((species, "", "", "", move, "", "", "", "", "", "50", ""))
+                            for species, move in members)
+        log = ("|gametype|doubles\n|tier|[Gen 9 Champions] VGC 2026 Reg M-D (Bo3)\n"
+               "|player|p1|Example One\n|player|p2|Example Two\n|clearpoke\n"
+               + "".join(f"|poke|{side}|{species}, L50\n" for side, members in (("p1", first), ("p2", second)) for species, _ in members)
+               + "|showteam|p1|" + sheet(first) + "\n|showteam|p2|" + sheet(second)
+               + "\n|start\n|switch|p1a: Clefable|Clefable, L50|100/100\n"
+               "|switch|p1b: Garchomp|Garchomp, L50|100/100\n"
+               "|switch|p2a: Salamence|Salamence, L50|100/100\n"
+               "|switch|p2b: Milotic|Milotic, L50|100/100\n")
+        log += """|turn|1
+|move|p1a: Clefable|Gravity
+|-fieldstart|move: Gravity
+|turn|2
+|move|p1b: Garchomp|High Horsepower|p2a: Salamence
+|-damage|p2a: Salamence|80/100
+|-fieldend|move: Gravity
+|turn|3
+|move|p1b: Garchomp|High Horsepower|p2a: Salamence
+|-immune|p2a: Salamence
+|win|Example One
+"""
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler(None, mechanics=True))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        c = HTTPConnection("127.0.0.1", server.server_port, timeout=15)
+        try:
+            c.request("POST", "/api/review", json.dumps({"format": "log", "content": log, "side": "p1"}),
+                      {"Content-Type": "application/json"})
+            response = c.getresponse()
+            self.assertEqual(response.status, 200)
+            result = json.loads(response.read())
+            for idx in range(3):
+                joint = result["turns"][idx]["mechanics"]["joint_scenarios"]
+                self.assertTrue(joint["available"], joint.get("reason"))
+                choice = next(c for c in joint["choices"] if any(a.get("move") == "High Horsepower" and a.get("target_slot") == "p2a" for a in c["your_actions"]))
+                row = next(a for a in choice["responses"][0]["resolved_attacks"] if a["slot"] == "p1b")
+                if idx == 1:
+                    self.assertTrue(all(n > 0 for n in row["damage_outcomes"]))
+                else:
+                    self.assertEqual(row["damage_outcomes"], [0])
+        finally:
+            c.close()
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+
 def demo_team():
     sets = [
         ("Incineroar @ Life Orb", "Intimidate", ["Fake Out", "Flare Blitz", "Protect", "Close Combat"]),

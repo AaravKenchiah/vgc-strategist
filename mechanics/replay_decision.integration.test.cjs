@@ -206,3 +206,17 @@ test("Psyshock needs pre-turn evidence and does not consume future Defense or Sp
   const unknown=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,[],board,{...context,mechanics_context_complete:false})]})[1];
   assert.equal(unknown.joint_scenarios.available,false);
 });
+test("already-recorded Gravity is derived solely from the pre-turn context",()=>{
+  const board={p1a:mon("Garchomp","Rough Skin"),p2a:mon("Salamence","Intimidate")};
+  const known={p1:[{species:"Garchomp",moves:["High Horsepower","Protect"]}],p2:[{species:"Salamence",moves:["Protect"]}]};
+  const turn=(n,field_effects=[],events=[])=>({turn:n,start:board,start_context:{...context,field_effects},events});
+  const earlier=turn(1,[],[{kind:"field_effect",effect:"Gravity",active:true}]);
+  const prefix=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,["Gravity"])]});
+  const suffix=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,["Gravity"],[{kind:"field_effect",effect:"Gravity",active:false}]),turn(3)]});
+  const damage=r=>r.joint_scenarios.choices.find(c=>c.your_actions[0].move==="High Horsepower").responses[0].resolved_attacks[0].damage_outcomes;
+  assert.deepEqual(damage(prefix[0]),[0]);
+  assert.ok(damage(prefix[1]).every(n=>n>0));
+  for(const key of ["action_evidence","joint_scenarios","opponent_build_sensitivity"])assert.deepEqual(prefix[1][key],suffix[1][key]);
+  assert.deepEqual(damage(suffix[2]),[0]);
+  assert.equal(prefix[1].opponent_build_sensitivity.available,false);
+});

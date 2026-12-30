@@ -2,7 +2,7 @@
 // Bounded, pre-turn-only neutral replay scenarios; not actual legal decisions.
 const {Pokemon,Move,Field,calculate,toID}=require("@smogon/calc");
 const {gen}=require("./review_catalog.cjs");
-const {JOINT_DIRECT,NEUTRAL_DIRECT,verifiedNeutralDirect,JOINT_SPREAD,MISS,SPREAD_MISS,RAIN_ACCURATE}=require("./replay_moves.cjs");
+const {JOINT_DIRECT,NEUTRAL_DIRECT,verifiedNeutralDirect,JOINT_SPREAD,MISS,SPREAD_MISS,RAIN_ACCURATE,GRAVITY_ACCURATE}=require("./replay_moves.cjs");
 const {compareJointActions,MODE:ENGINE_MODE,LIMITS}=require("./joint_actions.cjs");
 const {selectBudgetedProfiles}=require("./profile_selection.cjs");
 const MODE="replay-neutral-joint-v1";
@@ -20,21 +20,22 @@ const ASSUMPTIONS=Object.freeze([
   "Hypothetical neutral builds on both sides: level 50, Serious nature, zero Stat Points, no held items or abilities, in the observed current species/form. Actual sets (even imported or revealed ones), ability/item effects, including redirection and activation, are deliberately NOT used.",
   "Each observed HP fraction is rounded to hypothetical maximum HP (minimum one HP for a living actor). These are assumed integers, not exact replay HP or actual set calculations.",
   "Only supported attacks, Protect, neutral Feint, verified first-entry Fake Out, Helping Hand, neutral Tailwind, Wide Guard, Quick Guard and narrow reserve switches from conditional pre-turn evidence are included; PP, move legality and new Mega Evolution choices are not reconstructed. A narrow hypothetical switch is considered only for a previously observed living reserve with stable identity, known displayed HP and last known supported status.",
-  "Uses observed standard stat stages, ordinary weather, one recorded terrain, supported screens, Tailwind and Trick Room. Damage and grounded terrain interactions use neutral species typing and no ability/item. Grassy Glide uses +1 priority only with recorded Grassy Terrain and grounded neutral typing, and requires agreement with known pre-turn priority evidence. Other recorded field effects, incomplete persistent-effect context, sleep and freeze are withheld. Recorded paralysis halves neutral effective speed and each attempted move can either fail to execute due to paralysis or proceed, without odds. Hidden effects remain unknown.",
-  "Fixed single-target and opponent-only spread attacks use discrete normal and critical rolls. Named inaccurate attacks include a no-damage miss branch (Blizzard except in recorded snow/hail, Thunder and Hurricane except in recorded rain); other attacks assume connection. Moves with optional secondary effects are conditioned on NO proc (including no flinch, status, or stat changes). Secondary-trigger outcomes are NOT evaluated. Protect may succeed or fail. No likelihood is supplied.",
+  "Uses observed standard stat stages, ordinary weather, one recorded terrain, supported screens, Tailwind, Trick Room and already-recorded Gravity in the neutral variant. Damage and grounded terrain interactions use neutral species typing and no ability/item. Grassy Glide uses +1 priority only with recorded Grassy Terrain and grounded neutral typing, and requires agreement with known pre-turn priority evidence. Other recorded field effects, incomplete persistent-effect context, sleep and freeze are withheld. Recorded paralysis halves neutral effective speed and each attempted move can either fail to execute due to paralysis or proceed, without odds. Hidden effects remain unknown.",
+  "Fixed single-target and opponent-only spread attacks use discrete normal and critical rolls. Named inaccurate attacks include a no-damage miss branch unless a supported weather or field effect makes them accurate. Other attacks assume connection. Moves with optional secondary effects are conditioned on NO proc (including no flinch, status, or stat changes). Secondary-trigger outcomes are NOT evaluated. Protect may succeed or fail. No likelihood is supplied.",
   "Fake Out requires pre-turn move evidence and a verified first-action entry (observed living opening actor or narrowly verified prior-turn replacement). Its positive hit on a living unprotected target causes flinch in this neutral scenario; flinch prevents only a later action this turn. Abilities/items that prevent flinch are not included. Other later entry eligibility is not inferred. Helping Hand targets a distinct living ally and increases only its later attack in this turn under neutral assumptions. Boosted rolls are separately calculated using the pinned calculator; no effect on Protect, a switch, or another Helping Hand. Neutral Tailwind dynamically doubles effective speed before paralysis rounding for the remaining actions in its side this turn; it does not stack. Exact speeds, priority brackets, Trick Room and interrupted setup branches are required. Neutral Wide Guard at +3 shields its whole side from supported spread damage after execution this turn; it does not block direct attacks, does not stack, and can be interrupted. Neutral Quick Guard at +3 instead shields that side from supported opposing positive-effective-priority attacks after execution, except verified neutral Feint. Ordinary attacks and support moves are unaffected by the modeled guard; activation odds are not inferred. Neutral Feint at +2 bypasses modeled Protect and Quick Guard, and a positive hit clears the target's Protect and both Quick/Wide Guard effects on the target's side for the remainder of this turn; immunity or no-hit leaves protection intact. Ordinary priority prevention still applies.",
   "Spread attacks target all living opposing occupants when the action begins, using the pinned doubles spread modifier when two are alive and single-target damage when one is alive. Protect blocks only its recipient; independent rolls/misses per recipient. No friendly fire or spread redirection.",
   "Reserve entries assume their last publicly known status and HP fraction are unchanged while benched, zero stat stages, and no hazards, trapping, entry/exit effects or interception. Attack rolls are recalculated for each possible incoming recipient.",
   "No recoil, healing, redirection, retargeting, forced replacement, item/ability triggers, or end-of-turn effects. Future damage rolls remain fixed; these are not predictions of the actual next turn.",
   "At most four deterministically sampled paired choices per side, possibly fewer for the computation bound. Omitted choices and all unknown/unsupported actions are unexamined, not ranked; no opponent response is inferred from this turn's events.",
+  "Blizzard has no accuracy miss branch in recorded snow/hail; Thunder and Hurricane have none in rain. Neutral pre-turn Gravity grounds every recipient, removes Flying's Ground immunity, and eliminates accuracy misses for explicitly verified attacks with at least 60% accuracy and zero stages, except Thunder/Hurricane in sun. No Gravity activation, expiration, trapping, entry hazards or new actions are simulated; the observed field is held fixed.",
   "Neutral Body Press uses the user's hypothetical Defense stat with the observed Defense stage, not Attack. Neutral Foul Play instead uses the opposing recipient's hypothetical Attack stat and recorded Attack stage (zero for a hypothetical reserve entrant); the user's burn applies, not the recipient's. Normal and critical rolls use the pinned Champions calculator. Neutral Psyshock remains a Special attack using the user's hypothetical Sp. Atk and the recipient's hypothetical Defense stat and observed Defense stage, not Sp. Def; Light Screen (not Reflect) applies and there is no physical burn modifier. Imported-build and standalone opponent-sensitivity Body Press, Foul Play and Psyshock are not simulated."
 ]);
 const MIXED_ASSUMPTIONS=Object.freeze([
   "Conditional mixed-build scenario: matched complete imported active player builds with supported static item/ability effects and pre-turn observations; opponents use hypothetical neutral Serious level-50 zero-SP builds with no held item or ability. Opponent real sets are not inferred.",
   ASSUMPTIONS[1],
-  "Supported attacks and Protect are from conditional pre-turn evidence. New Mega Evolution, Body Press, Foul Play, Psyshock, Feint, Fake Out, Helping Hand, Tailwind, Wide Guard, Quick Guard, Grassy Glide, own reserve switches, and unknown/unverified effects are not simulated. Opponent reserve switch recipients, when supported, use neutral builds.",
+  "Supported attacks and Protect are from conditional pre-turn evidence. New Mega Evolution, Body Press, Foul Play, Psyshock, Feint, Fake Out, Helping Hand, Tailwind, Wide Guard, Quick Guard, Grassy Glide, own reserve switches, Gravity, and unknown/unverified effects are not simulated. Opponent reserve switch recipients, when supported, use neutral builds.",
   "Uses observed stat stages, ordinary weather, one recorded terrain, supported screens, Tailwind and Trick Room. Unsupported persistent context, active builds and dynamic effects withhold the mixed variant.",
-  ASSUMPTIONS[4],ASSUMPTIONS[6],ASSUMPTIONS[7],
+  ASSUMPTIONS[4], "Blizzard has no accuracy miss branch in recorded snow/hail; Thunder and Hurricane have none in rain.",ASSUMPTIONS[6],ASSUMPTIONS[7],
   "No recoil, healing, redirection, retargeting, forced replacement, dynamic item/ability triggers, or end-of-turn effects. Supported static build effects are fixed for this hypothetical turn.",
   ASSUMPTIONS[9]
 ]);
@@ -45,11 +46,11 @@ const id=s=>typeof s==="string"?toID(s):"";
 const arrayOfStrings=x=>Array.isArray(x)&&x.every(e=>typeof e==="string");
 const validBoosts=m=>STATS.every(k=>isInt(m.boosts?.[k],-6,6))&&
   ["evasion","accuracy"].every(k=>m.boosts?.[k]===0);
-function contextOf(turn){
+function contextOf(turn,mixed=false){
   const c=turn?.start_context;
   if(!c||c.mechanics_context_complete===false||!(c.weather===null||c.weather===" "||c.weather===""||
     (typeof c.weather==="string"&&Object.hasOwn(WEATHER,c.weather)))||
-    !arrayOfStrings(c.field_effects)||c.field_effects.some(e=>e!=="Trick Room"&&!Object.hasOwn(TERRAIN,e))||
+    !arrayOfStrings(c.field_effects)||c.field_effects.some(e=>e!=="Trick Room"&&(e!=="Gravity"||mixed)&&!Object.hasOwn(TERRAIN,e))||
     c.field_effects.filter(e=>Object.hasOwn(TERRAIN,e)).length>1||
     !["p1","p2"].every(s=>arrayOfStrings(c.side_effects?.[s])&&c.side_effects[s].every(e=>SIDE.has(e))))return null;
   return c;
@@ -72,7 +73,7 @@ function outcomes(attacker,defender,move,context,spreadCount=null,helped=false){
     // modifier changes when one opposing target is living.
     if(spreadCount!==null&&attack.target!=="allAdjacentFoes")return null;
     const damageMove=spreadCount===1?new Move(gen,move,{isCrit:critical,overrides:{target:"any"}}):attack;
-    const field=new Field({gameType:"Doubles",weather:WEATHER[context.weather],
+    const field=new Field({gameType:"Doubles",weather:WEATHER[context.weather],isGravity:context.field_effects.includes("Gravity"),
         terrain:TERRAIN[context.field_effects.find(e=>Object.hasOwn(TERRAIN,e))],
         attackerSide:{...sideField(context.side_effects[attacker.side]),isHelpingHand:helped},defenderSide:sideField(context.side_effects[defender.side])});
     const result=attacker.build||defender.build?require("./joint_builds.cjs").jointBuildDamage(a,d,damageMove,field):
@@ -88,7 +89,9 @@ function outcomes(attacker,defender,move,context,spreadCount=null,helped=false){
   const mid=id(move);
   const weatherAccurate=(RAIN_ACCURATE.has(mid)&&context.weather==="RainDance")||
     (mid==="blizzard"&&["Snowscape","Hail"].includes(context.weather));
-  if(!weatherAccurate&&(MISS.has(mid)||SPREAD_MISS.has(mid)))rolls.push(0);
+  const gravityAccurate=context.field_effects.includes("Gravity")&&GRAVITY_ACCURATE.has(mid)&&
+    !(RAIN_ACCURATE.has(mid)&&context.weather==="SunnyDay");
+  if(!weatherAccurate&&!gravityAccurate&&(MISS.has(mid)||SPREAD_MISS.has(mid)))rolls.push(0);
   const distinct=[...new Set(rolls)].sort((a,b)=>a-b);
   return distinct.length<=LIMITS.rolls?distinct:null;
 }
@@ -151,7 +154,7 @@ function buildReplayJoint(turn,actionEvidence,perspective,options={}){
     if(!["p1","p2"].includes(perspective)||!turn?.start||!actionEvidence?.available||
       actionEvidence.mode!=="preturn-conditional-evidence"||!Array.isArray(actionEvidence.actors))
       return unavailable("No aligned conditional pre-turn action evidence.");
-    const context=contextOf(turn);
+    const context=contextOf(turn,mixed);
     if(!context)return unavailable("Unknown or unsupported recorded weather, field or side effect in this turn.");
     const board=new Map(),builds=mixed?require("./joint_builds.cjs"):null;
     for(const [s,m] of Object.entries(turn.start)){
@@ -276,7 +279,7 @@ function buildReplayJoint(turn,actionEvidence,perspective,options={}){
           if(mixed)continue;
           const types=gen.species.get(id(a.species))?.types;
           if(!Array.isArray(types))continue;
-          priority=context.field_effects.includes("Grassy Terrain")&&!types.includes("Flying")?1:0;
+          priority=context.field_effects.includes("Grassy Terrain")&&(context.field_effects.includes("Gravity")||!types.includes("Flying"))?1:0;
           if(e.conditional_priority!==priority)continue;
         }
         if(!isInt(priority,-7,7))continue;
