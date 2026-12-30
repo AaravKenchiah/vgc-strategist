@@ -660,3 +660,12 @@ updated: 2026-12-25
   in-game validation remain pending. Next: broader catalog coverage,
   additional dynamic mechanics, legal decision reconstruction, and
   prospective collection as dates become eligible.
+
+## December 30 — staging deployment packaging
+
+- Added OCI `Dockerfile`, `compose.review.yaml`, `GET /api/health`, bind/`PORT`
+  configuration, and `python -m src.deploy_smoke` synthetic upload smoke for
+  the replay-review web app with pinned `npm ci --prefix mechanics`.
+- Documented security limitations and Jan 4/Jan 11 gates in
+  [[Staging Deployment]]; no models, private replays, sprites or credentials
+  in the image. Prospective Jan 12+ evaluation workflows remain untouched.

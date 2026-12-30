@@ -473,3 +473,7 @@ side mask, priority-consistent orders and pre-paralysis speed rounding.
 Expand the conservative branch-work estimate (factorials of priority
 groups) without raising the transition cap. Conditional interruption and
 successful activation remain discrete, unweighted hypotheses.
+
+## 2026-12-30 | Container packaging for private staging
+
+Ship the replay-review MVP as a **small OCI image** (Python 3.12 + pinned `npm ci --prefix mechanics`) rather than ad hoc host installs or a second web framework. Default **loopback** binding and Host/Origin checks stay the safe development default; binding `0.0.0.0` in the container automatically relaxes that gate with an explicit startup warning because zero-cost PaaS targets inject `PORT` and a non-loopback bind. Add **`GET /api/health`** for orchestrator probes and **`python -m src.deploy_smoke`** for synthetic `demo.log` upload verification. Never bake models, private replays, sprite artwork or credentials into the image; mount authorized JSON at runtime only. Document remaining gaps (no auth, no rate limits, not production-hardened) instead of implying public readiness. See [[Staging Deployment]].

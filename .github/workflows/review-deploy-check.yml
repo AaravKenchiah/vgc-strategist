@@ -1,0 +1,63 @@
+name: Review deploy packaging
+on:
+  push:
+    branches: ["setup/**", "cursor/**"]
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "compose.review.yaml"
+      - "src/review_web.py"
+      - "src/deploy_smoke.py"
+      - "web/**"
+      - "mechanics/package.json"
+      - "mechanics/package-lock.json"
+      - "tests/test_deploy_smoke.py"
+      - "tests/test_review_web.py"
+      - ".github/workflows/review-deploy-check.yml"
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "compose.review.yaml"
+      - "src/review_web.py"
+      - "src/deploy_smoke.py"
+      - "web/**"
+      - "mechanics/**"
+      - "tests/test_deploy_smoke.py"
+      - "tests/test_review_web.py"
+      - ".github/workflows/review-deploy-check.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  container-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build replay-review image
+        run: docker build -t vgc-review:ci .
+      - name: Start container and wait for health
+        run: |
+          docker run -d --name vgc-review-ci -p 127.0.0.1:18080:8000 vgc-review:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18080/api/health >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs vgc-review-ci
+          exit 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Synthetic upload smoke
+        run: python -m src.deploy_smoke --base http://127.0.0.1:18080
+      - name: Loopback HTTP regressions
+        run: python -m unittest discover -s tests -p "test_review_web.py" -v
+      - name: Show teardown logs on failure
+        if: failure()
+        run: docker logs vgc-review-ci || true
+      - name: Stop container
+        if: always()
+        run: docker rm -f vgc-review-ci || true

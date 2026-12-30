@@ -1,7 +1,8 @@
-"""Loopback-only replay review app; no uploads saved, no cloud calls."""
+"""Loopback-first replay review app; no uploads saved, no cloud calls."""
 import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 import re
 from pathlib import Path
 
@@ -20,6 +21,7 @@ STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
           "/style.css": ("style.css", "text/css; charset=utf-8"),
           "/demo.log": ("demo.log", "text/plain; charset=utf-8"),
           "/forest-arena.webp": ("forest-arena.webp", "image/webp")}
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
 def analyze(payload, model, bo1_model=None, mechanics=False):
@@ -39,7 +41,7 @@ def analyze(payload, model, bo1_model=None, mechanics=False):
     return annotate(report, model)
 
 
-def handler(model, bo1_model=None, mechanics=False, sprite_pack=None):
+def handler(model, bo1_model=None, mechanics=False, sprite_pack=None, allow_remote=False):
     pack = sprite_pack if isinstance(sprite_pack, SpritePack) else SpritePack(sprite_pack)
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
@@ -66,12 +68,19 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None):
             self.send_bytes(status, json.dumps(result, allow_nan=False).encode(), "application/json")
 
         def local(self):
+            if allow_remote:
+                return True
             expected = f"127.0.0.1:{self.server.server_port}"
             host = self.headers.get("Host")
             origin = self.headers.get("Origin")
             return host == expected and (origin is None or origin == "http://" + expected)
 
         def do_GET(self):
+            if self.path == "/api/health":
+                return self.send_json(200, {"status": "ok", "service": "vgc-replay-review",
+                                            "mechanics": mechanics,
+                                            "probability_model": model is not None,
+                                            "bo1_probability_model": bo1_model is not None})
             if not self.local():
                 return self.send_json(403, {"error": "Local access only."})
             if self.path == "/api/sprites":
@@ -125,11 +134,16 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--host", default=os.environ.get("VGC_HOST", "127.0.0.1"),
+                        help="Bind address (default: VGC_HOST or 127.0.0.1; use 0.0.0.0 in containers)")
+    parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")),
+                        help="Listen port (default: PORT env or 8000)")
     parser.add_argument("--model", type=Path, help="Optional trusted portable JSON model")
     parser.add_argument("--bo1-model", type=Path, help="Optional trusted portable M-D BO1 JSON")
     parser.add_argument("--mechanics", action="store_true", help="Enable optional local Champions calculator (npm ci --prefix mechanics)")
     parser.add_argument("--sprite-pack", type=Path, default=DEFAULT_SPRITE_PACK, help="Optional local authorized Smogon sprite checkout")
+    parser.add_argument("--allow-remote", action="store_true",
+                        help="Disable loopback Host/Origin gate (automatic when --host is not loopback)")
     args = parser.parse_args()
     model = validate_model(json.loads(args.model.read_text())) if args.model else None
     bo1_model = validate_model(json.loads(args.bo1_model.read_text())) if args.bo1_model else None
@@ -137,8 +151,15 @@ def main():
         parser.error("--model requires a BO3 model")
     if bo1_model is not None and bo1_model.get("domain") != "bo1":
         parser.error("--bo1-model requires a BO1 model")
-    with ThreadingHTTPServer(("127.0.0.1", args.port), handler(model, bo1_model, args.mechanics, sprite_pack=args.sprite_pack)) as http:
-        print(f"Replay review: http://127.0.0.1:{http.server_port} (local only)", flush=True)
+    allow_remote = args.allow_remote or args.host not in LOOPBACK_HOSTS
+    with ThreadingHTTPServer((args.host, args.port),
+                             handler(model, bo1_model, args.mechanics, sprite_pack=args.sprite_pack,
+                                     allow_remote=allow_remote)) as http:
+        scope = "remote interface enabled" if allow_remote else "local only"
+        print(f"Replay review: http://{args.host}:{http.server_port} ({scope})", flush=True)
+        if allow_remote:
+            print("Warning: no authentication, rate limits or upload persistence controls; not production-hardened.",
+                  flush=True)
         http.serve_forever()
 
 
