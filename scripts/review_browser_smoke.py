@@ -73,7 +73,8 @@ def check_viewport(browser, width: int, height: int):
             lambda response: response.url == BASE + "/api/review"
             and response.request.method == "POST", timeout=60_000
         ) as uploaded:
-            page.locator("#analyze").click()
+            page.locator("#analyze").focus()
+            page.keyboard.press("Enter")
         response = uploaded.value
         assert response.status == 200, f"upload returned {response.status}"
         report = response.json()
@@ -82,6 +83,7 @@ def check_viewport(browser, width: int, height: int):
         assert not report.get("probability_model", {}).get("available"), "unexpected model"
         expect(page.locator("#status")).to_have_text("Replay analyzed.", timeout=60_000)
         expect(page.locator("#results")).to_be_visible()
+        expect(page.locator("#format")).to_be_focused()
         expect(page.locator("#outcome")).to_have_text("Defeat")
         expect(page.locator("#turn-position")).to_have_text("Turn 1 · 1 of 6")
 
@@ -206,6 +208,7 @@ def check_synthetic_preview(browser):
                     "Synthetic example loaded without your team.", timeout=60_000)
                 expect(page.locator("#outcome")).to_have_text("Defeat")
                 expect(page.locator("#new-replay")).to_have_text("Example options")
+                expect(page.locator("#format")).not_to_be_focused()
                 stage = "preview setup"
                 page.locator("#new-replay").click()
                 expect(page.locator("#preview-privacy")).to_be_visible()
@@ -217,15 +220,19 @@ def check_synthetic_preview(browser):
                 with page.expect_response(lambda r: r.url == base + "/api/review"
                                           and r.request.method == "POST" and r.status == 200,
                                           timeout=60_000):
-                    page.locator('input[name="side"][value="p2"]').check()
+                    page.locator('input[name="side"][value="p2"]').focus()
+                    page.keyboard.press("Space")
                 expect(page.locator("#outcome")).to_have_text("Victory", timeout=60_000)
                 expect(page.locator("#status")).to_have_text("Synthetic example loaded without your team.")
+                expect(page.locator("#format")).to_be_focused()
                 page.locator("#new-replay").click()
                 with page.expect_response(lambda r: r.url == base + "/api/review"
                                           and r.request.method == "POST" and r.status == 200,
                                           timeout=60_000):
-                    page.locator("#demo").click()
+                    page.locator("#demo").focus()
+                    page.keyboard.press("Enter")
                 expect(page.locator("#status")).to_have_text("Synthetic example loaded without your team.")
+                expect(page.locator("#format")).to_be_focused()
                 expect(page.locator("#turn-position")).to_have_text("Turn 1 · 1 of 6")
                 stage = "preview playback"
                 page.locator("#turn-buttons button").last.click()
