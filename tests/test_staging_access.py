@@ -1,9 +1,15 @@
 """Staging ingress security: exact Host/Origin and TLS-proxy-only Basic auth."""
 import base64
-from http.client import HTTPConnection
-from http.server import ThreadingHTTPServer
+from http.client import HTTPConnection, HTTPSConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import threading
 import json
+import ssl
+import subprocess
+import tempfile
+from pathlib import Path
+from contextlib import ExitStack
+import shutil
 from unittest.mock import patch
 import unittest
 
@@ -164,3 +170,136 @@ class PrivateIngressTests(unittest.TestCase):
                          "staging_auth":self.credential}):
             with self.subTest(options=options.keys()), self.assertRaises(ValueError):
                 review_web.handler(None, **options)
+
+
+@unittest.skipUnless(shutil.which("openssl"), "test-only ephemeral TLS certificate requires openssl")
+class TLSProxyTests(unittest.TestCase):
+    """Real TLS on loopback plus plaintext loopback upstream, not a deployable proxy.
+
+    The certificate represents the loopback test address, while the explicit
+    simulated external Host/Origin are preserved to the backend. The client
+    trusts only the temporary certificate; never relax certificate validation.
+    """
+
+    def setUp(self):
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        directory = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        key, cert = directory / "key.pem", directory / "cert.pem"
+        subprocess.run(
+            ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+             "-keyout", str(key), "-out", str(cert), "-days", "1",
+             "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1"],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15,
+        )
+        self.client_context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        self.client_context.load_verify_locations(cafile=str(cert))
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.minimum_version = ssl.TLSVersion.TLSv1_2
+        tls.load_cert_chain(str(cert), str(key))
+        credential = review_web.staging_credential(ORIGIN, PASSWORD)
+        self.token = credential.decode("ascii")
+        upstream = stack.enter_context(review_web.BoundedReviewServer(
+            ("127.0.0.1", 0), review_web.handler(
+                None, trusted_host=HOST, trusted_origin=ORIGIN, staging_auth=credential)))
+        upstream_thread = threading.Thread(target=upstream.serve_forever, daemon=True)
+        upstream_thread.start()
+        stack.callback(upstream_thread.join)
+        stack.callback(upstream.shutdown)
+
+        class TestEdge(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.forward()
+
+            def do_POST(self):
+                self.forward()
+
+            def log_message(self, *_):
+                pass
+
+            def forward(self):
+                # Minimal test shim: preserve boundary headers exactly, no
+                # X-Forwarded-Host or Origin rewriting. Not a production proxy,
+                # supports only these bounded fixtures, no streaming/upgrades.
+                n = int(self.headers.get("Content-Length", "0"))
+                if not 0 <= n <= 16_384:
+                    self.send_error(413)
+                    return
+                payload = self.rfile.read(n) if n else None
+                forward = {name: self.headers[name] for name in
+                           ("Host", "Origin", "Authorization", "Content-Type",
+                            "Content-Length", "X-Forwarded-Host", "X-Forwarded-Proto")
+                           if name in self.headers}
+                with_connection = HTTPConnection("127.0.0.1", upstream.server_port, timeout=5)
+                try:
+                    with_connection.request(self.command, self.path, body=payload, headers=forward)
+                    response = with_connection.getresponse()
+                    body = response.read()
+                    self.send_response(response.status)
+                    for name in ("Content-Type", "Content-Length", "Cache-Control",
+                                 "Content-Security-Policy", "WWW-Authenticate"):
+                        value = response.getheader(name)
+                        if value:
+                            self.send_header(name, value)
+                    self.end_headers()
+                    self.wfile.write(body)
+                finally:
+                    with_connection.close()
+
+        self.edge = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), TestEdge))
+        self.edge.socket = tls.wrap_socket(self.edge.socket, server_side=True)
+        edge_thread = threading.Thread(target=self.edge.serve_forever, daemon=True)
+        edge_thread.start()
+        stack.callback(edge_thread.join)
+        stack.callback(self.edge.shutdown)
+
+    def request(self, path, method="GET", headers=None, payload=None, context=None):
+        conn = HTTPSConnection("127.0.0.1", self.edge.server_port, timeout=5,
+                               context=context or self.client_context)
+        try:
+            conn.request(method, path, body=None if payload is None else json.dumps(payload).encode(),
+                         headers={"Host": "preview.example.invalid", **(headers or {})})
+            response = conn.getresponse()
+            return response.status, response.getheader("WWW-Authenticate"), response.read()
+        finally:
+            conn.close()
+
+    def test_tls_trust_auth_static_and_health(self):
+        # A default client must not trust our intentionally self-signed cert.
+        with self.assertRaises(ssl.SSLCertVerificationError):
+            self.request("/api/health", context=ssl.create_default_context())
+        self.assertEqual(self.request("/api/health"), (200, None, b'{"status": "ok"}'))
+        self.assertEqual(self.request("/")[0], 401)
+        self.assertIn("Basic", self.request("/")[1])
+        self.assertEqual(self.request("/app.js")[0], 401)
+        headers = {"Authorization": self.token}
+        self.assertIn(b'data-preview="synthetic"', self.request("/", headers=headers)[2])
+        for path in ("/app.js", "/style.css", "/forest-arena.webp", "/demo.log"):
+            self.assertEqual(self.request(path, headers=headers)[0], 200)
+
+    def test_tls_proxy_preserves_external_boundary_and_synthetic_guard(self):
+        headers = {"Authorization": self.token, "Origin": "https://preview.example.invalid",
+                   "Content-Type": "application/json"}
+        demo = (review_web.WEB / "demo.log").read_text(encoding="utf-8")
+        with patch.object(review_web, "analyze", wraps=review_web.analyze) as analyze:
+            for side, result in (("p1", "loss"), ("p2", "win")):
+                payload = {"side": side, "format": "log", "content": demo}
+                status, _, body = self.request("/api/review", "POST", headers, payload)
+                self.assertEqual(status, 200)
+                self.assertEqual(json.loads(body)["result"], result)
+                self.assertEqual(json.loads(body)["turn_count"], 6)
+            self.assertEqual(analyze.call_count, 2)
+            for altered in (
+                {"Host": "attacker.invalid", "X-Forwarded-Host": "preview.example.invalid"},
+                {"Origin": "https://attacker.invalid"},
+                {"Origin": "http://preview.example.invalid", "X-Forwarded-Proto": "https"},
+                {"Host": "preview.example.invalid:444"},
+            ):
+                self.assertEqual(self.request("/api/review", "POST", {**headers, **altered}, payload)[0], 403)
+            self.assertEqual(self.request("/api/review", "POST",
+                                         {**headers, "Authorization": "Basic garbage"}, payload)[0], 401)
+            self.assertEqual(self.request("/api/health", headers={"Host": "attacker.invalid"})[0], 403)
+            self.assertEqual(self.request("/api/review", "POST", headers,
+                                         {**payload, "content": "synthetic-rejected"})[0], 403)
+            self.assertEqual(self.request("/api/team", "POST", headers, {"team":"synthetic-rejected"})[0], 403)
+            self.assertEqual(analyze.call_count, 2)
