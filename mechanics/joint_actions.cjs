@@ -2,7 +2,7 @@
 // Explicit hypothetical paired-action scenarios; no replay-derived legality or win estimates.
 const {toID}=require("@smogon/calc");
 const {gen}=require("./review_catalog.cjs");
-const {JOINT_DIRECT,NEUTRAL_DIRECT,JOINT_SPREAD}=require("./replay_moves.cjs");
+const {JOINT_DIRECT,NEUTRAL_DIRECT,verifiedNeutralDirect,JOINT_SPREAD}=require("./replay_moves.cjs");
 const MODE="explicit-paired-actions-v1";
 const LIMITS=Object.freeze({choices_per_side:16,profile_pairs:64,roster_per_side:6,rolls:128,
   transitions:250000,states:20000,hp:1000,damage:10000,speed:10000});
@@ -92,7 +92,7 @@ function normalize(input){
         requireCondition(a.target_side==null&&a.entrant_id==null&&a.success_outcomes==null,"Attack cannot specify side, switch or Protect fields.");
         const id=typeof a.move==="string"?toID(a.move):"",m=gen.moves.get(id);
         const spread=JOINT_SPREAD.has(id),fakeOut=id==="fakeout",feint=id==="feint",target_slots=[...active.keys()].filter(k=>!k.startsWith(s)).sort();
-        requireCondition(m&&(JOINT_DIRECT.has(id)||NEUTRAL_DIRECT.has(id)&&m.overrideOffensiveStat==="def"&&a.effective_priority===0||spread&&m.target==="allAdjacentFoes"||fakeOut||feint&&m.breaksProtect===true&&m.priority===2&&a.effective_priority===2),"Attack outside the supported fixed-damage set.","unsupported_move");
+        requireCondition(m&&(JOINT_DIRECT.has(id)||NEUTRAL_DIRECT.has(id)&&verifiedNeutralDirect(m)&&a.effective_priority===0||spread&&m.target==="allAdjacentFoes"||fakeOut||feint&&m.breaksProtect===true&&m.priority===2&&a.effective_priority===2),"Attack outside the supported fixed-damage set.","unsupported_move");
         const openingEntry=a.opening_entry_confirmed===true&&a.first_action_entry_confirmed==null&&a.entry_scope==null;
         const replacementEntry=a.opening_entry_confirmed==null&&a.first_action_entry_confirmed===true&&a.entry_scope==="recorded replacement";
         requireCondition(fakeOut?(openingEntry||replacementEntry)&&a.effective_priority===3:a.opening_entry_confirmed==null&&a.first_action_entry_confirmed==null&&a.entry_scope==null,

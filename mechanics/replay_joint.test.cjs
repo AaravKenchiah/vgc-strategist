@@ -659,3 +659,68 @@ test("Body Press stays neutral-only; imported and standalone sensitivity omit it
   assert.ok(s.comparisons.some(c=>c.move==="Stone Edge"));
   assert.ok(s.comparisons.every(c=>c.move!=="Body Press"));
 });
+test("neutral Foul Play borrows target Attack stage, not user Attack, and uses user burn",()=>{
+  const t=base();t.start={p1a:mon("Grimmsnarl"),p2a:mon("Garchomp")};
+  const e=evidence([actor("p1a","Grimmsnarl",[attack("Foul Play","p2a"),protect("p1a")]),actor("p2a","Garchomp",[protect("p2a")])]);
+  const m=new Move(gen,"Foul Play");assert.equal(m.bp,95);assert.equal(m.overrideOffensivePokemon,"target");assert.equal(m.priority,0);
+  const outcomes=(atk,targetAtk,userBurn=false,targetBurn=false,reflect=false)=>{
+    t.start.p1a.boosts.atk=atk;t.start.p2a.boosts.atk=targetAtk;
+    t.start.p1a.status=userBurn?"brn":null;t.start.p2a.status=targetBurn?"brn":null;
+    t.start_context.side_effects.p2=reflect?["Reflect"]:[];
+    const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+    const row=r.choices.find(c=>c.your_actions[0].move==="Foul Play").responses[0].resolved_attacks[0];
+    const expected=[false,true].flatMap(isCrit=>{
+      const a=neutral("Grimmsnarl"),d=neutral("Garchomp");a.boosts.atk=atk;d.boosts.atk=targetAtk;
+      a.status=userBurn?"brn":"";d.status=targetBurn?"brn":"";
+      return calculate(gen,a,d,new Move(gen,"Foul Play",{isCrit}),new Field({gameType:"Doubles",defenderSide:{isReflect:reflect}})).damage;
+    });
+    assert.deepEqual(row.damage_outcomes,[...new Set(expected)].sort((a,b)=>a-b));
+    return row.damage_outcomes;
+  };
+  assert.deepEqual(outcomes(0,0),outcomes(3,0));
+  assert.deepEqual(outcomes(0,0),outcomes(0,0,false,true));
+  assert.ok(Math.max(...outcomes(0,2))>Math.max(...outcomes(0,0)));
+  assert.ok(Math.min(...outcomes(0,-2))<Math.min(...outcomes(0,0)));
+  assert.ok(Math.max(...outcomes(0,2,true))<Math.max(...outcomes(0,2)));
+  assert.ok(Math.min(...outcomes(0,2,false,false,true))<Math.min(...outcomes(0,2)));
+  assert.ok(outcomes(0,0).every(d=>d>0));
+  t.start.p2a.boosts.atk=undefined;assert.equal(buildReplayJoint(t,e,"p1").available,false);
+});
+test("Foul Play uses switch recipient Attack and Helping Hand boost before the attack",()=>{
+  const t=base();t.start={p1a:mon("Grimmsnarl"),p1b:mon("Indeedee"),p2a:mon("Garchomp")};
+  t.start.p2a.boosts.atk=2;
+  const help={kind:"support",move:"Helping Hand",target_slot:"p1a",source:"team sheet",status:"conditional"};
+  const defender=actor("p2a","Garchomp",[protect("p2a"),{kind:"switch",entrant_species:"Rillaboom",source:"earlier observed reserve",status:"conditional"}]);
+  defender.reserve_evidence=[{species:"Rillaboom",hp_fraction:1,last_seen_turn:1,switched_out_turn:1,last_known_status:null,source:"earlier observed reserve"}];
+  const e=evidence([actor("p1a","Grimmsnarl",[attack("Foul Play","p2a")]),actor("p1b","Indeedee",[help,protect("p1b")]),defender]);
+  const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+  const choice=r.choices.find(c=>c.your_actions.some(a=>a.move==="Helping Hand"));
+  const expected=(species,stage,helped)=>[...new Set([false,true].flatMap(isCrit=>{
+    const d=neutral(species);d.boosts.atk=stage;
+    return calculate(gen,neutral("Grimmsnarl"),d,new Move(gen,"Foul Play",{isCrit}),new Field({gameType:"Doubles",attackerSide:{isHelpingHand:helped}})).damage;
+  }))].sort((a,b)=>a-b);
+  const sw=choice.responses.find(q=>q.opponent_actions[0].kind==="switch");
+  const entrant=sw.active_slots.find(a=>a.slot==="p2a").recipient_id;
+  const attackRow=sw.resolved_attacks.find(a=>a.slot==="p1a");
+  assert.equal(attackRow.recipient_id,entrant);
+  assert.deepEqual(attackRow.damage_outcomes_with_helping_hand,expected("Rillaboom",0,true));
+  const p=sw.remaining_hp.find(a=>a.id===entrant),rolls=expected("Rillaboom",0,true);
+  assert.deepEqual(p.hp,{min:Math.max(0,p.max_hp-Math.max(...rolls)),max:Math.max(0,p.max_hp-Math.min(...rolls))});
+  assert.ok(sw.feasible_move_orders.every(o=>o.indexOf("p1b")<o.indexOf("p1a")));
+  const stay=choice.responses.find(q=>q.opponent_actions[0].move==="Protect");
+  assert.deepEqual(stay.resolved_attacks.find(a=>a.slot==="p1a").damage_outcomes_with_helping_hand,expected("Garchomp",2,true));
+  const active=stay.remaining_hp.find(a=>a.id==="p2a");assert.equal(active.hp.max,active.max_hp);
+});
+test("Foul Play remains withheld from mixed builds and separate opponent sensitivity",()=>{
+  const t=base();t.start={p1a:mon("Tyranitar"),p2a:mon("Garchomp")};
+  const e=evidence([actor("p1a","Tyranitar",[attack("Foul Play","p2a"),attack("Stone Edge","p2a"),protect("p1a")]),actor("p2a","Garchomp",[protect("p2a")])]);
+  const imported=new Map([["tyranitar",{species:"Tyranitar",level:50,nature:"Impish",sp:{hp:32,atk:2,def:32,spa:0,spd:0,spe:0},item:"",ability:"Sand Stream"}]]);
+  assert.ok(buildReplayJoint(t,e,"p1").choices.some(c=>c.your_actions[0].move==="Foul Play"));
+  const m=buildReplayJoint(t,e,"p1",{mixed:true,imported});assert.equal(m.available,true,m.reason);
+  assert.ok(m.choices.some(c=>c.your_actions[0].move==="Stone Edge"));
+  assert.ok(m.choices.every(c=>c.your_actions[0].move!=="Foul Play"));
+  assert.ok(m.assumptions.some(a=>a.includes("Foul Play")&&a.includes("not simulated")));
+  const s=require("./opponent_sensitivity.cjs").buildOpponentSensitivity(t,e,"p1",imported);
+  assert.ok(s.comparisons.some(c=>c.move==="Stone Edge"));
+  assert.ok(s.comparisons.every(c=>c.move!=="Foul Play"));
+});

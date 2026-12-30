@@ -299,3 +299,21 @@ move evidence, compare pinned calculator rolls, distinguish Defense stage
 from Attack stage, verify burn, Reflect and type immunity, and reject
 incomplete context. Current-turn events and subsequent turns cannot alter the
 pre-turn result. Historical paired coverage was not remeasured.
+
+## December 30 neutral Foul Play (synthetic only)
+
+The [Champions move reference](https://www.smogon.com/dex/champions/moves/foul-play/)
+and pinned calculator identify Foul Play as a 95-base-power physical Dark
+attack with 100% accuracy, ordinary priority, and the **recipient's** Attack
+stat and stat stage as the offensive stat source. The user's burn applies;
+the target's burn does not lower this attack's damage. This is supported
+only for conditional opposing-target candidates in the neutral no-item/no-
+ability paired scenario. The existing switch abstraction recalculates rolls
+for confirmed prior reserve recipients with zero stages; Helping Hand uses
+separately calculated boosted rolls. Imported-build pairs and standalone
+opponent sensitivity remain excluded. No actual Attack SP, legality, damage
+odds, or move quality are inferred. Tests use normal/critical calculator
+parity, both users' status, positive/negative Attack stages, Reflect,
+recipient-specific switch calculations, Helping Hand ordering, earlier-only
+evidence and a synthetic loopback upload. Unknown context withholds the
+scenario. Historical paired coverage was not remeasured.
