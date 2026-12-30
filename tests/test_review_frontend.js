@@ -1209,6 +1209,34 @@ test("rejected perspective removes the roster match and hides the old report",as
   assert.equal(run("report"),null);
   assert.equal(run("current"),null);
 });
+test("successful replay submission relocates lost setup focus without stealing unrelated focus",async()=>{
+  const fixture=forestFixture();
+  let reject=false;
+  const a=frontend(new Map(),async url=>url==="/api/review"?{ok:!reject,json:async()=>fixture}:{ok:false},{TextEncoder});
+  const {getElementById:el,evaluate:run,document}=a;
+  document.querySelector=()=>({value:"p1"});
+  const setup=el("setup-disclosure"),trigger=el("analyze"),heading=el("format"),other=el("new-replay");
+  setup.append(trigger);
+  const input='submitReplay({format:"log",content:"fixture",demo:false})';
+  // Simulate the browser moving focus to body when loading disables the submit control.
+  Object.defineProperty(trigger,"disabled",{set(value){if(value&&document.activeElement===trigger)document.activeElement=document.body;}});
+  heading.focus=()=>{document.activeElement=heading;};
+  trigger.focus=()=>{document.activeElement=trigger;};
+  document.activeElement=trigger;
+  await run(input);
+  assert.equal(setup.open,false);
+  assert.equal(document.activeElement,heading);
+  // An automatic/background submission must not move existing external focus.
+  document.activeElement=other;
+  await run(input);
+  assert.equal(document.activeElement,other);
+  reject=true;
+  setup.open=true;
+  document.activeElement=trigger;
+  await run(input);
+  assert.equal(setup.open,true);
+  assert.equal(document.activeElement,trigger);
+});
 function timerFrontend(fixture=forestFixture()){
   const active=new Map(), scheduled=[], cleared=[];
   let nextTimer=1;
