@@ -80,12 +80,12 @@ Environment variables:
 
 ## Security and privacy (read before widening access)
 
-1. **Loopback mode has no authentication** — only publish it on a trusted local network. Externally named HTTPS staging requires a strong secret and HTTP Basic authentication. Local clients can POST replays (up to **8 MiB** per request). Ordinary external HTTPS staging accepts only the exact bundled synthetic log with a valid perspective and no additional fields; team validation is refused. It cannot serve model artifacts or a local sprite pack. The explicit, owner-only Tailscale Serve mode below is the sole opt-in exception. Uploads are processed in memory only and are not written to disk by the server. A host or proxy still receives bytes for rejected requests; this is not a guarantee of transport privacy.
-   The upload form explicitly identifies server-side processing of replay and team text. Saved team profiles remain browser-local, but preview and analysis sends team text to the server. The server-rendered preview hides replay upload, team and artwork inputs, and provides only the synthetic example. Never submit private data to the synthetic hosted preview. The private Serve mode may accept local-authorized uploads only after the actual owner-only deployment gate below passes; privacy, asset and hosting clearance remain separate release gates.
+1. **Loopback mode has no authentication** — only publish it on a trusted local network. Externally named HTTPS staging requires a strong secret and HTTP Basic authentication. Local clients can POST replays (up to **8 MiB** per request). Ordinary external HTTPS staging accepts only the exact bundled synthetic log with a valid perspective and no additional fields; team validation is refused. It cannot serve model artifacts or a local sprite pack. The explicit owner-only Tailscale Serve and authenticated Render full-cloud modes below are opt-in exceptions. Uploads are processed in memory only and are not written to disk by the server. A host or proxy still receives bytes for rejected requests; this is not a guarantee of transport privacy.
+   The upload form explicitly identifies server-side processing of replay and team text. Saved team profiles remain browser-local, but preview and analysis sends team text to the server. The server-rendered preview hides replay upload, team and artwork inputs, and provides only the synthetic example. Never submit private data to the synthetic hosted preview. The private Serve and full-cloud modes may accept authorized uploads only after their actual deployment gates below pass; privacy, asset and hosting clearance remain separate release gates.
 2. **Trusted Host/Origin** — default loopback binding auto-configures `127.0.0.1:PORT` and `http://127.0.0.1:PORT`. Container binds on `0.0.0.0` **keep** the gate: set `VGC_TRUSTED_HOST` / `VGC_TRUSTED_ORIGIN` to the **published** loopback port (see `compose.review.yaml`). Wildcards, remote bypass flags and absent non-loopback trusted config are rejected. Absent `Origin` is allowed only when `Host` already matches. Use a private network, VPN or authenticated reverse proxy for staging — not public exposure.
 3. **Bounded single-user server** — at most eight accepted connection workers; excess sockets close before auth (client/proxy may report a connection error). One POST may read, decode, analyze and respond at a time across replay review and team validation. Authorized concurrent POSTs receive `503` with `Retry-After: 1`; retry after the prior upload finishes. Missing lengths, duplicate/malformed lengths and any Transfer-Encoding are rejected before reading; the 8 MiB limit and ten-second socket inactivity timeout remain. Each connection has a 15-second total monotonic request-line/header read deadline and each admitted body has a separate 30-second total read deadline (not extended by trickle traffic). Expired header reads close the socket; expired body reads return a generic 408 when possible and release the POST permit. The JSON request and any embedded replay JSON accept at most 4,096 scanned string/structural tokens and 16 levels of container nesting before materializing JSON; replay content inside strings does not count toward these limits. The web entry point additionally rejects logs over 10,000 lines, 16,384 chars per line, 200 turn markers, 1,000 move markers or 128 distinct move/item/ability reveals (including raw split branches). Mechanics retains its existing 100-turn cap, 24 move-snapshots per turn and 12-second subprocess timeout. These are read deadlines only, not a hard total CPU/analysis deadline or a per-client rate limit. HTML extraction, large replay processing, response writes and worst-supported mechanics workloads still require dedicated abuse/footprint testing before public use; the existing Node timeout does not preempt Python analysis.
 4. **CSP** — restrictive policy remains; uploaded HTML is never executed in the browser (inert log extraction server-side).
-5. **Sprites** — optional `sprite-pack` must be mounted at runtime with authorization; never bake artwork into public images.
+5. **Sprites** — optional `sprite-pack` requires authorization. Never bake artwork into public images; only a separately approved private deployment snapshot may include it.
 
 Do **not** point the Jan 12+ frozen prospective evaluation workflows at this service; evaluation remains offline and untouched.
 
@@ -221,3 +221,118 @@ verify the route is gone and unset the private configuration. Do not reset
 unrelated Serve services. Keep the app local-only if the access boundary,
 asset permissions or phone connection cannot be verified. The January 12+
 offline model evaluation remains separate.
+
+## Explicit full analysis on Render Free (separate from synthetic preview)
+
+Only enable this mode after the owner authorizes Render processing and the
+deployment boundary is verified. It is a password-protected web service at
+a public URL, **not** a private network service, and Render's infrastructure
+receives replay and team text. The application processes uploads in memory
+without writing files, logs no request paths/bodies/credentials, identifies
+cloud processing beside its upload form, and sends no-store responses.
+This is not a promise that the host never logs or retains anything. Use only
+authorized material. No public model downloads, raw data routes, or upload
+route for server artwork exists.
+
+### Configuration and private runtime files
+
+- Choose a Free Docker web service on a workspace with **no payment method**;
+  keep automatic deploys and preview environments off. No paid compute,
+  databases, disks, additional usage credits or other services. Check
+  current [Free constraints](https://render.com/docs/free) before changes.
+  Expect a cold start after 15 minutes idle, limited CPU/RAM, ephemeral
+  runtime storage and suspension if free allowances are exhausted.
+- Select the reviewed integration commit. Set `PORT=10000`,
+  `VGC_TRUSTED_HOST` to the exact assigned `<service>.onrender.com`,
+  and `VGC_TRUSTED_ORIGIN` to the corresponding HTTPS origin with standard
+  port 443. Set `VGC_STAGING_PASSWORD` privately, a unique random 24–128
+  printable ASCII characters, Basic username `review`. Never print or
+  commit it or pass it on the command line. The app checks the actual
+  [Render-provided environment metadata](https://render.com/docs/environment-variables)
+  (`RENDER`, service type, hostname, URL and non-PR-preview status); do not
+  invent or override these values.
+- Set the Render Docker Command explicitly:
+  ```bash
+  python -m src.review_web --render-full --host 0.0.0.0 --mechanics
+  ```
+  Ordinary external HTTPS remains synthetic-only without this flag.
+  This flag cannot be combined with private Serve. Only the assigned
+  Render host and HTTPS edge are supported, not a generic LAN/public
+  listener, alternate domains or arbitrary proxies.
+- If the approved, trusted portable JSON models are available and fit
+  within Render's combined 1 MB [secret-file limit](https://render.com/docs/configure-environment-variables#secret-files),
+  supply them as runtime secret files named `review-model-render-bo3.json`
+  and `review-model-render-bo1.json`, respectively. Add only the relevant
+  flags to the Docker Command:
+  ```bash
+  --model /etc/secrets/review-model-render-bo3.json \
+    --bo1-model /etc/secrets/review-model-render-bo1.json
+  ```
+  Do not publish, commit, bake or use these files in a Docker build.
+  Render [also copies secret files into the build context](https://render.com/docs/docker-secrets);
+  both names are explicitly excluded by `.dockerignore`. The application
+  user remains non-root with Render's runtime secret group 1000. The reader
+  rejects different paths, symlinks, nonregular or oversized files and
+  incompatible model domains, with generic startup errors. Never weaken
+  these checks if the actual runtime secret mounts differ. Without models,
+  the app must disclose unavailable probability estimates.
+- The optional server sprite pack is **not** transferred or provisioned by
+  this code. First verify authorization to host the artwork and measure the
+  pack size/count without exposing its content. Free Render's ephemeral
+  filesystem and combined 1 MB secret cap generally cannot persist a full
+  artwork pack. An explicitly approved **private GitHub deployment snapshot**
+  may include only authorized artwork under `deploy-sprites/` in the
+  separate private build context. Its separately reviewed Dockerfile must
+  copy that directory to `/app/deploy-sprites` as read-only runtime data,
+  not into the public source repository or a public image/registry. Use only
+  the private deployment repository and confirm access controls and private
+  build/image handling before transfer. Never include models, raw replay
+  data, secrets, or credentials in this snapshot. Models remain exclusively
+  separately configured runtime secret files.
+  Only after the approved private snapshot is built and verified can the
+  explicit flag `--sprite-pack /app/deploy-sprites` be used. The app rejects
+  alternate paths and symlink roots. Without that flag the server sprite
+  manifest is empty; browser-local authorized image overrides still work and
+  are not uploaded. Verify the pack manifest and authorized image routes,
+  image size and cold-start resource impact separately. No paid storage,
+  private artifact copy, or actual deployment is performed by this code.
+
+### Actual release gate (no real input before this passes)
+
+The [Render edge](https://render.com/docs/web-services#connecting-from-the-public-internet)
+terminates TLS and redirects HTTP to HTTPS; its upstream port is not
+directly public. The server requires the exact host, same-origin POSTs,
+a single HTTPS forwarded-scheme header and strong Basic authentication
+on every app/API/sprite route. Only exact-host minimal `GET /api/health`
+is unauthenticated (including Render's internal HTTP health checks).
+The forwarded-scheme header is a consistency check, not cryptographic
+proxy identity. Verify actual HTTPS certificates and redirection (without
+credentials on HTTP), Host/Origin forwarding, scheme replacement,
+no direct/public backend route or untrusted workspace peer access, edge
+caching disabled, and no access/request body/credential logging. Do not
+share the workspace or place untrusted services on its private network.
+If any of these fail, return to synthetic-only hosting.
+
+Use only fabricated fixtures at the real endpoint: unauthenticated and
+wrong/duplicate credentials must be rejected; authenticated page/assets
+load with cloud-processing notice; wrong Host, missing/wrong Origin or
+missing/non-HTTPS scheme must fail; raw model paths must remain inaccessible
+even with auth. Verify complete six-turn review from both perspectives
+and team validation using synthetic inputs, model availability only if the
+approved files were loaded, and only authorized sprite manifest/asset
+access. Check authenticated responses carry `Cache-Control: no-store` and
+do not leak across authenticated/unauthenticated sessions. Test desktop
+and phone sign-in and full playback, representative permitted resource use,
+and cold-start recovery. Do not repurpose `--staging-acceptance`, which
+intentionally enforces the synthetic-only mode. Do not upload actual
+replays before these checks pass. Keep the existing bounded server limits;
+there is no guarantee of production throughput or worst-case abuse resistance.
+
+Rollback: suspend/remove the specific service (without deleting other
+resources), revoke access to its private deployment snapshot/artwork as appropriate,
+remove its private runtime files and credentials, or restore
+a verified synthetic-only configuration after removing private assets.
+Rotate the staging password if access boundaries were ever uncertain.
+No new infrastructure, real artifacts, or service provisioning are
+performed by this change. Offline prospective model evaluation remains
+separate.

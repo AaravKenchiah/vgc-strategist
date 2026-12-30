@@ -4,6 +4,8 @@ from http.client import HTTPConnection, HTTPSConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import threading
 import json
+import os
+import sys
 import ssl
 import subprocess
 import tempfile
@@ -187,7 +189,7 @@ class TLSProxyTests(unittest.TestCase):
     def setUp(self):
         self._setup_proxy()
 
-    def _setup_proxy(self, private=False):
+    def _setup_proxy(self, private=False, render=False):
         stack = ExitStack()
         self.addCleanup(stack.close)
         directory = Path(stack.enter_context(tempfile.TemporaryDirectory()))
@@ -203,22 +205,27 @@ class TLSProxyTests(unittest.TestCase):
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.minimum_version = ssl.TLSVersion.TLSv1_2
         tls.load_cert_chain(str(cert), str(key))
-        self.proxy_host = SERVE_HOST if private else "preview.example.invalid"
-        origin = SERVE_ORIGIN if private else ORIGIN
+        self.proxy_host = SERVE_HOST if private else RENDER_HOST if render else "preview.example.invalid"
+        origin = SERVE_ORIGIN if private else RENDER_ORIGIN if render else ORIGIN
         credential = review_web.staging_credential(origin, SERVE_PASSWORD if private else PASSWORD)
         self.token = credential.decode("ascii")
         self.edge_login = SERVE_OWNER if private else None
+        self.edge_scheme = "https" if render else None
         kwargs = {}
-        if private:
+        if private or render:
             sprite_dir = directory / "src" / "sprites" / "gen5"
             sprite_dir.mkdir(parents=True)
             self.sprite_fixture = base64.b64decode(
                 "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jD0sAAAAASUVORK5CYII=")
             (sprite_dir / "ssynthetic.png").write_bytes(self.sprite_fixture)
-            kwargs = {"private_serve_owner": SERVE_OWNER, "sprite_pack": directory}
+            kwargs = {"sprite_pack": directory}
+            if private:
+                kwargs["private_serve_owner"] = SERVE_OWNER
+            if render:
+                kwargs["render_full"] = True
         upstream = stack.enter_context(review_web.BoundedReviewServer(
             ("127.0.0.1", 0), review_web.handler(
-                model_fixture() if private else None, mechanics=True, trusted_host=self.proxy_host,
+                model_fixture() if private or render else None, mechanics=True, trusted_host=self.proxy_host,
                 trusted_origin=origin, staging_auth=credential, **kwargs)))
         self.upstream = upstream
         fixture = self
@@ -254,6 +261,11 @@ class TLSProxyTests(unittest.TestCase):
                 # identity and inject the authenticated login out of band.
                 if private and fixture.edge_login is not None:
                     forward["Tailscale-User-Login"] = fixture.edge_login
+                if render:
+                    # Simulate the TLS edge replacing the submitted scheme.
+                    forward.pop("X-Forwarded-Proto", None)
+                    if fixture.edge_scheme is not None:
+                        forward["X-Forwarded-Proto"] = fixture.edge_scheme
                 with_connection = HTTPConnection("127.0.0.1", upstream.server_port, timeout=5)
                 try:
                     with_connection.request(self.command, self.path, body=payload, headers=forward)
@@ -261,7 +273,7 @@ class TLSProxyTests(unittest.TestCase):
                     body = response.read()
                     self.send_response(response.status)
                     for name in ("Content-Type", "Content-Length", "Cache-Control",
-                                 "Content-Security-Policy", "WWW-Authenticate"):
+                                 "Content-Security-Policy", "WWW-Authenticate", "Strict-Transport-Security", "Vary"):
                         value = response.getheader(name)
                         if value:
                             self.send_header(name, value)
@@ -468,3 +480,170 @@ class PrivateServeTLSProxyTests(unittest.TestCase):
             self.assertNotIn(SERVE_OWNER.encode(), res.read())
         finally:
             c.close()
+
+
+# Fabricated Render metadata, not a real account/service.
+RENDER_HOST = "synthetic-review.onrender.com"
+RENDER_ORIGIN = "https://" + RENDER_HOST
+RENDER_ENV = {"RENDER": "true", "RENDER_SERVICE_TYPE": "web", "IS_PULL_REQUEST": "false",
+              "RENDER_EXTERNAL_HOSTNAME": RENDER_HOST, "RENDER_EXTERNAL_URL": RENDER_ORIGIN}
+
+
+class RenderFullBoundaryTests(unittest.TestCase):
+    def test_full_mode_requires_exact_render_runtime_metadata_and_https(self):
+        credential = review_web.staging_credential(RENDER_ORIGIN, PASSWORD)
+        review_web.validate_render_full("0.0.0.0", RENDER_ORIGIN, credential, RENDER_ENV)
+        for bind, origin, auth, env in (
+            ("127.0.0.1", RENDER_ORIGIN, credential, RENDER_ENV),
+            ("0.0.0.0", "https://not-render.example.invalid", credential, RENDER_ENV),
+            ("0.0.0.0", RENDER_ORIGIN + ":444", credential, RENDER_ENV),
+            ("0.0.0.0", RENDER_ORIGIN, b"Basic malformed", RENDER_ENV),
+            ("0.0.0.0", RENDER_ORIGIN, credential, {}),
+            ("0.0.0.0", RENDER_ORIGIN, credential, {**RENDER_ENV, "IS_PULL_REQUEST": "true"}),
+            ("0.0.0.0", RENDER_ORIGIN, credential, {**RENDER_ENV, "RENDER_EXTERNAL_HOSTNAME": "other.onrender.com"}),
+        ):
+            with self.subTest(bind=bind, origin=origin), self.assertRaises(ValueError):
+                review_web.validate_render_full(bind, origin, auth, env)
+
+    def test_render_hostname_by_itself_does_not_unlock_full_mode(self):
+        credential = review_web.staging_credential(RENDER_ORIGIN, PASSWORD)
+        with self.assertRaises(ValueError):
+            review_web.handler(model_fixture(), trusted_host=RENDER_HOST,
+                               trusted_origin=RENDER_ORIGIN, staging_auth=credential)
+
+    def test_render_sprite_path_must_be_explicit_private_image_directory(self):
+        self.assertEqual(review_web.RENDER_SPRITE_ROOT, Path("/app/deploy-sprites"))
+        env = {**os.environ, **RENDER_ENV, "VGC_STAGING_PASSWORD": PASSWORD}
+        for path in ("/tmp/vgc-render-sprites", "/etc/secrets", "/app", "/app/deploy-sprites/../src"):
+            with self.subTest(path=path):
+                result = subprocess.run(
+                    [sys.executable, "-m", "src.review_web", "--render-full", "--host", "0.0.0.0",
+                     "--trusted-host", RENDER_HOST, "--trusted-origin", RENDER_ORIGIN,
+                     "--sprite-pack", path],
+                    env=env, capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("explicit authorized runtime sprite directory", result.stderr)
+
+    def test_runtime_models_only_read_the_specific_bounded_secret_files(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(
+                review_web, "RENDER_SECRET_ROOT", Path(directory)):
+            root = Path(directory)
+            bo3 = root / review_web.RENDER_MODEL_NAMES["bo3"]
+            bo1 = root / review_web.RENDER_MODEL_NAMES["bo1"]
+            bo3.write_text(json.dumps(model_fixture()))
+            bo1.write_text(json.dumps({**model_fixture(), "domain": "bo1"}))
+            self.assertEqual(review_web.render_models(bo3, bo1)[1]["domain"], "bo1")
+            self.assertEqual(review_web.render_models(None, None), (None, None))
+            with self.assertRaises(ValueError):
+                review_web.render_models(bo1, bo3)
+            with self.assertRaises(ValueError):
+                review_web.render_models(root / "other.json", None)
+            with patch.object(review_web, "RENDER_SECRET_MAX_BYTES", 10), self.assertRaises(ValueError):
+                review_web.render_models(bo3, bo1)
+            alias_target = root / "alias.json"
+            bo3.rename(alias_target)
+            bo3.symlink_to(alias_target)
+            with self.assertRaises(ValueError):
+                review_web.render_models(bo3, None)
+
+
+@unittest.skipUnless(shutil.which("openssl"), "test-only ephemeral TLS certificate requires openssl")
+class RenderFullTLSProxyTests(unittest.TestCase):
+    _setup_proxy = TLSProxyTests._setup_proxy
+    request = TLSProxyTests.request
+
+    def setUp(self):
+        self._setup_proxy(render=True)
+        self.headers = {"Authorization": self.token, "Origin": RENDER_ORIGIN,
+                        "Content-Type": "application/json"}
+        self.demo = (review_web.WEB / "demo.log").read_text(encoding="utf-8")
+
+    def test_full_cloud_unauthenticated_denied_before_analysis(self):
+        routes = (("/", "GET", None), ("/app.js", "GET", None), ("/api/sprites", "GET", None),
+                  ("/sprite-pack/front/synthetic", "GET", None),
+                  ("/api/review", "POST", {"side": "p1", "format": "log", "content": self.demo}),
+                  ("/api/team", "POST", {"team": "synthetic-fixture"}))
+        with patch.object(review_web, "analyze") as analyze, patch.object(review_web, "validate_team") as validate:
+            for route, method, payload in routes:
+                with self.subTest(route=route):
+                    self.assertEqual(self.request(route, method, {}, payload)[0], 401)
+                    self.assertEqual(self.request(route, method,
+                        {**self.headers, "Authorization": "Basic garbage"}, payload)[0], 401)
+                    self.assertEqual(self.request(route, method,
+                        {**self.headers, "Origin": "https://attacker.invalid"}, payload)[0], 403)
+                    self.assertEqual(self.request(route, method,
+                        {**self.headers, "Host": "attacker.invalid"}, payload)[0], 403)
+                    self.edge_scheme = None
+                    self.assertEqual(self.request(route, method, self.headers, payload)[0], 403)
+                    self.edge_scheme = "http"
+                    self.assertEqual(self.request(route, method,
+                        {**self.headers, "X-Forwarded-Proto": "https"}, payload)[0], 403)
+                    self.edge_scheme = "https"
+                    if method == "POST":
+                        self.assertEqual(self.request(route, method,
+                            {k: v for k, v in self.headers.items() if k != "Origin"}, payload)[0], 403)
+            analyze.assert_not_called()
+            validate.assert_not_called()
+
+    def test_authenticated_full_review_model_sprite_and_team(self):
+        self.assertEqual(self.request("/api/health"), (200, None, b'{"status": "ok"}'))
+        status, _, body = self.request("/", headers=self.headers)
+        self.assertEqual(status, 200)
+        self.assertIn(b'data-preview="render-full"', body)
+        self.assertIn(b"Render receives and processes these uploads", body)
+        self.assertNotIn(b'data-preview="synthetic"', body)
+        self.assertEqual(json.loads(self.request("/api/sprites", headers=self.headers)[2]),
+                         {"front": ["synthetic"], "back": [], "icon": []})
+        self.assertEqual(self.request("/sprite-pack/front/synthetic", headers=self.headers)[2],
+                         self.sprite_fixture)
+        for side in ("p1", "p2"):
+            payload = {"side": side, "format": "html",
+                       "content": html_replay(self.demo + "\n|c|Synthetic speaker|Fabricated cloud upload")}
+            status, _, body = self.request("/api/review", "POST", self.headers, payload)
+            self.assertEqual(status, 200)
+            report = json.loads(body)
+            self.assertEqual(report["perspective"], side)
+            self.assertTrue(report["probability_model"]["available"])
+            for secret in (b"Fabricated cloud upload", b"coefficients", b"lake_sha256"):
+                self.assertNotIn(secret, body)
+        status, _, body = self.request("/api/team", "POST", self.headers, {"team": demo_team()})
+        if (review_web.ROOT / "mechanics" / "node_modules" / "@smogon" / "calc").exists():
+            self.assertEqual(status, 200)
+            self.assertEqual(len(json.loads(body)["team"]), 6)
+        else:
+            self.assertEqual(status, 400)
+        for path in ("/etc/secrets/review-model-render-bo3.json", "/review-model-render-bo3.json",
+                     "/sprite-pack/front/../../etc/secrets/review-model-render-bo3.json"):
+            self.assertEqual(self.request(path, headers=self.headers)[0], 404)
+        conn = HTTPSConnection("127.0.0.1", self.edge.server_port, timeout=5, context=self.client_context)
+        try:
+            conn.request("GET", "/", headers={"Host": RENDER_HOST, **self.headers})
+            response = conn.getresponse()
+            self.assertEqual(response.getheader("Cache-Control"), "no-store")
+            self.assertEqual(response.getheader("Vary"), "Authorization")
+            self.assertEqual(response.getheader("Strict-Transport-Security"), "max-age=31536000")
+            response.read()
+        finally:
+            conn.close()
+
+    def test_duplicate_scheme_and_auth_are_denied_at_actual_upstream(self):
+        for name, values, expected in (
+            ("X-Forwarded-Proto", ("https", "https"), 403),
+            ("Authorization", (self.token, self.token), 401),
+        ):
+            conn = HTTPConnection("127.0.0.1", self.upstream.server_port, timeout=5)
+            try:
+                conn.putrequest("GET", "/", skip_host=True)
+                conn.putheader("Host", RENDER_HOST)
+                if name != "Authorization":
+                    conn.putheader("Authorization", self.token)
+                if name != "X-Forwarded-Proto":
+                    conn.putheader("X-Forwarded-Proto", "https")
+                for value in values:
+                    conn.putheader(name, value)
+                conn.endheaders()
+                response = conn.getresponse()
+                self.assertEqual(response.status, expected)
+                self.assertNotIn(self.token.encode(), response.read())
+            finally:
+                conn.close()

@@ -20,7 +20,10 @@ COPY --from=mechanics-build /app/mechanics ./mechanics
 COPY src/ ./src/
 COPY web/ ./web/
 
+# Render runtime secret files require group 1000; keep the service non-root.
 RUN useradd --system --home /app --shell /usr/sbin/nologin app \
+    && (getent group 1000 >/dev/null || groupadd --gid 1000 render-secrets) \
+    && usermod -aG 1000 app \
     && chown -R app:app /app
 USER app
 
