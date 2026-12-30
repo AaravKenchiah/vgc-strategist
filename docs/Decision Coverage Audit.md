@@ -281,3 +281,21 @@ separate individual/side protection, zero damage, Psychic Terrain,
 Ghost immunity, pinned rolls, mixed exclusion and suffix invariance. UI labels
 the conditional effect, not guaranteed execution.
 **Historical coverage was not remeasured**.
+
+## December 30 neutral Body Press (synthetic only)
+
+The pinned `@smogon/calc@0.12.0` Champions move entry identifies Body Press
+as 80-base-power physical Fighting with `overrideOffensiveStat: "def"`.
+The installed Champions damage implementation (`calculateAttackChampions`)
+uses the attacker's Defense stage/stat and the normal physical burn modifier;
+normal and critical damage are independently calculated in the paired
+scenario with supported recorded screens. Body Press is admitted only as a
+known pre-turn opposing-target candidate in the neutral no-item/no-ability
+scenario. Complete supported stat stages and field context are required.
+The matched imported-build variant and standalone opponent-build sensitivity
+withhold Body Press; no item/ability interactions or real Defense SP are
+inferred. Synthetic tests show the candidate becomes available after earlier
+move evidence, compare pinned calculator rolls, distinguish Defense stage
+from Attack stage, verify burn, Reflect and type immunity, and reject
+incomplete context. Current-turn events and subsequent turns cannot alter the
+pre-turn result. Historical paired coverage was not remeasured.

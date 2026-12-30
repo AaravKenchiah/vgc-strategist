@@ -619,3 +619,43 @@ test("Feint is withheld from mixed-build paired alternatives even with a support
   assert.ok(mixed.assumptions.some(x=>x.includes("Feint")&&x.includes("not simulated")));
   assert.ok(!mixed.assumptions.some(x=>/Feint at \+2|Feint bypasses|except verified neutral Feint|positive hit removes target Protect/.test(x)));
 });
+test("neutral Body Press uses the user's recorded Defense stage, not Attack stage",()=>{
+  const t=base();t.start={p1a:mon("Garganacl"),p2a:mon("Rillaboom")};
+  const e=evidence([actor("p1a","Garganacl",[attack("Body Press","p2a"),protect("p1a")]),actor("p2a","Rillaboom",[protect("p2a")])]);
+  const move=new Move(gen,"Body Press");
+  assert.equal(move.bp,80);assert.equal(move.category,"Physical");assert.equal(move.overrideOffensiveStat,"def");
+  const rolls=(def,atk,status=null,screen=false)=>{
+    t.start.p1a.boosts.def=def;t.start.p1a.boosts.atk=atk;t.start.p1a.status=status;
+    t.start_context.side_effects.p2=screen?["Reflect"]:[];
+    const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+    const outcome=r.choices.find(c=>c.your_actions[0].move==="Body Press")?.responses[0].resolved_attacks[0].damage_outcomes;
+    const expected=[false,true].flatMap(isCrit=>{
+      const a=neutral("Garganacl");a.boosts.def=def;a.boosts.atk=atk;a.status=status??"";
+      return calculate(gen,a,neutral("Rillaboom"),new Move(gen,"Body Press",{isCrit}),new Field({gameType:"Doubles",defenderSide:{isReflect:screen}})).damage;
+    });
+    assert.deepEqual(outcome,[...new Set(expected)].sort((a,b)=>a-b));
+    return outcome;
+  };
+  assert.deepEqual(rolls(0,0),rolls(0,-2));
+  assert.notDeepEqual(rolls(0,0),rolls(2,0));
+  assert.ok(Math.max(...rolls(2,0,"brn"))<Math.max(...rolls(2,0)));
+  assert.ok(Math.min(...rolls(2,0,null,true))<Math.min(...rolls(2,0)));
+  t.start.p2a=mon("Gengar");e.actors[1].species="Gengar";
+  const r=buildReplayJoint(t,e,"p1");
+  assert.deepEqual(r.choices.find(c=>c.your_actions[0].move==="Body Press").responses[0].resolved_attacks[0].damage_outcomes,[0]);
+  t.start_context.mechanics_context_complete=false;
+  assert.equal(buildReplayJoint(t,e,"p1").available,false);
+});
+test("Body Press stays neutral-only; imported and standalone sensitivity omit it",()=>{
+  const t=base();t.start={p1a:mon("Garganacl"),p2a:mon("Rillaboom")};
+  const e=evidence([actor("p1a","Garganacl",[attack("Body Press","p2a"),attack("Stone Edge","p2a"),protect("p1a")]),actor("p2a","Rillaboom",[protect("p2a")])]);
+  const imported=new Map([["garganacl",{species:"Garganacl",level:50,nature:"Impish",sp:{hp:32,atk:2,def:32,spa:0,spd:0,spe:0},item:"",ability:"Purifying Salt"}]]);
+  const n=buildReplayJoint(t,e,"p1");assert.ok(n.choices.some(c=>c.your_actions[0].move==="Body Press"));
+  const m=buildReplayJoint(t,e,"p1",{mixed:true,imported});assert.equal(m.available,true,m.reason);
+  assert.ok(m.choices.some(c=>c.your_actions[0].move==="Stone Edge"));
+  assert.ok(m.choices.every(c=>c.your_actions[0].move!=="Body Press"));
+  assert.ok(m.assumptions.some(x=>x.includes("Body Press")&&x.includes("not simulated")));
+  const s=require("./opponent_sensitivity.cjs").buildOpponentSensitivity(t,e,"p1",imported);
+  assert.ok(s.comparisons.some(c=>c.move==="Stone Edge"));
+  assert.ok(s.comparisons.every(c=>c.move!=="Body Press"));
+});

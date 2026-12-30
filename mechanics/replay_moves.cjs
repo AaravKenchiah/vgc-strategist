@@ -18,5 +18,8 @@ const SPREAD_MISS=new Set(["rockslide","heatwave","muddywater","blizzard","aircu
 // Thunder and Hurricane have an accuracy-dependent miss branch outside rain.
 const RAIN_ACCURATE=new Set(["thunder","hurricane"]);
 const MISS=new Set(["hydropump","highhorsepower","stoneedge","playrough","focusblast",...RAIN_ACCURATE]);
+// Body Press uses the attacker Defense stage; neutral-only until imported/static
+// build effects and separate sensitivity variants are explicitly verified.
+const NEUTRAL_DIRECT=new Set(["bodypress"]);
 const JOINT_DIRECT=new Set([...DIRECT,...FIXED,...NO_SECONDARY]);
-module.exports={JOINT_DIRECT,JOINT_SPREAD,NO_SECONDARY,SPREAD_NO_SECONDARY,MISS,SPREAD_MISS,RAIN_ACCURATE};
+module.exports={JOINT_DIRECT,NEUTRAL_DIRECT,JOINT_SPREAD,NO_SECONDARY,SPREAD_NO_SECONDARY,MISS,SPREAD_MISS,RAIN_ACCURATE};
