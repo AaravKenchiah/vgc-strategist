@@ -382,7 +382,7 @@ legend { margin-bottom: 5px; }
 .coach-contrast li .hint { margin-top: 2px; }
 .coach-limit { border-top: 1px solid var(--edge); padding-top: 9px; }
 .coach-panel .coach-action,.coach-panel .coach-link { min-height: 44px; margin-top: 2px; }
-.evidence-section:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.evidence-section:focus-visible,#format:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .coach-action { justify-content: center; text-decoration: none; text-align: center; font-size: .96rem; margin-top: 12px; }
 .coach-action:hover { text-decoration: none; }
 .coach-link { justify-content: center; text-decoration: underline; color: var(--text); }
