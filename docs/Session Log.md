@@ -707,3 +707,21 @@ updated: 2026-12-25
 - Render Free is a conditional cloud-first candidate with no payment method;
   no service was created. Concurrency/resource bounds, 512MB testing and
   hosting/privacy/asset permissions remain release gates.
+
+## December 30 — replay interaction polish
+
+- Reproduced 44 px playback toolbar displacement in real Chromium desktop and
+  phone views, immediate fragment/focus jumps from detail links and roadmap
+  selections, verbose repeated coaching limits, and mid-word mobile outcome
+  badge wrapping. Added a failing-before browser check for the toolbar.
+- Reserved an action-caption region below the controls; local turn selection
+  no longer redirects focus. Explicit evidence and Back to battle navigation
+  use a single intentional motion-aware scroll. Opening analytical navigation
+  pauses active playback so selected evidence does not change mid-read.
+- Compact native disclosures retain unsupported-comparison reasons and full
+  scenario assumptions. Facts, comparison ranges and the concise hypothetical
+  warning remain visible; repeated group prompts are deduplicated.
+- Verified 270 JavaScript tests, 220 Python passes with 15 optional skips,
+  actual synthetic browser navigation/playback, and narrow/landscape layout.
+  Optional ML/Spark integration tests require absent XGBoost/PySpark packages;
+  no model, mechanics, cloud or private asset changes. See [[UI Design]].

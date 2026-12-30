@@ -25,6 +25,51 @@ def bounds(locator):
     return box
 
 
+def check_navigation_stability(page):
+    """Clicks select evidence without a viewport jump; explicit links navigate."""
+    play = page.locator("#play-turns")
+    play.scroll_into_view_if_needed()
+    control_top = lambda: play.evaluate("el => el.getBoundingClientRect().top + scrollY")
+    original_top = control_top()
+    play.click()
+    expect(play).to_have_attribute("aria-label", "Pause turns")
+    expect(page.locator("#battle-action")).to_be_visible()
+    assert abs(control_top() - original_top) <= 1, "playing moved the playback control"
+    play.click()
+    expect(play).to_have_attribute("aria-label", "Play turns")
+    assert abs(control_top() - original_top) <= 1, "pausing moved the playback control"
+
+    # Exercise explicit evidence navigation with reduced motion, making its
+    # destination deterministic without relying on a smooth-scroll duration.
+    page.emulate_media(reduced_motion="reduce")
+    detail_link = page.locator("#coach-details")
+    detail_link.scroll_into_view_if_needed()
+    fragment = page.evaluate("location.hash")
+    history_count = page.evaluate("history.length")
+    detail_link.click()
+    expect(page.locator("#deep-review")).to_have_attribute("open", "")
+    expect(page.locator("#turn-evidence")).to_be_focused()
+    assert page.evaluate("location.hash") == fragment, "evidence navigation rewrote the URL"
+    assert page.evaluate("history.length") == history_count, "evidence navigation added history"
+
+    card = page.locator("#roadmap-turns .roadmap-card").first
+    card.scroll_into_view_if_needed()
+    card.focus()
+    top = bounds(card)["y"]
+    selected_turn = card.locator(".roadmap-card-head strong").text_content()
+    page.keyboard.press("Enter")
+    expect(card).to_have_attribute("aria-pressed", "true")
+    expect(card).to_be_focused()
+    expect(page.locator("#turn-position")).to_contain_text(selected_turn)
+    assert abs(bounds(card)["y"] - top) <= 4, "turn selection moved the roadmap card"
+
+    page.locator('#workspace-nav [data-target="battle-workspace"]').click()
+    expect(page.locator("#battle-workspace")).to_be_focused()
+    page.locator("#turn-buttons button").first.click()
+    page.locator("#deep-review").evaluate("el => { el.open = false; }")
+    page.emulate_media(reduced_motion="no-preference")
+
+
 def check_viewport(browser, width: int, height: int):
     """Real DOM, HTTP and rendering checks in one isolated browser context."""
     context = browser.new_context(viewport={"width": width, "height": height})
@@ -97,6 +142,18 @@ def check_viewport(browser, width: int, height: int):
             assert box["x"] >= -1 and box["x"] + box["width"] <= width + 1, (
                 f"{selector} outside {width}px viewport: {box}")
 
+        assert page.locator("#outcome").evaluate(
+            "el => getComputedStyle(el).whiteSpace === 'nowrap' && el.scrollWidth <= el.clientWidth + 1"
+        ), "outcome badge wrapped or overflowed"
+        stage = "compact explanations"
+        limit = page.locator("#coach-limit-detail")
+        expect(limit).to_be_visible()
+        expect(page.locator("#coach-limit")).to_be_hidden()
+        limit.locator("summary").click()
+        expect(page.locator("#coach-limit")).to_be_visible()
+        expect(page.locator("#coach-limit")).to_contain_text("hidden sets and unresolved mechanics")
+        limit.locator("summary").click()
+
         stage = "bare missing-sprite glyph"
         fallback = page.locator("#boards .mon-emblem").first
         expect(fallback).to_have_text("?")
@@ -108,6 +165,9 @@ def check_viewport(browser, width: int, height: int):
                    getComputedStyle(el, '::before').content === 'none' &&
                    css.textShadow !== 'none';
         }"""), "missing artwork must be a legible glyph with no filled card, circle, or border"
+
+        stage = "stable playback and evidence navigation"
+        check_navigation_stability(page)
 
         stage = "idle toggle"
         idle = page.locator("#idle-motion")
@@ -161,8 +221,8 @@ def check_viewport(browser, width: int, height: int):
         stage = "browser resource and console errors"
         assert not external_requests, f"Unexpected external requests: {external_requests}"
         assert not errors, f"Browser errors: {errors}"
-        print(f"{width}x{height}: browser upload/mechanics, layout, inspector, "
-              "idle, all six turns, final result and restart passed", flush=True)
+        print(f"{width}x{height}: browser upload/mechanics, layout, stable navigation, "
+              "compact scope, inspector, idle, all six turns, final result and restart passed", flush=True)
     except Exception:
         # CI diagnostics are synthetic-only; no replay contents, cookies or
         # credentials are printed. Preserve the original assertion traceback.
@@ -373,6 +433,9 @@ def check_recorded_pair_coaching(browser):
                 expect(rows.first).to_contain_text("recorded move/target slots")
                 expect(rows.last).to_contain_text("Incineroar · Fake Out → slot P2A")
                 expect(rows.last).to_contain_text("included alternative")
+                expect(page.locator("#coach-example-scope")).to_be_hidden()
+                page.locator("#coach-example-limits summary").click()
+                expect(page.locator("#coach-example-scope")).to_be_visible()
                 expect(page.locator("#coach-example-scope")).to_contain_text(
                     "Both envelopes are hypothetical, not the actual replay outcome")
             else:

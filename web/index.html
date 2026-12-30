@@ -76,14 +76,13 @@
     <div class="review-masthead">
     <div class="review-head"><div><span id="source" class="source"></span><h2 id="format" tabindex="-1"></h2></div><span id="outcome" class="tag outcome"></span></div>
     </div>
-    <section id="battle-workspace" class="battle-workspace" aria-label="Battle and analysis">
+    <section id="battle-workspace" class="battle-workspace" aria-label="Battle and analysis" tabindex="-1">
       <div class="stage-layout">
         <div class="scene-column">
           <section class="board-panel" aria-labelledby="board-title">
             <div class="arena-label"><h2 id="board-title" class="sr-only">Turn state</h2><span id="turn-position">Turn selection</span></div>
             <div id="boards" class="battle-board idle-loop" aria-label="Active battle roster; publicly observed turn-start state"></div>
           </section>
-          <p id="battle-action" class="battle-action" role="status" aria-live="polite" aria-atomic="true" hidden></p>
           <div class="turn-nav" aria-label="Replay playback">
             <div class="turn-controls">
               <button class="secondary playback-control" id="prev" aria-label="Previous turn" type="button"><span aria-hidden="true">|◀</span></button>
@@ -92,6 +91,10 @@
               <div id="turn-buttons" role="group" aria-label="Select turn" aria-describedby="turn-position"></div>
               <button id="idle-motion" class="secondary" type="button" aria-label="Idle motion" aria-pressed="true">Idle on</button>
             </div>
+          </div>
+          <div class="battle-caption">
+            <p id="battle-action" class="battle-action" role="status" aria-live="polite" aria-atomic="true" hidden></p>
+            <p class="battle-caption-idle">Turn-start board · Play to see recorded actions.</p>
           </div>
         </div>
         <section class="coach-panel" aria-labelledby="coach-heading">
@@ -114,9 +117,16 @@
             <h3 id="coach-example-title">Conditional comparison</h3>
             <p id="coach-example"></p>
             <ul id="coach-contrast" class="coach-contrast" hidden></ul>
-            <p id="coach-example-scope" class="hint"></p>
+            <p class="hint">Hypothetical results, not probabilities or a recommendation.</p>
+            <details id="coach-example-limits" class="coach-disclosure">
+              <summary>Assumptions &amp; limits</summary>
+              <p id="coach-example-scope" class="hint"></p>
+            </details>
           </section>
-          <p id="coach-limit" class="hint coach-limit" hidden></p>
+          <details id="coach-limit-detail" class="coach-disclosure coach-limit" hidden>
+            <summary id="coach-limit-title">No supported comparison · Why?</summary>
+            <p id="coach-limit" class="hint" hidden></p>
+          </details>
         <div class="turn-outlook" id="turn-outlook" aria-live="polite" aria-atomic="true">
           <h3 id="outlook-title">Turn outlook</h3>
           <div class="outlook-grid">
@@ -131,7 +141,7 @@
           <p id="no-model" class="notice" hidden></p>
           <a id="coach-alternatives" class="primary coach-action" href="#alternative-panel" hidden>Compare scenarios</a>
           <a id="coach-details" class="review-link coach-link" href="#turn-evidence">Inspect battle details</a>
-          <p class="hint scene-scope">Illustrative action playback. Analysis uses observed turn starts; intermediate mechanics may be incomplete.</p>
+          <p class="hint scene-scope">Illustrative playback. Analysis uses observed turn starts; intermediate mechanics may be incomplete.</p>
         </section>
       </div>
       <div id="roster-strips" class="roster-strips" hidden>
@@ -145,13 +155,13 @@
       <article class="metric"><span>Logged turns</span><strong id="turn-count"></strong></article>
       <article id="drop-metric" class="metric drop-metric">
         <div><span>Largest estimated drop</span><strong id="drop"></strong><small id="drop-label"></small></div>
-        <button id="jump-drop" class="text-button" type="button" hidden>Review turn <span aria-hidden="true">→</span></button>
+        <button id="jump-drop" class="text-button" type="button" hidden>Select turn</button>
       </article>
       <article class="metric"><span>Observed review points</span><strong id="point-count"></strong></article>
     </div>
 
     <nav id="workspace-nav" class="workspace-nav" aria-label="Review sections" hidden>
-      <a href="#battle-workspace" data-target="battle-workspace">Battle <span aria-hidden="true">↗</span></a>
+      <a href="#battle-workspace" data-target="battle-workspace">Back to battle <span aria-hidden="true">↑</span></a>
       <a href="#review-roadmap" data-target="review-roadmap">Turning points <span aria-hidden="true">↗</span></a>
       <a href="#turn-evidence" data-target="turn-evidence">Turn evidence <span aria-hidden="true">↗</span></a>
       <a href="#explanation" data-target="explanation">Estimate factors <span aria-hidden="true">↗</span></a>
@@ -175,13 +185,13 @@
         </section>
       </details>
       <details class="field-conditions"><summary class="disclosure-summary">Weather and field conditions</summary><div id="conditions" class="conditions"></div></details>
-        <section id="turn-digest" class="turn-digest" aria-labelledby="turn-digest-title">
-          <h3 id="turn-digest-title">Recorded actions</h3>
+        <details id="turn-digest" class="turn-digest">
+          <summary class="disclosure-summary" id="turn-digest-title">Recorded actions</summary>
           <ol id="turn-digest-list"></ol>
-          <a class="review-link" href="#turn-evidence">View full turn evidence <span aria-hidden="true">↓</span></a>
-        </section>
+          <a id="digest-evidence" class="review-link" href="#turn-evidence">Full turn evidence <span aria-hidden="true">↓</span></a>
+        </details>
     <div class="evidence-workspace">
-      <section id="review-roadmap" class="roadmap evidence-section" aria-labelledby="roadmap-title">
+      <section id="review-roadmap" class="roadmap evidence-section" aria-labelledby="roadmap-title" tabindex="-1">
         <div class="panel-header">
           <div><h2 id="roadmap-title">Turning points</h2><p>Recorded events and model shifts are separate evidence.</p></div>
         </div>
@@ -205,7 +215,7 @@
       </section>
       </div>
       </section>
-      <details class="explanation evidence-section" id="explanation" hidden>
+      <details class="explanation evidence-section" id="explanation" tabindex="-1" hidden>
         <summary class="disclosure-summary"><span class="disclosure-label"><strong>Why did the estimate change?</strong><span id="explanation-preview" class="hint"></span></span></summary>
         <div class="disclosure-body">
           <div class="factor-columns">
@@ -246,7 +256,7 @@
           <summary>Scenario scope and assumptions</summary><ul id="joint-assumption-list"></ul>
         </details>
       </section>
-      <section class="mechanics-panel evidence-section" id="mechanics-panel" hidden>
+      <section class="mechanics-panel evidence-section" id="mechanics-panel" tabindex="-1" hidden>
         <div class="panel-header"><div><h2 id="mechanics-title">Matchup and move analysis</h2><p id="mechanics-status"></p></div><span class="tag subtle">Scenario analysis</span></div>
         <div id="mechanics-content">
           <details class="mechanics-detail" open>
