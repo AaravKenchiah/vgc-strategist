@@ -462,9 +462,14 @@ function spriteCandidates(species, preference){
   const key=spriteKey(species);
   if(!key)return [];
   const urls=[];
-  if(localSprites.has(key))urls.push(localSprites.get(key));
-  const views=preference==="back"?["back","front"]:preference==="icon"?["icon","front"]:["front"];
-  for(const view of views)if(spritePack[view].has(key))urls.push("/sprite-pack/"+view+"/"+key);
+  // A battle view is directional: neither a front image nor an unlabelled
+  // browser import is a substitute for a missing back (or vice versa).
+  const views=preference==="icon"?["icon","front"]:[preference];
+  for(const view of views){
+    const manual=localSprites.get(view+":"+key);
+    if(manual)urls.push(manual);
+  }
+  for(const view of views)if(spritePack[view]?.has(key))urls.push("/sprite-pack/"+view+"/"+key);
   return urls;
 }
 function mountSpeciesSprite(container,species,preference,cls,fallback,...tail){
@@ -491,8 +496,10 @@ function spriteName(file){
   if(!match||!Number.isInteger(file.size)||file.size<=12||file.size>MAX_SPRITE_BYTES)return null;
   const extension=match[2].toLowerCase(), mime=file.type||"";
   if(mime&&mime!=="image/"+extension)return null;
-  const key=spriteKey(match[1]);
-  return key?{key,extension}:null;
+  const explicit=match[1].match(/^(.+)\.(front|back|icon)$/i);
+  const view=explicit?explicit[2].toLowerCase():"icon";
+  const key=spriteKey(explicit?explicit[1]:match[1]);
+  return key?{key:view+":"+key,extension}:null;
 }
 async function validSpriteHeader(file,extension){
   try{

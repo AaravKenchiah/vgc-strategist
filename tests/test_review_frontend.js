@@ -993,10 +993,10 @@ function assertNoExternalSpriteActivity(a){
 }
 test("local sprite import matches only exact normalized species and form, with accessible fallback",async()=>{
   const a=spriteHarness([
-    spriteFile("NIDORAN♀.png"),
-    spriteFile("Flabébé.webp",{type:"image/webp",header:WEBP_HEADER}),
-    spriteFile("sal.amence.png"),
-    spriteFile("Arcanine_Hisui.PNG",{type:""})
+    spriteFile("NIDORAN♀.back.png"),
+    spriteFile("Flabébé.back.webp",{type:"image/webp",header:WEBP_HEADER}),
+    spriteFile("sal.amence.front.png"),
+    spriteFile("Arcanine_Hisui.front.PNG",{type:""})
   ]);
   const {evaluate:run,getElementById:el,created}=a;
   await run("loadLocalSprites(spriteFixtures)");
@@ -1037,14 +1037,14 @@ test("local sprite import matches only exact normalized species and form, with a
 
 test("sprite import rejects unsafe filenames, disallowed formats, invalid headers, duplicates and oversized files",async()=>{
   const a=spriteHarness([
-    spriteFile("heatran.png"),
-    spriteFile("HEAT-RAN.PNG"), // duplicate normalized key; first wins
+    spriteFile("heatran.back.png"),
+    spriteFile("HEAT-RAN.back.PNG"), // duplicate normalized key; first wins
     spriteFile("../salamence.png"),
-    spriteFile("https://example.invalid/primarina.png"),
-    spriteFile("folder\\sneasler.png"),
+    spriteFile("https://example.invalid/primarina.back.png"),
+    spriteFile("folder\\sneasler.back.png"),
     spriteFile("raichu.svg",{type:"image/svg+xml"}),
     spriteFile("rillaboom.png",{type:"image/webp",header:WEBP_HEADER}),
-    spriteFile("sneasler.png",{header:WEBP_HEADER}),
+    spriteFile("sneasler.back.png",{header:WEBP_HEADER}),
     spriteFile("primarina.webp",{type:"image/webp",header:PNG_HEADER}),
     spriteFile("arcanine.png",{size:512*1024+1}),
     spriteFile("dragonite.png",{size:12}),
@@ -1054,7 +1054,7 @@ test("sprite import rejects unsafe filenames, disallowed formats, invalid header
   ]);
   await a.evaluate("loadLocalSprites(spriteFixtures)");
   assert.equal(a.created.length,1);
-  assert.equal(a.created[0].file.name,"heatran.png");
+  assert.equal(a.created[0].file.name,"heatran.back.png");
   a.evaluate(`renderBoard({start:{p1a:{species:"Heatran",hp_fraction:.5},
     p1b:{species:"Sneasler",hp_fraction:1},p2a:{species:"Arcanine",hp_fraction:1}}},"p1")`);
   const board=a.getElementById("boards");
@@ -1064,7 +1064,7 @@ test("sprite import rejects unsafe filenames, disallowed formats, invalid header
 });
 
 test("sprite replacement revokes old URLs, all-invalid import preserves prior set, and clear rerenders current board",async()=>{
-  const initial=[spriteFile("heatran.png")], replacement=[spriteFile("sneasler.png")],
+  const initial=[spriteFile("heatran.back.png")], replacement=[spriteFile("sneasler.back.png")],
     invalid=[spriteFile("x.svg",{type:"image/svg+xml"})];
   const a=spriteHarness(initial);
   const {evaluate:run,getElementById:el}=a;
@@ -1110,7 +1110,7 @@ test("sprite file-count and total-size limits prevent any URL allocation",async(
 test("clearing during an in-flight sprite header read prevents stale imports",async()=>{
   let unblock;
   const pending=new Promise(resolve=>{unblock=resolve});
-  const sample=spriteFile("heatran.png");sample.slice=()=>({arrayBuffer:()=>pending});
+  const sample=spriteFile("heatran.back.png");sample.slice=()=>({arrayBuffer:()=>pending});
   const a=spriteHarness([sample]);
   const task=a.evaluate("loadLocalSprites(spriteFixtures)");
   a.evaluate("clearLocalSprites()");
@@ -1123,7 +1123,7 @@ test("clearing during an in-flight sprite header read prevents stale imports",as
 });
 
 test("sprite decode failures restore the original monogram and preserve the species label",async()=>{
-  const a=spriteHarness([spriteFile("Heatran.png")]);
+  const a=spriteHarness([spriteFile("Heatran.back.png")]);
   await a.evaluate("loadLocalSprites(spriteFixtures)");
   a.evaluate(`renderBoard({start:{p1a:{species:"Heatran",hp_fraction:.9}}},"p1")`);
   const card=spriteCard(a.getElementById("boards"),"Heatran"),image=classes(card,"mon-sprite")[0];
@@ -1145,13 +1145,13 @@ test("superseded sprite import revokes its partially created URLs without distur
   let unblock,started;
   const readStarted=new Promise(resolve=>{started=resolve});
   const pending=new Promise(resolve=>{unblock=resolve});
-  const slow=spriteFile("sneasler.png");slow.slice=()=>({arrayBuffer:()=>{started();return pending;}});
-  const fixtures=[spriteFile("heatran.png"),slow];
+  const slow=spriteFile("sneasler.back.png");slow.slice=()=>({arrayBuffer:()=>{started();return pending;}});
+  const fixtures=[spriteFile("heatran.back.png"),slow];
   const a=spriteHarness(fixtures),oldTask=a.evaluate("loadLocalSprites(spriteFixtures)");
   await readStarted;
   assert.equal(a.created.length,1);
   const staleURL=a.created[0].url;
-  fixtures.splice(0,fixtures.length,spriteFile("primarina.png"));
+  fixtures.splice(0,fixtures.length,spriteFile("primarina.back.png"));
   await a.evaluate("loadLocalSprites(spriteFixtures)");
   assert.equal(a.created.length,2);
   const currentURL=a.created[1].url;
@@ -1729,7 +1729,7 @@ test("automatic pack loads once, exact forms use correct front/back/icon views",
     p2a:{species:"Arcanine-Hisui",hp_fraction:1},p2b:{species:"Salamence-Mega",hp_fraction:1}}}]};selected=0;refreshSpriteBoard()`);
   const board=el("boards");
   assert.equal(classes(spriteCard(board,"Salamence"),"mon-sprite")[0].src,"/sprite-pack/back/salamence");
-  assert.equal(classes(spriteCard(board,"Sneasler"),"mon-sprite")[0].src,"/sprite-pack/front/sneasler");
+  assert.equal(classes(spriteCard(board,"Sneasler"),"mon-sprite").length,0);
   assert.equal(classes(spriteCard(board,"Arcanine-Hisui"),"mon-sprite")[0].src,"/sprite-pack/front/arcaninehisui");
   assert.equal(classes(spriteCard(board,"Salamence-Mega"),"mon-sprite").length,0);
   assert.deepEqual(classes(el("player-roster"),"roster-sprite").map(x=>x.src),["/sprite-pack/icon/sneasler","/sprite-pack/front/salamence"]);
@@ -1739,7 +1739,7 @@ test("automatic pack loads once, exact forms use correct front/back/icon views",
 });
 
 test("pack override and decode fallback stay on exact species; clearing uses pack",async()=>{
-  const a=spriteHarness([spriteFile("salamence.png")]);
+  const a=spriteHarness([spriteFile("salamence.back.png")]);
   const {evaluate:run,getElementById:el}=a;
   run(`spritePack=validatedSpritePack({front:["salamence"],back:["salamence"],icon:[]});
     report={perspective:"p1",preview:{p1:[{species:"Salamence"}]},turns:[{start:{p1a:{species:"Salamence",hp_fraction:1}}}]};
@@ -1748,13 +1748,48 @@ test("pack override and decode fallback stay on exact species; clearing uses pac
   const card=()=>spriteCard(el("boards"),"Salamence");
   let img=classes(card(),"mon-sprite")[0];assert.equal(img.src,a.created[0].url);
   img.listeners.error();img=classes(card(),"mon-sprite")[0];assert.equal(img.src,"/sprite-pack/back/salamence");
-  img.listeners.error();img=classes(card(),"mon-sprite")[0];assert.equal(img.src,"/sprite-pack/front/salamence");
   img.listeners.error();assert.equal(classes(card(),"mon-sprite").length,0);
   assert.equal(classes(card(),"mon-emblem").length,1);
   run("clearLocalSprites()");
   assert.equal(classes(card(),"mon-sprite")[0].src,"/sprite-pack/back/salamence");
   assert.equal(classes(el("player-roster"),"roster-sprite")[0].src,"/sprite-pack/front/salamence");
   assertNoExternalSpriteActivity(a);
+});
+
+test("battle artwork never substitutes an opposite or unknown view after perspective changes or decode errors",async()=>{
+  const a=spriteHarness([spriteFile("heatran.png"),spriteFile("Heatran.back.png"),spriteFile("Heatran.front.png")]);
+  const {evaluate:run,getElementById:el}=a;
+  run('spritePack=validatedSpritePack({front:["heatran","sneasler"],back:["heatran"],icon:[]})');
+  await run("loadLocalSprites(spriteFixtures)");
+  const draw=side=>run(`renderBoard({start:{p1a:{species:"Heatran",hp_fraction:1},p2a:{species:"Sneasler",hp_fraction:1}}},"${side}")`);
+  const image=species=>classes(spriteCard(el("boards"),species),"mon-sprite")[0];
+  const fallback=species=>classes(spriteCard(el("boards"),species),"mon-emblem")[0];
+  draw("p1");
+  assert.equal(image("Heatran").src,a.created[1].url);
+  assert.equal(image("Sneasler").src,"/sprite-pack/front/sneasler");
+  image("Heatran").listeners.error();
+  assert.equal(image("Heatran").src,"/sprite-pack/back/heatran");
+  image("Heatran").listeners.error();
+  assert.equal(image("Heatran"),undefined);
+  assert.equal(fallback("Heatran").textContent,"?");
+  draw("p2");
+  assert.equal(image("Heatran").src,a.created[2].url);
+  assert.equal(image("Sneasler"),undefined,"missing own back must not show front");
+  image("Heatran").listeners.error();
+  assert.equal(image("Heatran").src,"/sprite-pack/front/heatran");
+  image("Heatran").listeners.error();
+  assert.equal(image("Heatran"),undefined,"missing opponent front must not show back");
+  run('renderBoard({start:{p1a:{species:"Sneasler",hp_fraction:1}}},"p2")');
+  assert.equal(image("Sneasler").src,"/sprite-pack/front/sneasler");
+  assertNoExternalSpriteActivity(a);
+});
+
+test("battlefield missing artwork is a bare high-contrast glyph, not a circular emblem",()=>{
+  const css=fs.readFileSync(path.join(web,"style.css"),"utf8");
+  const rule=css.match(/\.mon-emblem\s*\{([^}]+)\}/)[1];
+  assert.match(rule,/text-shadow:/);
+  assert.doesNotMatch(rule,/(?:background|border|box-shadow):/);
+  assert.doesNotMatch(css,/\.mon-emblem::before/);
 });
 
 test("invalid or oversized sprite index fails closed",async()=>{
