@@ -173,3 +173,20 @@ refusal of guaranteed stat-drop spreads (Snarl), pinned-calculator spread
 parity for existing allowlisted moves, allied-target spread refusal and
 existing prefix-invariance fixtures. **Historical paired coverage was not
 measured** for this change.
+
+## December 30 replay-only direct priority extension (synthetic verification)
+
+Add Ice Shard, Shadow Sneak and Vacuum Wave to the conservative replay-only
+fixed-hit allowlist. All three are standard single-target +1 priority moves
+with 40 base power, 100 base accuracy and no inherent secondary effect, checked
+against the pinned Champions calculator and the Champions-specific move
+reference ([Ice Shard](https://serebii.net/attackdex-champions/iceshard.shtml),
+[Shadow Sneak](https://www.serebii.net/attackdex-champions/shadowsneak.shtml),
+[Vacuum Wave](https://www.serebii.net/attackdex-champions/vacuumwave.shtml)).
+This supports earlier-observed or provided move candidates, not arbitrary legal
+moves. Retain existing neutral-build, prevention, field and eligibility
+assumptions; moves with action-dependent or guaranteed secondary effects are
+not added. Synthetic tests check pinned normal/critical rolls, grounded
+Psychic Terrain prevention, and strict earlier-observation and selected-turn
+prefix invariance. Private historical checkpoints are unavailable; **historical
+coverage was not remeasured**. No prospective evaluation or frozen model changes.
