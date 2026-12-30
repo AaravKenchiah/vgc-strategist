@@ -4,7 +4,19 @@
 
 Build a post-battle VGC replay review tool: ingest a completed Showdown replay, reconstruct observed turn states, identify review-worthy events and estimate winner probabilities. Eventually compare legal alternative decisions using a validated mechanics simulator. Team generation is deferred; retain the existing data platform and lead/selection benchmark.
 
-**Target MVP date:** January 18, 2027. See [[Winter Break Plan]] for dated milestones, scope priorities, and cost guardrail.
+**Revised deployment target (December 30):** January 11, 2027; January 4 private staging target. See below for release gates. The January 12 independent prospective evaluation remains separate and cannot be accelerated.
+
+## Accelerated release milestones (December 30)
+
+| Target | Deliverable and gates |
+| --- | --- |
+| Jan 4 | Free, private staging demo: reproducible launch/package, replay uploads, existing mechanics, optional locally authorized frozen-model inference, synthetic desktop and narrow viewport smoke tests, safe handling of upload data. |
+| Jan 5–10 | Close deployment blockers; expand verified mechanics and bounded alternative comparisons; run security and browser regressions; prepare launch and rollback instructions; check hosting costs and asset/data rights. |
+| Jan 11 | Deploy a usable post-battle MVP on suitable zero-cost hosting, with public access conditional on security, privacy and rights clearance. If clearance is incomplete, keep staging private and document the blocker. Mechanics-only is acceptable if models cannot be served safely. Clearly disclose exploratory model and conditional simulation limitations. |
+| Jan 12 or later (UTC) | Independently evaluate frozen models only after the prospective Dec 27–Jan 10 window, adjacent-day context, complete verified receipts and sample requirements. Deploying the existing MVP does not unlock early evaluation. |
+| Jan 18 | Follow-up polish and evaluation-driven improvements, if supported by evidence. |
+
+Treat the Jan 11 release as the primary delivery deadline; defer comprehensive move grading, unverified mechanics, and major redesigns. No extra paid credits, new paid infrastructure or public private artifacts. Use included coding-agent allowances efficiently; coordinate independent branches and merge only verified changes. Review staging launch and access boundaries before release. This schedule supersedes conflicting older dated milestones in [[Winter Break Plan]].
 
 ## Non-goals for the first version
 
@@ -107,7 +119,7 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [ ] Model other status/interruptions, dynamic imported-build modifiers and independently validated opponent build ranges.
 - [ ] Generate replay-validated legal paired moves, switches, targets and plausible opponent responses; separate bad luck from strategic mistakes in coaching.
 
-The January 18 target is a usable retrospective review MVP with transparent evidence and exploratory probability estimates. Full counterfactual move grading is a stretch goal, not a prerequisite for delivery.
+The January 11 deployment target is a usable retrospective review MVP with transparent evidence and exploratory probability estimates. Full counterfactual move grading is a stretch goal, not a prerequisite for delivery.
 
 We will introduce cloud infrastructure and external dependencies only after validating the data and choosing the simplest suitable architecture.
 
