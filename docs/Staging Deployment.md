@@ -40,9 +40,17 @@ Mechanics-only operation (no `--model`) is acceptable for staging when models ca
 
 ```bash
 npm ci --prefix mechanics --ignore-scripts --no-audit --no-fund
-python3 -m src.review_web --mechanics
-python3 -m src.deploy_smoke --base http://127.0.0.1:8000
+python3 -m src.launch_review
+# Separate terminal: synthetic upload with mechanics required.
+python3 -m src.deploy_smoke --base http://127.0.0.1:8000 --require-mechanics
 ```
+
+The native launcher is intentionally local-only, runs an offline synthetic
+mechanics preflight and does not install anything. It loads both trusted
+standard local model artifacts or neither; `--require-models` makes missing or
+incompatible models an error, and `--mechanics-only` skips reading either.
+`--check` exits after preflight; `--port` changes the loopback port.
+For staging use the explicit deployment command below, not the native launcher.
 
 Container / PaaS bind example (**requires** explicit trusted Host/Origin matching the host-facing publish port):
 
