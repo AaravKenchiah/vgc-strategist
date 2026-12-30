@@ -261,6 +261,113 @@ def check_synthetic_preview(browser):
                 thread.join()
 
 
+def recorded_pair_log(explicit_target=True):
+    """Synthetic open sheets establish a two-target choice before turn one."""
+    own = [("Incineroar", "Fake Out"), ("Rillaboom", "Protect"),
+           ("Garchomp", "Dragon Claw"), ("Rotom-Wash", "Hydro Pump"),
+           ("Gardevoir", "Moonblast"), ("Talonflame", "Flare Blitz")]
+    opponent = [("Arcanine", "Flamethrower"), ("Milotic", "Protect"),
+                ("Gengar", "Shadow Ball"), ("Scizor", "Bullet Punch"),
+                ("Dragonite", "Dragon Claw"), ("Umbreon", "Foul Play")]
+
+    def sheet(members):
+        return "]".join("|".join((species, "", "", "", move, "", "", "", "", "", "50", ""))
+                        for species, move in members)
+
+    start = DEMO.read_text(encoding="utf-8").split("|turn|1\n")[0]
+    start = start.replace("|start\n", "|showteam|p1|" + sheet(own) +
+                          "\n|showteam|p2|" + sheet(opponent) + "\n|start\n")
+    target = "|p2b: Milotic" if explicit_target else ""
+    return start + f"""|turn|1
+|move|p1a: Incineroar|Fake Out{target}
+|-damage|p2b: Milotic|89/100
+|move|p1b: Rillaboom|Protect|p1b: Rillaboom
+|-singleturn|p1b: Rillaboom|Protect
+|move|p2a: Arcanine|Flamethrower|p1b: Rillaboom
+|-activate|p1b: Rillaboom|move: Protect
+|cant|p2b: Milotic|flinch
+|win|Example Two
+"""
+
+
+def check_recorded_pair_coaching(browser):
+    """Actual uploaded synthetic replay -> mechanics producer -> rendered coach."""
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    page = context.new_page()
+    page.set_default_timeout(15_000)
+    errors, external = [], []
+
+    def restrict(route):
+        if route.request.url.startswith(BASE + "/"):
+            route.continue_()
+        else:
+            external.append(route.request.url)
+            route.abort()
+
+    context.route("**/*", restrict)
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    try:
+        page.goto(BASE, wait_until="load")
+        expect(page.locator("#status")).to_contain_text("Synthetic example loaded without your team",
+                                                         timeout=60_000)
+        earlier_joint = None
+        for explicit in (True, False):
+            page.locator("#new-replay").click()
+            log = recorded_pair_log(explicit)
+            page.locator("#file").set_input_files({
+                "name": "synthetic-pair.log", "mimeType": "text/plain",
+                "buffer": log.encode("utf-8"),
+            })
+            with page.expect_response(
+                lambda r: r.url == BASE + "/api/review" and r.request.method == "POST",
+                timeout=60_000,
+            ) as uploaded:
+                page.locator("#analyze").click()
+            response = uploaded.value
+            assert response.status == 200, "synthetic pair upload failed"
+            payload = response.json()
+            assert payload["mechanics"]["available"]
+            turn = payload["turns"][0]
+            joint = turn["mechanics"]["joint_scenarios"]
+            assert joint["available"] and len(joint["choices"]) == 2
+            assert turn["events"][0]["target_slot"] == ("p2b" if explicit else None)
+            if explicit:
+                earlier_joint = joint
+            else:
+                assert joint == earlier_joint, "missing current target changed pre-turn scenarios"
+            assert {a["target_slot"] for c in joint["choices"] for a in c["your_actions"]
+                    if a["move"] == "Fake Out"} == {"p2a", "p2b"}
+            assert set.intersection(*(set(r["opponent_choice_id"] for r in c["responses"])
+                                      for c in joint["choices"])), "no included shared response"
+            expect(page.locator("#status")).to_have_text("Replay analyzed.", timeout=60_000)
+            expect(page.locator("#coach-example-section")).to_be_visible()
+            title = page.locator("#coach-example-title")
+            contrast = page.locator("#coach-contrast")
+            if explicit:
+                expect(title).to_have_text("Recorded pair vs supported pair")
+                expect(page.locator("#coach-example")).to_contain_text(
+                    "Shared hypothetical opposing response")
+                rows = contrast.locator("li")
+                expect(rows).to_have_count(2)
+                expect(rows.first).to_contain_text("Incineroar · Fake Out → slot P2B")
+                expect(rows.first).to_contain_text("Rillaboom · Protect")
+                expect(rows.first).to_contain_text("recorded move/target slots")
+                expect(rows.last).to_contain_text("Incineroar · Fake Out → slot P2A")
+                expect(rows.last).to_contain_text("included alternative")
+                expect(page.locator("#coach-example-scope")).to_contain_text(
+                    "Both envelopes are hypothetical, not the actual replay outcome")
+            else:
+                # Removing one logged target does not erase pre-turn options,
+                # but must remove the asserted recorded anchor.
+                expect(title).not_to_have_text("Recorded pair vs supported pair")
+                expect(contrast).not_to_contain_text("recorded move/target slots")
+        assert not errors and not external, f"pair coaching browser errors: {errors}, {external}"
+        print("Recorded-pair coaching: actual synthetic upload and pre-turn shared response, "
+              "missing-target fallback passed", flush=True)
+    finally:
+        context.close()
+
+
 def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
@@ -268,6 +375,7 @@ def main():
             for width, height in ((1440, 900), (390, 844)):
                 check_viewport(browser, width, height)
             check_synthetic_preview(browser)
+            check_recorded_pair_coaching(browser)
         finally:
             browser.close()
 
