@@ -26,5 +26,8 @@ tests
 AGENTS.md
 compose.yaml
 compose.review.yaml
+# Render puts runtime secret files in the build context too. Never copy them.
+review-model-render-bo3.json
+review-model-render-bo1.json
 review-model*.json
 Gen*VGC*.html

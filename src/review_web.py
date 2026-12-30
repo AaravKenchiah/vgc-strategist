@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import re
+import stat
 import threading
 import time
 from pathlib import Path
@@ -156,6 +157,10 @@ STATIC = {"/": ("index.html", "text/html; charset=utf-8"),
           "/demo.log": ("demo.log", "text/plain; charset=utf-8"),
           "/forest-arena.webp": ("forest-arena.webp", "image/webp")}
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+RENDER_SECRET_ROOT = Path("/etc/secrets")
+RENDER_MODEL_NAMES = {"bo3": "review-model-render-bo3.json", "bo1": "review-model-render-bo1.json"}
+RENDER_SECRET_MAX_BYTES = 1_000_000
+RENDER_SPRITE_ROOT = Path("/app/deploy-sprites")
 
 
 def analyze(payload, model, bo1_model=None, mechanics=False):
@@ -289,6 +294,73 @@ def request_authorized(headers, trusted_host: str, trusted_origin: str) -> bool:
         return False
 
 
+def require_strong_staging_credential(origin: str, credential: bytes | None, message: str):
+    try:
+        if not credential or not credential.startswith(b"Basic "):
+            raise ValueError
+        decoded = base64.b64decode(credential[6:], validate=True).decode("ascii")
+        if not decoded.startswith("review:") or staging_credential(origin, decoded[7:]) != credential:
+            raise ValueError
+    except (ValueError, UnicodeError, TypeError):
+        raise ValueError(message) from None
+
+
+def validate_render_origin(origin: str, credential: bytes | None) -> str:
+    parsed = urlparse(normalize_trusted_origin(origin))
+    if (parsed.scheme != "https" or parsed.port != 443
+            or not re.fullmatch(r"[^.]+\.onrender\.com", parsed.hostname or "")):
+        raise ValueError("Full cloud mode requires an exact HTTPS Render-assigned onrender.com origin.")
+    require_strong_staging_credential(origin, credential, "Full cloud mode requires a strong staging password.")
+    return parsed.hostname
+
+
+def validate_render_full(bind_host: str, origin: str, credential: bytes | None, env):
+    # This is a configuration gate, not authentication of network traffic.
+    # Only Render's managed HTTPS edge can establish the transport boundary.
+    hostname = validate_render_origin(origin, credential)
+    if bind_host != "0.0.0.0":
+        raise ValueError("Full cloud mode requires the Render web service bind.")
+    if (env.get("RENDER") != "true" or env.get("RENDER_SERVICE_TYPE") != "web"
+            or env.get("IS_PULL_REQUEST") != "false"
+            or env.get("RENDER_EXTERNAL_HOSTNAME") != hostname
+            or env.get("RENDER_EXTERNAL_URL") != "https://" + hostname):
+        raise ValueError("Full cloud mode requires matching Render web-service metadata, not a preview.")
+
+
+def render_models(bo3_path, bo1_path):
+    """Read only the explicitly selected, bounded portable JSON secret files.
+
+    Never copy these into an image or expose them through HTTP. Suppress file
+    and JSON details on startup failure; the operator can verify files locally.
+    """
+    remaining = RENDER_SECRET_MAX_BYTES
+    models = []
+    try:
+        for domain, selected in (("bo3", bo3_path), ("bo1", bo1_path)):
+            if selected is None:
+                models.append(None)
+                continue
+            expected = RENDER_SECRET_ROOT / RENDER_MODEL_NAMES[domain]
+            if selected != expected:
+                raise ValueError
+            fd = os.open(expected, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as source:
+                info = os.fstat(source.fileno())
+                if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= remaining:
+                    raise ValueError
+                raw = source.read(remaining + 1)
+            if len(raw) != info.st_size or len(raw) > remaining:
+                raise ValueError
+            remaining -= len(raw)
+            model = validate_model(json.loads(raw))
+            if model.get("domain", "bo3") != domain:
+                raise ValueError
+            models.append(model)
+    except (OSError, ValueError, UnicodeError, RecursionError, OverflowError):
+        raise ValueError("Invalid or unavailable Render model secret; check exact runtime filenames and combined size.") from None
+    return tuple(models)
+
+
 def validate_private_serve(bind_host: str, origin: str, owner_login: str,
                            credential: bytes | None) -> bytes:
     """Explicit owner-only Tailscale Serve mode; ordinary HTTPS stays synthetic.
@@ -304,14 +376,7 @@ def validate_private_serve(bind_host: str, origin: str, owner_login: str,
     if (parsed.scheme != "https" or parsed.port != 443
             or not re.fullmatch(r"[^.]+\.[^.]+\.ts\.net", parsed.hostname or "")):
         raise ValueError("Private Serve requires an exact HTTPS device.tailnet.ts.net origin.")
-    try:
-        if not credential or not credential.startswith(b"Basic "):
-            raise ValueError
-        decoded = base64.b64decode(credential[6:], validate=True).decode("ascii")
-        if not decoded.startswith("review:") or staging_credential(origin, decoded[7:]) != credential:
-            raise ValueError
-    except (ValueError, UnicodeError, TypeError):
-        raise ValueError("Private Serve requires a strong staging password.") from None
+    require_strong_staging_credential(origin, credential, "Private Serve requires a strong staging password.")
     # Explicit ASCII email-form login, not a display name, group, wildcard or list.
     if (not isinstance(owner_login, str) or len(owner_login) > 254
             or not re.fullmatch(r"[A-Za-z0-9.!#$%&'+/=?^_`{|}~-]{1,64}@[A-Za-z0-9.-]+", owner_login)):
@@ -346,7 +411,8 @@ def unique_preview_fields(pairs):
 
 def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
             trusted_host: str | None = None, trusted_origin: str | None = None,
-            staging_auth: bytes | None = None, private_serve_owner: str | None = None):
+            staging_auth: bytes | None = None, private_serve_owner: str | None = None,
+            render_full: bool = False):
     if bool(trusted_host) != bool(trusted_origin):
         raise ValueError("Trusted Host and Origin must be configured together.")
     if trusted_origin:
@@ -363,17 +429,29 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
     expected_login = (validate_private_serve("127.0.0.1", trusted_origin or "",
                                              private_serve_owner, staging_auth)
                       if private_serve else None)
-    synthetic_preview = (external or staging_auth is not None) and not private_serve
+    if render_full:
+        if private_serve:
+            raise ValueError("Full cloud and private Serve modes are mutually exclusive.")
+        validate_render_origin(trusted_origin or "", staging_auth)
+    synthetic_preview = (external or staging_auth is not None) and not (private_serve or render_full)
     if synthetic_preview and (model is not None or bo1_model is not None):
         raise ValueError("Synthetic staging does not serve model artifacts.")
     demo = (WEB / "demo.log").read_text(encoding="utf-8") if synthetic_preview else None
     preview_error = {"error": "Synthetic preview only. Use the bundled example."}
     preview_page = None
-    if synthetic_preview:
+    if synthetic_preview or render_full:
         index = (WEB / "index.html").read_bytes()
         if index.count(b"<body>") != 1:
             raise ValueError("Synthetic preview mode marker unavailable.")
-        preview_page = index.replace(b"<body>", b'<body data-preview="synthetic">', 1)
+        if render_full:
+            old_notice = b"If hosted remotely, use the synthetic example only; do not upload private data."
+            notice = (b"Authenticated Render cloud analysis: Render receives and processes these uploads. "
+                      b"Only submit replays and team data you are authorized to share with this service.")
+            if index.count(old_notice) != 1:
+                raise ValueError("Cloud upload privacy notice unavailable.")
+            preview_page = index.replace(b"<body>", b'<body data-preview="render-full">', 1).replace(old_notice, notice, 1)
+        else:
+            preview_page = index.replace(b"<body>", b'<body data-preview="synthetic">', 1)
     analysis_slot = threading.BoundedSemaphore(1)
     pack = (SpritePack() if synthetic_preview else
             sprite_pack if isinstance(sprite_pack, SpritePack) else SpritePack(sprite_pack))
@@ -423,6 +501,9 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
             self.send_header("Content-Type", mime)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            if render_full:
+                self.send_header("Vary", "Authorization")
+                self.send_header("Strict-Transport-Security", "max-age=31536000")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
@@ -435,6 +516,16 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
             self.send_bytes(status, json.dumps(result, allow_nan=False).encode(), "application/json")
 
         def staging_allowed(self):
+            if render_full:
+                # Render's edge terminates TLS. A single exact scheme is a
+                # fail-closed consistency check, not proof of proxy identity.
+                try:
+                    secure_edge = single_header(self.headers, "X-Forwarded-Proto") == "https"
+                except ValueError:
+                    secure_edge = False
+                if not secure_edge:
+                    self.send_json(403, {"error": "HTTPS access only."})
+                    return False
             if private_serve:
                 # Defense in depth for callers constructing a generic server.
                 # Only the local Serve proxy may supply a trusted identity.
@@ -470,7 +561,7 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
             if self.path not in STATIC:
                 return self.send_json(404, {"error": "Not found."})
             name, mime = STATIC[self.path]
-            body = preview_page if synthetic_preview and self.path == "/" else (WEB/name).read_bytes()
+            body = preview_page if preview_page is not None and self.path == "/" else (WEB/name).read_bytes()
             self.send_bytes(200, body, mime)
 
         def do_POST(self):
@@ -478,6 +569,8 @@ def handler(model, bo1_model=None, mechanics=False, sprite_pack=None,
                 return self.send_json(403, {"error": "Local access only."})
             if not self.staging_allowed():
                 return
+            if render_full and not self.headers.get_all("Origin"):
+                return self.send_json(403, {"error": "Same-origin access only."})
             if self.path not in ("/api/review", "/api/team"):
                 return self.send_json(404, {"error": "Not found."})
             if synthetic_preview and self.path == "/api/team":
@@ -547,12 +640,15 @@ def main():
     parser.add_argument("--model", type=Path, help="Optional trusted portable JSON model")
     parser.add_argument("--bo1-model", type=Path, help="Optional trusted portable M-D BO1 JSON")
     parser.add_argument("--mechanics", action="store_true", help="Enable optional local Champions calculator (npm ci --prefix mechanics)")
-    parser.add_argument("--sprite-pack", type=Path, default=DEFAULT_SPRITE_PACK, help="Optional local authorized Smogon sprite checkout")
+    parser.add_argument("--sprite-pack", type=Path, help="Optional explicitly authorized Smogon sprite checkout")
     parser.add_argument("--trusted-host", default=os.environ.get("VGC_TRUSTED_HOST"),
                         help="Exact Host header clients must send (default: 127.0.0.1:PORT on loopback bind)")
     parser.add_argument("--trusted-origin", default=os.environ.get("VGC_TRUSTED_ORIGIN"),
                         help="Exact Origin for browser POSTs (default: http://127.0.0.1:PORT on loopback bind)")
-    parser.add_argument("--private-serve", action="store_true",
+    access_mode = parser.add_mutually_exclusive_group()
+    access_mode.add_argument("--render-full", action="store_true",
+                             help="Explicit authenticated full analysis on an assigned Render HTTPS web service")
+    access_mode.add_argument("--private-serve", action="store_true",
                         help="Explicit owner-only Tailscale Serve via exact loopback bind and HTTPS origin")
     args = parser.parse_args()
     try:
@@ -562,29 +658,43 @@ def main():
         owner = os.environ.get("VGC_TAILSCALE_OWNER_LOGIN", "") if args.private_serve else None
         if args.private_serve:
             validate_private_serve(args.host, trusted_origin, owner, credential)
+        if args.render_full:
+            validate_render_full(args.host, trusted_origin, credential, os.environ)
+            if args.sprite_pack is not None and (args.sprite_pack != RENDER_SPRITE_ROOT
+                    or not args.sprite_pack.is_dir() or args.sprite_pack.is_symlink()):
+                raise ValueError("Full cloud mode requires an explicit authorized runtime sprite directory.")
+            model, bo1_model = render_models(args.model, args.bo1_model)
+            sprite_pack = args.sprite_pack
+        else:
+            sprite_pack = args.sprite_pack if args.sprite_pack is not None else DEFAULT_SPRITE_PACK
     except ValueError as exc:
         parser.error(str(exc))
-    if credential is not None and not args.private_serve and (args.model or args.bo1_model):
+    if credential is not None and not (args.private_serve or args.render_full) and (args.model or args.bo1_model):
         parser.error("Synthetic staging does not serve model artifacts.")
-    model = validate_model(json.loads(args.model.read_text())) if args.model else None
-    bo1_model = validate_model(json.loads(args.bo1_model.read_text())) if args.bo1_model else None
+    if not args.render_full:
+        model = validate_model(json.loads(args.model.read_text())) if args.model else None
+        bo1_model = validate_model(json.loads(args.bo1_model.read_text())) if args.bo1_model else None
     if model is not None and model.get("domain", "bo3") != "bo3":
         parser.error("--model requires a BO3 model")
     if bo1_model is not None and bo1_model.get("domain") != "bo1":
         parser.error("--bo1-model requires a BO1 model")
     with BoundedReviewServer((args.host, args.port),
-                             handler(model, bo1_model, args.mechanics, sprite_pack=args.sprite_pack,
+                             handler(model, bo1_model, args.mechanics, sprite_pack=sprite_pack,
                                      trusted_host=trusted_host, trusted_origin=trusted_origin,
-                                     staging_auth=credential, private_serve_owner=owner)) as http:
-        scope = ("private Serve" if args.private_serve else
+                                     staging_auth=credential, private_serve_owner=owner,
+                                     render_full=args.render_full)) as http:
+        scope = ("Render full analysis" if args.render_full else "private Serve" if args.private_serve else
                  "loopback defaults" if not bind_non_loopback else "explicit trusted Host/Origin")
         print(f"Replay review: http://{args.host}:{http.server_port} ({scope})", flush=True)
-        if not args.private_serve:
+        if not (args.private_serve or args.render_full):
             print(f"Trusted Host: {trusted_host}", flush=True)
             print(f"Trusted Origin: {trusted_origin}", flush=True)
         if args.private_serve:
             print("Private Serve requires an owner-only tailnet, HTTPS, and no Funnel. "
                   "Verify the actual proxy boundary before private uploads.", flush=True)
+        if args.render_full:
+            print("Authenticated Render HTTPS edge required; verify access, transport and caching before private uploads.",
+                  flush=True)
         if bind_non_loopback:
             print("Warning: staging only; bounded concurrency, no per-client rate limits or production hardening. "
                   "Use loopback publish or trusted HTTPS proxy; never enable unauthenticated public access.",
