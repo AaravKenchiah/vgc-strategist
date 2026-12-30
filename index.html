@@ -1,13 +1,15 @@
 <!doctype html>
 <html lang="en">
 <head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'">
+<meta name="referrer" content="no-referrer">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VGC Strategist | Replay Review</title>
-<link rel="stylesheet" href="/style.css">
-<script src="/app.js" defer></script>
+<title>VGC Strategist | Public Demo</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
 </head>
-<body>
+<body data-preview="synthetic">
 <a class="skip-link" href="#main-content">Skip to replay review</a>
 <div class="workspace-shell">
   <header class="game-shell-header" aria-label="Replay workspace">
@@ -16,25 +18,25 @@
       <div class="brand"><span class="brand-mark" aria-hidden="true">VGC</span><strong>Strategist</strong></div>
     </div>
 
-    <span class="topbar-title" aria-hidden="true">Replay review</span>
-    <div class="sidebar-footer"><span class="dot" aria-hidden="true"></span>Post-battle review</div>
+    <span class="topbar-title" aria-hidden="true">Public demo</span>
+    <div class="sidebar-footer"><span class="dot" aria-hidden="true"></span>Public synthetic demo</div>
     <button id="new-replay" type="button" class="primary">New replay</button>
     </div>
     <div class="game-setup">
   <details id="setup-disclosure" class="setup-panel" open>
       <summary class="setup-summary">Replay setup</summary>
-    <p class="hint" id="upload-privacy">Replay and team contents are sent to the review server for analysis and validation. If hosted remotely, use the synthetic example only; do not upload private data.</p>
-    <p class="hint" id="preview-privacy" hidden>Private staging: bundled synthetic example only. Real replay uploads, team imports and local artwork are unavailable here.</p>
+    <p class="hint" id="upload-privacy" hidden inert>Replay and team contents are sent to the review server for analysis and validation. If hosted remotely, use the synthetic example only; do not upload private data.</p>
+    <p class="hint" id="preview-privacy" hidden>Public demo: explore the bundled synthetic battle in either perspective. No replay or team uploads, local artwork, or win probability estimates are available. All analysis shown is precomputed from the example.</p>
     <form id="upload" class="upload" aria-describedby="upload-privacy">
-      <div class="file-field"><label for="file">Replay file</label><input id="file" type="file" accept=".html,.htm,.json,.log,.txt"><span class="hint">HTML, JSON or replay log</span></div>
+      <div class="file-field" hidden inert><label for="file">Replay file</label><input id="file" type="file" accept=".html,.htm,.json,.log,.txt"><span class="hint">HTML, JSON or replay log</span></div>
       <fieldset><legend>Your perspective</legend><div class="segment">
         <label><input type="radio" name="side" value="p1" checked><span>Player 1</span></label>
         <label><input type="radio" name="side" value="p2"><span>Player 2</span></label>
       </div></fieldset>
-      <button class="primary" id="analyze" type="submit"><span id="analyze-label">Analyze replay</span><span aria-hidden="true">→</span></button>
+      <button class="primary" id="analyze" type="submit" hidden inert><span id="analyze-label">Analyze replay</span><span aria-hidden="true">→</span></button>
     </form>
     <button class="text-button example-button" id="demo" type="button">Load example</button>
-    <details class="team-panel" id="team-panel">
+    <details class="team-panel" id="team-panel" hidden inert>
       <summary class="disclosure-summary">
         <span class="disclosure-label"><strong id="team-heading">Your team</strong></span>
         <span id="team-badge" class="tag subtle">No team selected</span>
@@ -57,7 +59,7 @@
         </div>
       </div>
     </details>
-    <details class="sprite-panel">
+    <details class="sprite-panel" hidden inert>
       <summary class="disclosure-summary">Local sprite artwork</summary>
       <p id="sprite-pack-status" class="hint" role="status" aria-live="polite">Checking for a local sprite pack…</p>
       <div class="sprite-controls">

@@ -188,7 +188,7 @@ legend { margin-bottom: 5px; }
 /* Forest battle scene: the artwork is purely decorative, the data is its HUD. */
 .stage-layout { display: grid; grid-template-columns: minmax(0,3.15fr) minmax(265px,1fr); gap: 0; align-items: stretch; }
 .scene-column { min-width: 0; border-right: 2px solid var(--text); display: flex; flex-direction: column; }
-.board-panel { min-width: 0; min-height: clamp(490px, min(45vw, calc(100vh - 235px)), 670px); position: relative; display: flex; align-items: stretch; container-type: inline-size; background: #365b3b url("/forest-arena.webp") center bottom / cover no-repeat; }
+.board-panel { min-width: 0; min-height: clamp(490px, min(45vw, calc(100vh - 235px)), 670px); position: relative; display: flex; align-items: stretch; container-type: inline-size; background: #365b3b url("forest-arena.webp") center bottom / cover no-repeat; }
 .arena-label { position: absolute; z-index: 2; top: 19px; left: 20px; max-width: calc(100% - 40px); }
 .arena-label #turn-position { display: inline-flex; font-size: .95rem; font-weight: 820; color: var(--text); background: var(--bg); padding: 5px 14px; border: 2px solid var(--text); border-radius: 10px 3px 10px 3px; }
 /* Ground the two formations in the actual clear portion of the art. The scene

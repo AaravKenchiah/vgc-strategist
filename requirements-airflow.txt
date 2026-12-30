@@ -1,2 +1,0 @@
-# Install in a dedicated Python 3.12 virtualenv using matching official constraints.
-apache-airflow==3.4.1

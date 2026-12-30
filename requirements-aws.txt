@@ -1,2 +1,0 @@
-# AWS publishing and temporary console-login SDK credentials (CRT).
-boto3[crt]==1.45.8
