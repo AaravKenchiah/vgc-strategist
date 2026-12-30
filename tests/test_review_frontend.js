@@ -1969,3 +1969,14 @@ test("Quick Guard is labeled side-wide positive-priority support rather than Pok
   assert.match(scenarios,/Quick Guard side support \(not a Pokémon target\).*supported positive-priority attacks if executed in time, not ordinary attacks/);
   assert.doesNotMatch(scenarios,/Quick Guard recipient/);
 });
+test("Feint paired attack labels protection removal only on a positive hit",()=>{
+  const {evaluate:run,getElementById:el}=frontend();
+  run(`report={perspective:"p1",probability_model:{available:false}};
+    const feint={kind:"attack",slot:"p1a",actor_id:"p1a",move:"Feint",target_slot:"p2a",effective_priority:2,conditional_protection_break:true};
+    const r={opponent_choice_id:"response",opponent_actions:[{kind:"protect",slot:"p2a",actor_id:"p2a",move:"Protect"}],hp_exchange:{min:0,max:10},ko_exchange:{min:0,max:0},resolved_attacks:[{slot:"p1a",target_slot:"p2a",recipient_id:"p2a",damage_outcomes:[0,10],protection_break_on_positive_hit:true}]};
+    const t={turn:1,mechanics:{joint_scenarios:{available:true,mode:"replay-neutral-joint-v1",roster:[{id:"p1a",slot:"p1a",species:"Raichu"},{id:"p2a",slot:"p2a",species:"Garchomp"}],choices:[{your_actions:[feint],responses:[r]}]}}};
+    renderJointScenarios(t);`);
+  const scenarios=boardText(el("joint-choices"));
+  assert.match(scenarios,/Conditional Feint: positive hit removes target Protect and target-side Quick\/Wide Guard, not a partner's Protect/);
+  assert.match(scenarios,/conditional protection removal only on a positive hit/);
+});

@@ -261,3 +261,23 @@ variant remains excluded. Synthetic tests cover positive and ordinary priority,
 faster interruption or successful prevention, duplicate and combined guards,
 wrong side/priority, blocked/unknown context, prefix invariance and UI labels.
 **Historical coverage was not remeasured**.
+
+## December 30 neutral Feint protection break (synthetic only)
+
+The pinned Champions catalog marks Feint as a 30-base-power physical Normal
+attack at +2 priority with `breaksProtect` enabled. The
+[Champions move reference](https://www.smogon.com/dex/champions/moves/feint/)
+establishes conditional protection removal after a successful hit. The
+replay-only neutral paired candidate bypasses modeled Protect/Quick Guard;
+on positive damage it removes the hit recipient's Protect and its team's
+Quick/Wide Guard for the remaining turn, **not** a partner's individual
+Protect. Zero damage from immunity or priority prevention does not clear
+protection. Faster Fake Out, fainting, and paralysis use the existing
+interruption paths. This narrow extension includes only known pre-turn
+opposing-target candidates with verified +2 priority and does not extend the
+mixed-build scenario, standalone interval sandbox or additional protection
+mechanics. Synthetic engine and replay tests verify partner follow-up,
+separate individual/side protection, zero damage, Psychic Terrain,
+Ghost immunity, pinned rolls, mixed exclusion and suffix invariance. UI labels
+the conditional effect, not guaranteed execution.
+**Historical coverage was not remeasured**.

@@ -82,6 +82,7 @@ ACTOR_REASON_PREFIXES = {
     "Neutral Wide Guard requires base priority": "uncertain_support_priority",
     "Wide Guard requires complete living actor": "unsupported_recorded_effect_context",
     "Neutral Quick Guard requires base priority": "uncertain_support_priority",
+    "Neutral Feint requires verified protection-breaking priority": "uncertain_support_priority",
     "Quick Guard requires complete living actor": "unsupported_recorded_effect_context",
     "Grassy Glide priority is unresolved": "unsupported_recorded_effect_context",
     "Earlier directed Encore/Disable/Torment": "possible_move_lock",
