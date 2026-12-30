@@ -661,12 +661,12 @@ updated: 2026-12-25
   additional dynamic mechanics, legal decision reconstruction, and
   prospective collection as dates become eligible.
 
-## December 30 — Snarl spread joint allowlist
+## December 30 — Snarl QA correction: Aura Sphere fixed direct
 
-- Added **Snarl** to the shared replay `JOINT_SPREAD` set with no-stat-drop
-  and 95% miss branches, verified against pinned `@smogon/calc` Champions
-  metadata and Serebii Champions attack data.
-- Synthetic tests cover action evidence, spread parity, Incineroar joint
-  feasibility, Bulldoze refusal and existing integration prefix cases.
-  Private historical checkpoints were unavailable here; audit coverage
-  not remeasured. See [[Decision Coverage Audit]].
+- Removed **Snarl** from replay joint allowlists after mechanics QA: successful
+  hits guarantee −1 Sp. Atk, which the engine cannot model without same-turn stat
+  propagation; the prior no-secondary branch was invalid. Added **Aura Sphere**
+  to the fixed direct set (pinned Champions 80 BP special).
+- Negative regression: Snarl and Electroweb stay unsupported; prefix-invariance
+  integration fixtures unchanged. Private historical checkpoints unavailable;
+  audit coverage not remeasured. See [[Decision Coverage Audit]].

@@ -164,11 +164,12 @@ not predictive accuracy or evidence of optimality. Candidate and included
 counts are separate: computational selection can omit Tailwind profiles.
 No prospective replay outcomes inspected.
 
-## December 30 Snarl spread extension (synthetic verification only)
+## December 30 Aura Sphere fixed direct / Snarl exclusion (synthetic verification only)
 
 Private M-D raw checkpoints are not present in this environment, so the
 fixed 24-game historical sample was **not** rerun. Synthetic Node tests
-verify Snarl conditional evidence, pinned-calculator spread parity (one-
-and two-target modifiers, discrete miss branch), an Incineroar-only-attack
-joint scenario, allied-target spread refusal and existing prefix-invariance
-fixtures. **Historical paired coverage was not measured** for this change.
+verify Aura Sphere conditional evidence and joint feasibility, negative
+refusal of guaranteed stat-drop spreads (Snarl), pinned-calculator spread
+parity for existing allowlisted moves, allied-target spread refusal and
+existing prefix-invariance fixtures. **Historical paired coverage was not
+measured** for this change.

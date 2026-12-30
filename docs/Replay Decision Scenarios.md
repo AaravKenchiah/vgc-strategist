@@ -12,7 +12,7 @@ A retrospective, conditional comparison at the start of the selected turn. This 
 
 ## Extended fixed-hit coverage
 
-The replay adapter and explicit conditional paired engine accept a shared expanded allowlist, separate from the older standalone interval sandbox. Fixed single-target additions: Kowtow Cleave, Dragon Pulse, Sacred Sword, Smart Strike, High Horsepower and Stone Edge. Also available **only conditional on their optional secondary effects not triggering**: Moonblast, Earth Power, Shadow Ball, Psychic, Thunderbolt, Ice Beam, Flamethrower, Energy Ball, Sludge Bomb, Play Rough, Liquidation, Ice Punch, Fire Punch, Thunder Punch, Flash Cannon, Scald, Poison Jab, Iron Head, Dark Pulse and Focus Blast. Secondary-trigger branches are not evaluated, not asserted impossible. Hydro Pump, High Horsepower, Stone Edge, Play Rough and Focus Blast include a discrete zero-damage miss outcome. The allowlist is not inferred from move names, damage power or an opponent's later actions.
+The replay adapter and explicit conditional paired engine accept a shared expanded allowlist, separate from the older standalone interval sandbox. Fixed single-target additions: Kowtow Cleave, Dragon Pulse, Sacred Sword, Smart Strike, High Horsepower, Stone Edge and Aura Sphere. Also available **only conditional on their optional secondary effects not triggering**: Moonblast, Earth Power, Shadow Ball, Psychic, Thunderbolt, Ice Beam, Flamethrower, Energy Ball, Sludge Bomb, Play Rough, Liquidation, Ice Punch, Fire Punch, Thunder Punch, Flash Cannon, Scald, Poison Jab, Iron Head, Dark Pulse and Focus Blast. Secondary-trigger branches are not evaluated, not asserted impossible. Hydro Pump, High Horsepower, Stone Edge, Play Rough and Focus Blast include a discrete zero-damage miss outcome. The allowlist is not inferred from move names, damage power or an opponent's later actions.
 
 One observed Electric, Grassy, Psychic or Misty Terrain can now enter the pinned calculator damage context, in addition to previously supported weather, stat stages, screens, Tailwind and Trick Room. Neutral Pokémon grounding uses species typing (no abilities or held items); for example, grounded-target Psychic Terrain priority prevention is evaluated separately for each possible switch recipient in this hypothetical damage context. Actual-evidence priority restrictions still withhold uncertain or blocked candidates. Terrain healing, status immunity, dynamic abilities, field duration and terrain-setting actions are not simulated. Unknown effects or conflicting terrains withhold paired calculations rather than silently assuming a clear field.
 
@@ -25,10 +25,12 @@ The earlier historical audit found only 2/199 turns supported paired comparisons
 ## December 28 opponent-only spread and bounded fallback
 
 Dazzling Gleam, Hyper Voice, Rock Slide, Heat Wave, Muddy Water,
-Blizzard, Air Cutter and Snarl are now available to the neutral paired engine.
-Snarl uses the pinned Champions 55 BP / 95% accuracy / `allAdjacentFoes`
-metadata; the simulated branch conditions on no Special Attack drop (the
-battle effect is not modeled as certain).
+Blizzard and Air Cutter are available to the neutral paired engine.
+**Aura Sphere** joins the fixed single-target direct allowlist (pinned
+Champions 80 BP special, no guaranteed battle effect).
+Opponent-only spreads with **guaranteed** stat drops on successful hits
+(for example Snarl and Electroweb) remain excluded; optional secondaries
+are still conditioned on not triggering for allowlisted spreads.
 The damage reference uses a doubles field throughout, with the reduced
 spread damage when two opposing occupants are alive at execution and
 single-target power when only one remains. Protect does not reduce the

@@ -206,17 +206,26 @@ test("Psychic Terrain prevention is recalculated for each hypothetical switch re
   assert.deepEqual(sw.resolved_attacks.find(x=>x.slot==="p1a").damage_outcomes,[0]);
   assert.ok(stay.resolved_attacks.find(x=>x.slot==="p1a").damage_outcomes.every(x=>x>0));
 });
-test("Snarl enables joint comparison when spread damage is the only supported attack",()=>{
+test("Aura Sphere enables joint comparison when fixed direct damage is the only supported attack",()=>{
+  const t=base();t.start.p1a=mon("Incineroar");t.start.p2a=mon("Rillaboom",.4);
+  const e=evidence([actor("p1a","Incineroar",[
+    {kind:"attack",move:"Aura Sphere",target_slot:"p2a",source:"team sheet",status:"conditional"},protect("p1a")]),
+    actor("p2a","Rillaboom",[protect("p2a")])]);
+  const r=buildReplayJoint(t,e,"p1");
+  assert.equal(r.available,true,r.reason);
+  assert.ok(r.choices.some(c=>c.your_actions[0].move==="Aura Sphere"));
+});
+test("Snarl spread joint scenarios are withheld because SpAtk drop is guaranteed on hit",()=>{
   const t=base();t.start.p1a=mon("Incineroar");t.start.p2a=mon("Rillaboom",.4);
   const e=evidence([actor("p1a","Incineroar",[
     {kind:"attack",move:"Snarl",target_slots:["p2a"],source:"team sheet",status:"conditional"},protect("p1a")]),
     actor("p2a","Rillaboom",[protect("p2a")])]);
   const r=buildReplayJoint(t,e,"p1");
-  assert.equal(r.available,true,r.reason);
-  assert.ok(r.choices.some(c=>c.your_actions[0].move==="Snarl"));
+  assert.equal(r.available,false);
+  assert.match(r.reason,/Fewer than two supported paired choices|no supported conditional attack/i);
 });
 test("spread neutral rolls match pinned doubles and target override without changing doubles screens",()=>{
-  for(const [move,miss,attacker] of [["Dazzling Gleam",false,"Salamence"],["Rock Slide",true,"Salamence"],["Heat Wave",true,"Salamence"],["Hyper Voice",false,"Salamence"],["Snarl",true,"Incineroar"]]){
+  for(const [move,miss,attacker] of [["Dazzling Gleam",false,"Salamence"],["Rock Slide",true,"Salamence"],["Heat Wave",true,"Salamence"],["Hyper Voice",false,"Salamence"]]){
     const t=base();t.start.p1a=mon(attacker);
     t.start.p2a=mon("Rillaboom",.08);t.start.p2b=mon("Primarina",.08);
     t.start_context.side_effects.p2=["Light Screen"];

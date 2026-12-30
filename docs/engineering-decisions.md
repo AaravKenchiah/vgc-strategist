@@ -401,14 +401,15 @@ damage, effective priority, speed, action evidence and pairs when context is
 incomplete. Factual species and recorded events remain visible. This guard
 cannot recover hidden or entirely omitted effects.
 
-### Snarl opponent-only spread (December 30)
+### Exclude guaranteed stat-drop spreads; add Aura Sphere (December 30)
 
-Add **Snarl** to the replay joint spread allowlist when pinned Champions
-metadata shows `allAdjacentFoes`, 55 BP and 95% accuracy, and Serebii
-Champions documents the −1 Sp. Atk battle effect on adjacent foes.
-Branches condition on no stat drop and include the same discrete miss
-outcome as other sub-100% spread moves; sound-type and ability interactions
-remain unmodeled. Allied-target spreads stay excluded. No model-feature or
+Do **not** allowlist Snarl or other opponent-only spreads whose successful
+hits always lower an opponent stat stage. The replay joint engine conditions
+optional secondaries on not triggering and does not model guaranteed same-turn
+stat changes before later attacks; approximating those effects as random or
+absent would misstate damage envelopes. Add **Aura Sphere** to the fixed
+direct allowlist instead (pinned Champions 80 BP special, no guaranteed
+battle effect). Allied-target spreads stay excluded. No model-feature or
 prospective-evaluation change.
 
 ### Conditional fixed-hit expansion and terrain
