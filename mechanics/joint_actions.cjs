@@ -11,7 +11,7 @@ const ASSUMPTIONS=Object.freeze([
   "Voluntary switches happen before moves, simultaneously for this model; no hazards, entry effects, trapping, interception, replacement or other switch mechanics.",
   "Single-target attacks target the supplied opposing active slot after switches; a fainted target is not retargeted. Opponent-only spread attacks target all living opposing occupants. Damage outcomes are supplied separately for every possible recipient identity and, for spread, alive target count.",
   "Each supplied discrete damage outcome is possible; zero can represent a miss or other no-damage outcome. No odds, roll weights, or hit probabilities are inferred.",
-  "Protect can succeed or fail as explicitly supplied; a successful Protect blocks supported direct attacks with no bypass. No consecutive-use odds are inferred. Neutral Wide Guard blocks supported spread attacks against its side after successful execution; it has no direct-attack protection and no stacking.",
+  "Protect can succeed or fail as explicitly supplied; a successful Protect blocks supported direct attacks with no bypass. No consecutive-use odds are inferred. Neutral Wide Guard blocks supported spread attacks against its side after successful execution; it has no direct-attack protection and no stacking. Neutral Quick Guard separately blocks supported opposing attacks with positive effective priority after execution, not ordinary attacks.",
   "Speed within each effective priority bracket is ordered by supplied intervals and Trick Room; either tie order is allowed. Tailwind setup in the neutral exact-speed case dynamically reorders remaining actions in the same priority bracket, with Trick Room respected; it does not stack. Scheduled order includes skipped action placeholders. Fainted actors do not act. A caller-marked paralyzed actor has already-adjusted effective speed supplied and can fail to execute any attempted move or proceed; no odds. Switches are not prevented by paralysis.",
   "Damage outcome sets stay fixed through a turn except selecting between supplied one-target and two-target spread rolls and Helping Hand boosted rolls. Helping Hand targets a living ally and boosts only its later attack in this turn. Attacks with optional secondary effects are conditioned on not triggering. No recoil, healing, allied-target spread, status, stat changes, other dynamic effects, redirection, or end-of-turn mechanics. First-action-entry Fake Out flinches on positive damage under the explicitly neutral, no-flinch-immunity assumptions. Other flinch triggers are not modeled.",
   "Results are conditional HP/KO envelopes over the supplied profiles, not exhaustive game outcomes, win probabilities or move grades. Counts of distinct states are not frequencies."
@@ -71,7 +71,7 @@ function normalize(input){
           return {kind:"protect",slot:a.slot,actor,move:"Protect",priority:a.effective_priority,success:[...a.success_outcomes]};
         }
         if(a.kind==="support"){
-          const tailwind=toID(a.move||"")==="tailwind",wideGuard=toID(a.move||"")==="wideguard";
+          const tailwind=toID(a.move||"")==="tailwind",wideGuard=toID(a.move||"")==="wideguard",quickGuard=toID(a.move||"")==="quickguard";
           requireCondition(a.target_slots==null&&a.entrant_id==null&&a.success_outcomes==null&&a.damage_by_target==null&&a.single_damage_by_target==null&&a.helped_damage_by_target==null&&a.helped_single_damage_by_target==null&&a.opening_entry_confirmed==null&&a.first_action_entry_confirmed==null&&a.entry_scope==null,
             "Support carries no damage or entry fields.");
           if(tailwind){
@@ -79,10 +79,11 @@ function normalize(input){
               "Tailwind must target the user's side at neutral base priority 0.","unsupported_move");
             return {kind:"support",slot:a.slot,actor,move:"Tailwind",priority:0,target_side:s};
           }
-          if(wideGuard){
+          if(wideGuard||quickGuard){
+            const name=wideGuard?"Wide Guard":"Quick Guard";
             requireCondition(a.effective_priority===3&&a.target_side===s&&a.target_slot==null,
-              "Wide Guard must target the user's side at neutral base priority +3.","unsupported_move");
-            return {kind:"support",slot:a.slot,actor,move:"Wide Guard",priority:3,target_side:s};
+              name+" must target the user's side at neutral base priority +3.","unsupported_move");
+            return {kind:"support",slot:a.slot,actor,move:name,priority:3,target_side:s};
           }
           requireCondition(a.target_side==null&&toID(a.move||"")==="helpinghand"&&a.effective_priority===5&&slot(a.target_slot)&&a.target_slot!==a.slot&&a.target_slot.startsWith(s)&&active.has(a.target_slot),
             "Helping Hand must target the distinct living allied slot at base priority 5.","unsupported_move");
@@ -212,12 +213,12 @@ function profile(own,opp,scenario,budget){
   const tick=()=>requireCondition(++budget.transitions<=LIMITS.transitions,"Scenario exceeded transition budget; no partial results.","limit");
   for(const order of orders){
     const initialTailwind=dynamic?scenario.initialTailwind:0;
-    let states=new Map([[hp0.join(",")+":0:0:0:"+initialTailwind+":0",{hp:hp0,guard:0,flinch:0,help:0,tailwind:initialTailwind,wide:0}]]);
+    let states=new Map([[hp0.join(",")+":0:0:0:"+initialTailwind+":0",{hp:hp0,guard:0,flinch:0,help:0,tailwind:initialTailwind,sideGuards:0}]]);
     for(let index=0;index<order.length;index++){
       const a=order[index],next=new Map();
       for(const s of states.values()){
         if(dynamic&&!feasibleNext(order,index,s.tailwind))continue;
-        const add=(hp,guard,flinch,help,tailwind=s.tailwind,wide=s.wide)=>{tick();next.set(hp.join(",")+":"+guard+":"+flinch+":"+help+":"+tailwind+":"+wide,{hp,guard,flinch,help,tailwind,wide});requireCondition(next.size<=LIMITS.states,"Scenario exceeded state budget; no partial results.","limit");};
+        const add=(hp,guard,flinch,help,tailwind=s.tailwind,sideGuards=s.sideGuards)=>{tick();next.set(hp.join(",")+":"+guard+":"+flinch+":"+help+":"+tailwind+":"+sideGuards,{hp,guard,flinch,help,tailwind,sideGuards});requireCondition(next.size<=LIMITS.states,"Scenario exceeded state budget; no partial results.","limit");};
         if(s.hp[a.actor]===0||(s.flinch&(1<<a.actor))){add(s.hp,s.guard,s.flinch,s.help);continue;}
         // Full paralysis is a discrete no-action possibility, independent of
         // the alternate proceeding branch. No probabilities are assigned.
@@ -228,8 +229,11 @@ function profile(own,opp,scenario,budget){
         }
         if(a.kind==="support"){
           if(a.move==="Tailwind")add(s.hp,s.guard,s.flinch,s.help,s.tailwind|bit(a.target_side));
-          else if(a.move==="Wide Guard")add(s.hp,s.guard,s.flinch,s.help,s.tailwind,
-            index===order.length-1?s.wide:s.wide|bit(a.target_side));
+          else if(a.move==="Wide Guard"||a.move==="Quick Guard"){
+            const mask=bit(a.target_side)<<(a.move==="Quick Guard"?2:0);
+            add(s.hp,s.guard,s.flinch,s.help,s.tailwind,
+              index===order.length-1?s.sideGuards:s.sideGuards|mask);
+          }
           else add(s.hp,s.guard,s.flinch,s.hp[a.target]>0?s.help|(1<<a.target):s.help);
           continue;
         }
@@ -237,7 +241,7 @@ function profile(own,opp,scenario,budget){
         if(a.targets){
           // Guard the side, not individual slots. Even one remaining target
           // is protected from these intrinsically multi-target moves.
-          if(s.wide&bit(actors[a.targets[0].target].side)){add(s.hp,s.guard,s.flinch,s.help);continue;}
+          if((s.sideGuards&bit(actors[a.targets[0].target].side))||(a.priority>0&&(s.sideGuards&(bit(actors[a.targets[0].target].side)<<2)))){add(s.hp,s.guard,s.flinch,s.help);continue;}
           // Determine the spread penalty from all living opposing recipients
           // at the start of the move, including ones with successful Protect.
           // Resolve all recipients as one move; no intervening action effects.
@@ -252,7 +256,7 @@ function profile(own,opp,scenario,budget){
           };
           walk(0,s.hp);continue;
         }
-        if(s.hp[a.target]===0||(s.guard&(1<<a.target))){add(s.hp,s.guard,s.flinch,s.help);continue;}
+        if(s.hp[a.target]===0||(s.guard&(1<<a.target))||(a.priority>0&&(s.sideGuards&(bit(actors[a.target].side)<<2)))){add(s.hp,s.guard,s.flinch,s.help);continue;}
         // All overkill rolls have the same successor. Enumerate that state only
         // once per input state, so the replay adapter's distinct-clipped branch
         // bound is conservative; the damage-outcome evidence remains unchanged.

@@ -117,3 +117,22 @@ test("Wide Guard side support is admitted from earlier evidence only and suffix 
   assert.equal(blocked.action_evidence.actors[0].actions.find(a=>a.move==="Wide Guard")?.status,"blocked");
   assert.equal(blocked.joint_scenarios.available,false);
 });
+test("Quick Guard earlier side-support evidence remains suffix invariant and uncertain restrictions are withheld",()=>{
+  const board={p1a:mon("Talonflame","Flame Body"),p1b:mon("Rillaboom","Grassy Surge"),p2a:mon("Dragonite","Inner Focus")};
+  const known={p1:[{species:"Talonflame",moves:["Protect"]},{species:"Rillaboom",moves:["Protect"]}],p2:[{species:"Dragonite",moves:["Extreme Speed"]}]};
+  const turn=(n,events=[])=>({turn:n,start:board,start_context:context,events});
+  const earlier=turn(1,[move("p1a","Talonflame","Quick Guard","p1a")]);
+  const prefix=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2)]});
+  const suffix=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,[move("p1a","Talonflame","Protect","p1a")]),turn(3)]});
+  assert.ok(!prefix[0].action_evidence.actors[0].actions.some(a=>a.move==="Quick Guard"));
+  const a=prefix[1].action_evidence.actors[0].actions.find(a=>a.move==="Quick Guard");
+  assert.equal(a?.source,"earlier observed");assert.equal(a?.status,"conditional");assert.equal(a?.target_side,"p1");
+  assert.equal(a?.target_slot,undefined);assert.equal(prefix[1].joint_scenarios.available,true,prefix[1].joint_scenarios.reason);
+  for(const key of ["action_evidence","joint_scenarios","opponent_build_sensitivity"])assert.deepEqual(prefix[1][key],suffix[1][key]);
+  const uncertain={...turn(2),start_context:{...context,mechanics_context_complete:false}};
+  assert.equal(analyze({perspective:"p1",sheets:known,turns:[earlier,uncertain]})[1].joint_scenarios.available,false);
+  const assault={...board,p1a:{...board.p1a,observed:{...board.p1a.observed,item:"Assault Vest"}}};
+  const blocked=analyze({perspective:"p1",sheets:known,turns:[earlier,{...turn(2),start:assault}]})[1];
+  assert.equal(blocked.action_evidence.actors[0].actions.find(a=>a.move==="Quick Guard")?.status,"blocked");
+  assert.equal(blocked.joint_scenarios.available,false);
+});

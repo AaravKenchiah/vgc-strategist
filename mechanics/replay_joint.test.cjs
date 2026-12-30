@@ -571,3 +571,20 @@ test("neutral Wide Guard protects both allies from supported spread, not direct 
   const q=interrupted.choices.find(c=>c.your_actions.some(a=>a.move==="Wide Guard")).responses.find(q=>q.opponent_actions[0].move==="Hyper Voice");
   const p=q.remaining_hp.find(x=>x.id==="p1b");assert.ok(p.hp.min<p.max_hp&&p.hp.max===p.max_hp);
 });
+test("neutral Quick Guard distinguishes positive priority from ordinary attacks and excludes mixed builds",()=>{
+  const t=base();t.start={p1a:mon("Talonflame"),p1b:mon("Rillaboom"),p2a:mon("Dragonite")};
+  const quick={kind:"support",move:"Quick Guard",target_side:"p1",source:"team sheet",status:"conditional"};
+  const e=evidence([actor("p1a","Talonflame",[quick,protect("p1a")]),actor("p1b","Rillaboom",[protect("p1b")]),actor("p2a","Dragonite",[
+    attack("Extreme Speed","p1b"),attack("Dragon Claw","p1b")])]);
+  const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+  const profile=r.choices.find(c=>c.your_actions.some(a=>a.move==="Quick Guard"));
+  assert.equal(profile.your_actions[0].effective_priority,3);
+  const priority=profile.responses.find(a=>a.opponent_actions[0].move==="Extreme Speed");
+  const ally=priority.remaining_hp.find(a=>a.id==="p1b");assert.deepEqual(ally.hp,{min:ally.max_hp,max:ally.max_hp});
+  assert.deepEqual(priority.resolved_support,[{slot:"p1a",target_side:"p1",move:"Quick Guard"}]);
+  const regular=profile.responses.find(a=>a.opponent_actions[0].move==="Dragon Claw").remaining_hp.find(a=>a.id==="p1b");
+  assert.ok(regular.hp.min<regular.max_hp);
+  const imported=new Map([["talonflame",{species:"Talonflame",nature:"Jolly",sp:{hp:0,atk:32,def:2,spa:0,spd:0,spe:32},item:"",ability:"Flame Body"}],
+    ["rillaboom",{species:"Rillaboom",nature:"Adamant",sp:{hp:0,atk:32,def:2,spa:0,spd:0,spe:32},item:"",ability:"Grassy Surge"}]]);
+  assert.equal(buildReplayJoint(t,e,"p1",{mixed:true,imported}).available,false);
+});
