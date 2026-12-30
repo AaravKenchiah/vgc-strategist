@@ -8,12 +8,14 @@ on:
       - "compose.review.yaml"
       - "src/review_web.py"
       - "src/deploy_smoke.py"
+      - "src/paired_deploy_smoke.py"
       - "src/launch_review.py"
       - "tests/test_launch_review.py"
       - "web/**"
       - "mechanics/package.json"
       - "mechanics/package-lock.json"
       - "tests/test_deploy_smoke.py"
+      - "tests/test_paired_deploy_smoke.py"
       - "tests/test_staging_access.py"
       - "tests/test_staging_bounds.py"
       - "tests/test_staging_deadlines.py"
@@ -26,11 +28,13 @@ on:
       - "compose.review.yaml"
       - "src/review_web.py"
       - "src/deploy_smoke.py"
+      - "src/paired_deploy_smoke.py"
       - "src/launch_review.py"
       - "tests/test_launch_review.py"
       - "web/**"
       - "mechanics/**"
       - "tests/test_deploy_smoke.py"
+      - "tests/test_paired_deploy_smoke.py"
       - "tests/test_staging_access.py"
       - "tests/test_staging_bounds.py"
       - "tests/test_staging_deadlines.py"
@@ -71,6 +75,10 @@ jobs:
         run: python -m src.deploy_smoke --base http://127.0.0.1:18080 --require-mechanics
       - name: Representative 18-turn constrained-container replay
         run: python -m src.deploy_smoke --base http://127.0.0.1:18080 --representative
+      - name: Bounded multi-option paired replay on constrained container
+        run: python -m src.paired_deploy_smoke --base http://127.0.0.1:18080
+      - name: Paired smoke validator regressions
+        run: python -m unittest discover -s tests -p "test_paired_deploy_smoke.py" -v
       - name: Loopback HTTP regressions
         run: python -m unittest discover -s tests -p "test_review_web.py" -v
       - name: Hostile Host/Origin regressions (container bind)
