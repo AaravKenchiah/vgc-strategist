@@ -208,3 +208,21 @@ normal/critical damage in five weather states, rain immunity, rejection of
 unknown weather, earlier-observed candidate admission, and selected-turn prefix
 invariance. **Historical coverage was not remeasured**; the private checkpoints
 and prospective models were not accessed.
+
+## December 30 bounded neutral Grassy Glide priority (synthetic only)
+
+Grassy Glide now has a replay-only conditional attack candidate. The pinned
+Champions calculator supplies 55 base power and physical Grass damage; the
+[Champions move reference](https://www.smogon.com/dex/champions/moves/grassy-glide/)
+and existing priority-evidence adapter establish +1 priority when the user is
+grounded in Grassy Terrain and ordinary priority otherwise. Neutral paired
+scenarios require agreement between **known pre-turn** priority evidence
+and the neutral no-ability/no-item species grounding calculation. Unknown
+grounding or contradictory evidence is not substituted with a guess; the
+mixed imported-build paired variant withholds Grassy Glide. The fixed terrain
+assumption remains, and no terrain-change action is added. Synthetic tests
+compare calculator rolls and execution order for grounded Rillaboom in
+Grassy Terrain and outside it, refuse missing/conflicting priority evidence
+and mixed scenarios, and test pre-turn evidence and suffix invariance.
+Historical/private checkpoints were not accessed; **historical paired coverage
+was not remeasured**. This is not reconstructed move legality.

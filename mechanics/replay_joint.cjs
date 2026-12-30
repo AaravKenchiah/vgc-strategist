@@ -20,7 +20,7 @@ const ASSUMPTIONS=Object.freeze([
   "Hypothetical neutral builds on both sides: level 50, Serious nature, zero Stat Points, no held items or abilities, in the observed current species/form. Actual sets (even imported or revealed ones), ability/item effects, including redirection and activation, are deliberately NOT used.",
   "Each observed HP fraction is rounded to hypothetical maximum HP (minimum one HP for a living actor). These are assumed integers, not exact replay HP or actual set calculations.",
   "Only supported attacks, Protect, verified first-entry Fake Out, Helping Hand, neutral Tailwind and narrow reserve switches from conditional pre-turn evidence are included; PP, move legality and new Mega Evolution choices are not reconstructed. A narrow hypothetical switch is considered only for a previously observed living reserve with stable identity, known displayed HP and last known supported status.",
-  "Uses observed standard stat stages, ordinary weather, one recorded terrain, supported screens, Tailwind and Trick Room. Damage and grounded terrain interactions use neutral species typing and no ability/item. Other recorded field effects, incomplete persistent-effect context, sleep and freeze are withheld. Recorded paralysis halves neutral effective speed and each attempted move can either fail to execute due to paralysis or proceed, without odds. Hidden effects remain unknown.",
+  "Uses observed standard stat stages, ordinary weather, one recorded terrain, supported screens, Tailwind and Trick Room. Damage and grounded terrain interactions use neutral species typing and no ability/item. Grassy Glide uses +1 priority only with recorded Grassy Terrain and grounded neutral typing, and requires agreement with known pre-turn priority evidence. Other recorded field effects, incomplete persistent-effect context, sleep and freeze are withheld. Recorded paralysis halves neutral effective speed and each attempted move can either fail to execute due to paralysis or proceed, without odds. Hidden effects remain unknown.",
   "Fixed single-target and opponent-only spread attacks use discrete normal and critical rolls. Named inaccurate attacks include a no-damage miss branch (Blizzard except in recorded snow/hail, Thunder and Hurricane except in recorded rain); other attacks assume connection. Moves with optional secondary effects are conditioned on NO proc (including no flinch, status, or stat changes). Secondary-trigger outcomes are NOT evaluated. Protect may succeed or fail. No likelihood is supplied.",
   "Fake Out requires pre-turn move evidence and a verified first-action entry (observed living opening actor or narrowly verified prior-turn replacement). Its positive hit on a living unprotected target causes flinch in this neutral scenario; flinch prevents only a later action this turn. Abilities/items that prevent flinch are not included. Other later entry eligibility is not inferred. Helping Hand targets a distinct living ally and increases only its later attack in this turn under neutral assumptions. Boosted rolls are separately calculated using the pinned calculator; no effect on Protect, a switch, or another Helping Hand. Neutral Tailwind dynamically doubles effective speed before paralysis rounding for the remaining actions in its side this turn; it does not stack. Exact speeds, priority brackets, Trick Room and interrupted setup branches are required.",
   "Spread attacks target all living opposing occupants when the action begins, using the pinned doubles spread modifier when two are alive and single-target damage when one is alive. Protect blocks only its recipient; independent rolls/misses per recipient. No friendly fire or spread redirection.",
@@ -31,7 +31,7 @@ const ASSUMPTIONS=Object.freeze([
 const MIXED_ASSUMPTIONS=Object.freeze([
   "Conditional mixed-build scenario: matched complete imported active player builds with supported static item/ability effects and pre-turn observations; opponents use hypothetical neutral Serious level-50 zero-SP builds with no held item or ability. Opponent real sets are not inferred.",
   ASSUMPTIONS[1],
-  "Supported attacks and Protect are from conditional pre-turn evidence. New Mega Evolution, Fake Out, Helping Hand, Tailwind, own reserve switches, and unknown/unverified effects are not simulated. Opponent reserve switch recipients, when supported, use neutral builds.",
+  "Supported attacks and Protect are from conditional pre-turn evidence. New Mega Evolution, Fake Out, Helping Hand, Tailwind, Grassy Glide, own reserve switches, and unknown/unverified effects are not simulated. Opponent reserve switch recipients, when supported, use neutral builds.",
   "Uses observed stat stages, ordinary weather, one recorded terrain, supported screens, Tailwind and Trick Room. Unsupported persistent context, active builds and dynamic effects withhold the mixed variant.",
   ASSUMPTIONS[4],ASSUMPTIONS[6],ASSUMPTIONS[7],
   "No recoil, healing, redirection, retargeting, forced replacement, dynamic item/ability triggers, or end-of-turn effects. Supported static build effects are fixed for this hypothetical turn.",
@@ -265,7 +265,16 @@ function buildReplayJoint(turn,actionEvidence,perspective,options={}){
         const key=mid+":"+(e.kind==="attack"?(spread?targets.join(","):e.target_slot):help?e.target_slot:a.slot);
         if(seen.has(key))continue;
         seen.add(key);
-        const priority=m.priority??0;
+        let priority=m.priority??0;
+        if(mid==="grassyglide"){
+          // Only the neutral scenario is certified; require exact agreement
+          // between observed grounding evidence and the no-item/no-ability model.
+          if(mixed)continue;
+          const types=gen.species.get(id(a.species))?.types;
+          if(!Array.isArray(types))continue;
+          priority=context.field_effects.includes("Grassy Terrain")&&!types.includes("Flying")?1:0;
+          if(e.conditional_priority!==priority)continue;
+        }
         if(!isInt(priority,-7,7))continue;
         const action={slot:a.slot,eligible:true,kind:e.kind,move:m.name,effective_priority:priority};
         if(help){actions.push({...action,target_slot:e.target_slot});continue;}

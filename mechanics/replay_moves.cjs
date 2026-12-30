@@ -6,7 +6,7 @@ const {DIRECT}=require("./alternatives.cjs");
 // Champions fixed-hit direct moves; +1 priority Ice Shard/Shadow Sneak/Vacuum
 // Wave use the existing priority and prevention paths, not a new simulator.
 const FIXED=new Set(["kowtowcleave","dragonpulse","sacredsword","smartstrike","highhorsepower","stoneedge","aurasphere",
-  "iceshard","shadowsneak","vacuumwave"]);
+  "iceshard","shadowsneak","vacuumwave","grassyglide"]);
 const NO_SECONDARY=new Set(["moonblast","earthpower","shadowball","psychic","thunderbolt","icebeam","flamethrower",
   "energyball","sludgebomb","playrough","liquidation","icepunch","firepunch","thunderpunch",
   "flashcannon","scald","poisonjab","ironhead","darkpulse","focusblast","thunder","hurricane"]);
