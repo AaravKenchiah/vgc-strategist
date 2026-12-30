@@ -142,7 +142,7 @@ legend { margin-bottom: 5px; }
 .tag.win { color: var(--positive); background: var(--positive-bg); }
 .tag.loss { color: var(--red); background: var(--red-bg); }
 .tag.subtle { color: var(--muted); }
-.outcome { flex-shrink: 0; font-size: .91rem; padding: 6px 11px; letter-spacing: .02em; border-radius: 4px; }
+.outcome { flex-shrink: 0; font-size: .91rem; padding: 6px 11px; letter-spacing: .02em; border-radius: 4px; white-space: nowrap; overflow-wrap: normal; }
 .stats { display: flex; gap: 0; flex-wrap: wrap; align-items: flex-start; }
 .metric { min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 4px 16px; flex: 0 1 auto; }
 .metric+ .metric { border-left: 1px solid var(--edge); }
