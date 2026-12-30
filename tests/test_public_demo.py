@@ -40,6 +40,9 @@ class PublicDemoTests(unittest.TestCase):
             self.assertIn('class="sprite-panel" hidden inert', index)
             self.assertIn('class="file-field" hidden inert><label for="file">', index)
             self.assertNotIn("Private staging:", index)
+            self.assertIn("<footer>Independent educational project · Completed battles only · "
+                          "Precomputed synthetic replay · runs in your browser</footer>", index)
+            self.assertNotIn("Replay analysis on the review server", index)
             script = (output / "app.js").read_text()
             self.assertIn('"p1":{"perspective":"p1"', script)
             self.assertIn('"p2":{"perspective":"p2"', script)

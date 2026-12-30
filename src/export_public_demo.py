@@ -68,6 +68,8 @@ def public_html(source: str) -> str:
         ('<span class="topbar-title" aria-hidden="true">Replay review</span>',
          '<span class="topbar-title" aria-hidden="true">Public demo</span>'),
         ("Post-battle review</div>", "Public synthetic demo</div>"),
+        ("Replay analysis on the review server</footer>",
+         "Precomputed synthetic replay · runs in your browser</footer>"),
         ("Private staging: bundled synthetic example only. Real replay uploads, team imports and local artwork are unavailable here.", NOTICE),
         ('<p class="hint" id="upload-privacy">', '<p class="hint" id="upload-privacy" hidden inert>'),
         ('<div class="file-field"><label for="file">', '<div class="file-field" hidden inert><label for="file">'),
