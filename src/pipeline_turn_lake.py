@@ -13,8 +13,6 @@ from src.turn_lake import (VERSION, FEATURE_COLUMNS, LABEL_COLUMNS,
 
 def validate_turn_lake(run, config):
     """Read independent Parquet rows and compare every value to frozen-source expectations."""
-    import pyarrow.dataset as ds
-
     if not config.turn_lake:
         raise ValueError("explicit local turn lake opt-in required")
     raw = frozen_checkpoint(run, config)
@@ -29,6 +27,9 @@ def validate_turn_lake(run, config):
     }
     if any(info.get(k) != v for k, v in expected_manifest.items()):
         raise ValueError("turn lake manifest does not match the frozen source")
+    # The manifest is independently checkable without optional Parquet dependencies.
+    import pyarrow.dataset as ds
+
     games, parsed_quality = parse_dataset(raw, raw_file.name, "Showdown review")
     features, labels, quality = source_rows(raw, games)
     if not features or quality.get("review accepted", 0) * 10 < len(games) * 9:

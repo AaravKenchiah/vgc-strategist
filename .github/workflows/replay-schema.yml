@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, "setup/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "setup/replay-data"]
   workflow_dispatch:
 
 permissions:
@@ -44,5 +44,5 @@ jobs:
           export PGPASSWORD="$POSTGRES_PASSWORD"
           PYTHONPATH=. .venv/bin/python tests/verify_historical_load.py
       - name: Remove ephemeral test database
-        if: always()
+        if: always() && env.POSTGRES_PASSWORD != ''
         run: docker compose down --volumes
