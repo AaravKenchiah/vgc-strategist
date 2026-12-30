@@ -1,5 +1,6 @@
 """Synthetic loopback smoke for staged replay-review deployments (stdlib only)."""
 import argparse
+import http.client
 import json
 import os
 import sys
@@ -7,7 +8,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
-from src.review_web import staging_credential
+from src.review_web import staging_credential, LOOPBACK_HOSTS, normalize_trusted_origin
 
 DEMO = Path(__file__).resolve().parents[1] / "web" / "demo.log"
 REPRESENTATIVE_TURNS = 18
@@ -48,7 +49,7 @@ def representative_log() -> str:
 
 
 def validate_report(report, expected_turns: int, require_mechanics: bool,
-                    representative: bool, observations: list[str]) -> list[str]:
+                    representative: bool, observations: list[str], perspective: str = "p1") -> list[str]:
     errors = []
     if not isinstance(report, dict):
         return ["expected replay report object"]
@@ -62,7 +63,7 @@ def validate_report(report, expected_turns: int, require_mechanics: bool,
                    or not isinstance(turn.get("events"), list)
                    for i, turn in enumerate(turns, 1))):
         return errors + ["incomplete observed replay timeline"]
-    if report.get("result") != "loss" or report.get("perspective") != "p1":
+    if report.get("result") != ("loss" if perspective == "p1" else "win") or report.get("perspective") != perspective:
         errors.append("unexpected result or perspective")
     if any(name in json.dumps(report) for name in ("Example One", "Example Two")):
         errors.append("player-identifying strings leaked in JSON response")
@@ -163,13 +164,133 @@ def check(base: str, timeout: float = 15.0, connect_base: str | None = None,
     return errors
 
 
+def check_staging(base: str, staging_password: str | None, *,
+                  timeout: float = 75.0, connect_base: str | None = None,
+                  opener=None) -> list[str]:
+    """Verify the hosted synthetic-only boundary; never send user data.
+
+    Test-only connect_base/opener allow a certificate-validated loopback
+    proxy. The CLI always uses the supplied HTTPS origin and system trust.
+    No redirects, request/response content or credentials in diagnostics.
+    """
+    try:
+        base = base.rstrip("/")
+        origin = normalize_trusted_origin(base)
+        parsed = urlparse(origin)
+        if parsed.scheme != "https" or parsed.hostname in LOOPBACK_HOSTS:
+            raise ValueError("Expected externally named HTTPS staging.")
+        credential = staging_credential(origin, staging_password)
+        headers = smoke_headers(base)
+    except (ValueError, UnicodeError):
+        return ["staging acceptance requires an exact external HTTPS origin and valid staging password"]
+    connect = (connect_base or base).rstrip("/")
+    opener = opener or urllib.request.build_opener(NoRedirect())
+    authenticated = {**headers, "Authorization": credential.decode("ascii")}
+    errors = []
+    marker = "SYNTHETIC-REJECTED-PROBE"
+    demo = DEMO.read_text(encoding="utf-8")
+
+    def probe(label, path, expected, request_headers, payload=None, verify=None):
+        h = dict(request_headers)
+        data = None
+        if payload is not None:
+            data = json.dumps(payload).encode()
+            h["Content-Type"] = "application/json"
+        req = urllib.request.Request(connect + path, headers=h, data=data,
+                                     method="POST" if data is not None else "GET")
+        try:
+            try:
+                response = opener.open(req, timeout=timeout)
+            except urllib.error.HTTPError as exc:
+                response = exc
+            with response:
+                if response.code != expected:
+                    errors.append(f"{label}: expected {expected}, got {response.code}")
+                    return False
+                body = response.read(8 * 1024 * 1024 + 1)
+                if len(body) > 8 * 1024 * 1024:
+                    errors.append(f"{label}: response exceeded probe limit")
+                    return False
+                if marker.encode() in body:
+                    errors.append(f"{label}: synthetic rejection marker reflected")
+                    return False
+                if expected == 401 and not response.headers.get("WWW-Authenticate", "").startswith("Basic "):
+                    errors.append(f"{label}: missing Basic authentication challenge")
+                    return False
+                if verify:
+                    errors.extend(f"{label}: {reason}" for reason in verify(body))
+        except (urllib.error.URLError, TimeoutError, ValueError, OSError, UnicodeError, http.client.HTTPException):
+            errors.append(f"{label}: request or response validation failed")
+            return False
+        return True
+
+    # Start unauthenticated to allow a free host's cold start without sending
+    # credentials until the intended minimal health endpoint answers.
+    if not probe("health", "/api/health", 200, headers,
+                 verify=lambda body: [] if json.loads(body) == {"status": "ok"} else ["unexpected health body"]):
+        return errors
+    if errors:
+        return errors
+    for route in ("/", "/app.js", "/style.css", "/forest-arena.webp", "/demo.log", "/api/sprites"):
+        probe("unauthenticated " + route, route, 401, headers)
+    payload = {"side": "p1", "format": "log", "content": demo}
+    probe("unauthenticated review", REVIEW_PATH, 401, headers, payload)
+    probe("unauthenticated team", "/api/team", 401, headers, {"team": marker})
+    if errors:
+        return errors
+    if not probe("authenticated preview page", "/", 200, authenticated,
+                 verify=lambda body: [] if b'data-preview="synthetic"' in body else ["missing synthetic-only marker"]):
+        return errors
+    if errors:
+        return errors
+    for route in ("/app.js", "/style.css", "/forest-arena.webp"):
+        probe("authenticated " + route, route, 200, authenticated,
+              verify=lambda body: [] if body else ["empty static asset"])
+    probe("hostile Origin", REVIEW_PATH, 403,
+          {**authenticated, "Origin": "https://rejected.example.invalid"}, payload)
+    probe("non-demo rejection", REVIEW_PATH, 403, authenticated,
+          {**payload, "content": marker})
+    probe("team field rejection", REVIEW_PATH, 403, authenticated,
+          {**payload, "team": marker})
+    probe("team endpoint rejection", "/api/team", 403, authenticated, {"team": marker})
+    probe("empty sprite manifest", "/api/sprites", 200, authenticated,
+          verify=lambda body: [] if json.loads(body) == {"front": [], "back": [], "icon": []}
+          else ["unexpected sprite manifest"])
+    if errors:
+        return errors
+    def validate_preview(body, side):
+        report = json.loads(body)
+        issues = validate_report(report, 6, True, False, [], side)
+        model = report.get("probability_model") if isinstance(report, dict) else None
+        if not isinstance(model, dict) or model.get("available") is not False:
+            issues.append("unexpected model availability")
+        return issues
+
+    for side in ("p1", "p2"):
+        probe(f"synthetic {side}", REVIEW_PATH, 200, authenticated,
+              {**payload, "side": side}, verify=lambda body, side=side: validate_preview(body, side))
+    return errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default="http://127.0.0.1:8000", help="Service origin, e.g. http://127.0.0.1:8000")
     parser.add_argument("--require-mechanics", action="store_true", help="Fail if the demo mechanics calculator is unavailable")
     parser.add_argument("--representative", action="store_true",
                         help="Check the extended synthetic replay; distinguish mechanics from disclosed fallback")
+    parser.add_argument("--staging-acceptance", action="store_true",
+                        help="Require authenticated HTTPS synthetic preview, private-input rejection and working mechanics for both perspectives")
     args = parser.parse_args()
+    if args.staging_acceptance:
+        if args.representative:
+            parser.error("Hosted staging only accepts the bundled demo, not extended fixtures.")
+        failures = check_staging(args.base, os.environ.get("VGC_STAGING_PASSWORD"))
+        for failure in failures:
+            print(failure, file=sys.stderr)
+        if failures:
+            return 1
+        print("staging acceptance passed: authenticated synthetic-only boundary and mechanics for both perspectives")
+        return 0
     observations: list[str] = []
     # Representative smoke allows extra client-side time for Python report
     # serialization after the unchanged 12-second calculator deadline.
