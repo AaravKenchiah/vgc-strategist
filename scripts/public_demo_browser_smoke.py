@@ -52,6 +52,8 @@ def check_viewport(browser, base, width, height):
         expect(page.locator("#results")).to_be_visible()
         expect(page.locator("#outcome")).to_have_text("Defeat")
         expect(page.locator("#source")).to_contain_text("Synthetic example")
+        expect(page.locator("footer")).to_have_text(
+            "Independent educational project · Completed battles only · Precomputed synthetic replay · runs in your browser")
         expect(page.locator("#turn-position")).to_have_text("Turn 1 · 1 of 6")
         expect(page.locator("#no-model")).to_contain_text("not included in this public synthetic demo")
         assert page.locator("#boards .mon-sprite").count() == 0
