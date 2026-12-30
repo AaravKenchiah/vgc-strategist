@@ -28,6 +28,9 @@ function loading(flag, reviewing = false) {
 const getSide = () => document.querySelector('input[name="side"]:checked').value;
 async function submitReplay(input) {
   if (busy || (syntheticPreview && !input.demo)) return;
+  // Disabling a focused form control can move focus to the document body.
+  // Remember setup focus before loading so closing it cannot strand users.
+  const setup=$("setup-disclosure"),setupFocus=document.activeElement,setupHadFocus=setup.contains(setupFocus);
   closeSpeciesStats();
   stopPlayback();
   loading(true,true); setStatus("Analyzing completed replay…");
@@ -44,7 +47,9 @@ async function submitReplay(input) {
     report = data;
     selected = 0;
     render(input.demo);
-    $("setup-disclosure").open=false;
+    const moveFocus=setup.contains(document.activeElement)||(setupHadFocus&&document.activeElement===document.body);
+    setup.open=false;
+    if(moveFocus)$("format").focus();
     setStatus(input.demo ? "Synthetic example loaded without your team." : data.mechanics?.team_matched ? "Replay analyzed. Imported roster matches the selected player. Verify this is the same team version." : "Replay analyzed.");
     if(data.mechanics?.team_matched)$("team-badge").textContent="Roster matched";
     else if(input.demo&&$("team-text").value?.trim())$("team-badge").textContent="Team not used in example";
@@ -52,7 +57,10 @@ async function submitReplay(input) {
     report = null; current = null; $("results").hidden = true; syncWorkspaceNav();
     resetRosterBadge();
     setStatus(e instanceof Error ? e.message : "Review unavailable.",true);
-  } finally { loading(false); }
+  } finally {
+    loading(false);
+    if(!report&&setupHadFocus&&setupFocus.isConnected!==false&&document.activeElement===document.body)setupFocus.focus();
+  }
 }
 $("upload").addEventListener("submit",async e => {
   e.preventDefault();

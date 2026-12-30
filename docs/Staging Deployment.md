@@ -125,8 +125,17 @@ Conditional configuration, only after the deploy gates:
 - Health path: `/api/health`. The host-facing origin must match the trusted configuration, including health.
   See [health-check headers](https://render.com/docs/health-checks) and [TLS and PORT](https://render.com/docs/web-services).
 - Smoke: set the same secret in the local environment through a secure mechanism,
-  run `python -m src.deploy_smoke --base https://<assigned-host>` with synthetic inputs only,
-  and unset the secret afterwards. The probe does not follow redirects.
+  run `python -m src.deploy_smoke --base https://<assigned-host> --staging-acceptance`
+  and unset the secret afterwards. This strict acceptance gate uses only bundled synthetic
+  data and a fabricated rejection marker. It verifies minimal unauthenticated health,
+  Basic challenges for UI/assets/APIs, authenticated static assets and preview mode,
+  hostile Origin and non-demo/team rejection without marker reflection, empty sprite
+  manifest, and complete six-turn mechanics reports from both perspectives without
+  model availability. It allows a cold start, rejects redirects, uses normal TLS
+  certificate verification and prints no request payload, response body or credential.
+  A nonzero exit is a release blocker; do not weaken the gate if the actual host
+  behaves differently. Separately verify browser login/playback and proxy security
+  (HTTP-to-HTTPS redirection, Host preservation, no real inputs).
 - Start mechanics-only. Never bundle private models, replay content or restricted sprites.
 - Before enabling a public endpoint: bound concurrent work, test memory/CPU and abuse cases; confirm
   third-party hosting privacy, data and asset permissions and access. Keep the existing private

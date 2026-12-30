@@ -12,9 +12,10 @@ from contextlib import ExitStack
 import shutil
 from unittest.mock import patch
 import unittest
+import urllib.request
 
 from src import review_web
-from src.deploy_smoke import check
+from src.deploy_smoke import check, check_staging, NoRedirect
 
 PASSWORD = "x" * 32  # Synthetic fixture, never used for deployment.
 ORIGIN = "https://preview.example.invalid:443"
@@ -201,7 +202,7 @@ class TLSProxyTests(unittest.TestCase):
         self.token = credential.decode("ascii")
         upstream = stack.enter_context(review_web.BoundedReviewServer(
             ("127.0.0.1", 0), review_web.handler(
-                None, trusted_host=HOST, trusted_origin=ORIGIN, staging_auth=credential)))
+                None, mechanics=True, trusted_host=HOST, trusted_origin=ORIGIN, staging_auth=credential)))
         upstream_thread = threading.Thread(target=upstream.serve_forever, daemon=True)
         upstream_thread.start()
         stack.callback(upstream_thread.join)
@@ -303,3 +304,24 @@ class TLSProxyTests(unittest.TestCase):
                                          {**payload, "content": "synthetic-rejected"})[0], 403)
             self.assertEqual(self.request("/api/team", "POST", headers, {"team":"synthetic-rejected"})[0], 403)
             self.assertEqual(analyze.call_count, 2)
+
+    def test_hosted_acceptance_through_real_tls(self):
+        opener = urllib.request.build_opener(
+            NoRedirect(), urllib.request.HTTPSHandler(context=self.client_context))
+        args = dict(connect_base=f"https://127.0.0.1:{self.edge.server_port}", opener=opener)
+        # An absent or wrong password must not pass the hosted acceptance gate.
+        self.assertTrue(check_staging("https://preview.example.invalid", None, **args))
+        self.assertTrue(check_staging("https://preview.example.invalid", "y" * 32, **args))
+        # Strict mechanics are mandatory: runners lacking the pinned package
+        # must report unavailability, not a successful timeline-only preview.
+        with patch("src.review_mechanics.run_calculator",
+                   side_effect=subprocess.TimeoutExpired("synthetic", 12)):
+            failures = check_staging("https://preview.example.invalid", PASSWORD, **args)
+            self.assertEqual(len(failures), 2)
+            self.assertTrue(all("mechanics unavailable" in failure for failure in failures))
+        failures = check_staging("https://preview.example.invalid", PASSWORD, **args)
+        if (review_web.ROOT / "mechanics" / "node_modules" / "@smogon" / "calc").exists():
+            self.assertEqual(failures, [])
+        else:
+            self.assertTrue(failures)
+            self.assertTrue(all("mechanics unavailable" in failure for failure in failures))
