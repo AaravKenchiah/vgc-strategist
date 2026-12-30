@@ -164,6 +164,60 @@ class ReviewTests(unittest.TestCase):
             self.assertEqual(read_log(p), example())
 
 
+class ObservedDamageCoachTests(unittest.TestCase):
+    def points(self, events, side="p1"):
+        timeline = Timeline(side)
+        for line in ["|start",
+                     "|switch|p1a: Hidden|Alpha, L50|100/100",
+                     "|switch|p1b: Hidden|Beta, L50|100/100",
+                     "|switch|p2a: Hidden|Gamma, L50|100/100",
+                     "|turn|1", *events, "|win|Player One"]:
+            timeline.feed(line)
+        return timeline.turns[0]["review_points"]
+
+    def test_largest_nonfatal_displayed_loss_once(self):
+        points = self.points(["|-damage|p1a: Hidden|50/100",
+                              "|-damage|p1b: Hidden|25/100|[from] item: Example",
+                              "|-heal|p1b: Hidden|60/100"])
+        hp = [p for p in points if p["category"] == "large_observed_hp_loss"]
+        self.assertEqual(len(hp), 1)
+        self.assertEqual(hp[0]["evidence"], {
+            "slot": "p1b", "previous_hp_fraction": 1.0, "hp_fraction": 0.25,
+            "displayed_hp_loss_pp": 75.0})
+        self.assertIn("100.0%", hp[0]["explanation"])
+        self.assertIn("25.0%", hp[0]["explanation"])
+        self.assertIn("not establish", hp[0]["explanation"])
+        self.assertNotIn("Hidden", json.dumps(hp))
+
+    def test_threshold_and_perspective(self):
+        self.assertEqual(len(self.points(["|-damage|p1a: Hidden|50/100"])), 1)
+        self.assertEqual(self.points(["|-damage|p1a: Hidden|51/100"]), [])
+        self.assertEqual(self.points(["|-damage|p1a: Hidden|25/100"], "p2"), [])
+        self.assertEqual(len(self.points(["|-damage|p2a: Hidden|25/100"], "p2")), 1)
+
+    def test_exclude_changed_denominator_unknown_hp_and_slot_identity(self):
+        cases = [
+            ["|-damage|p1a: Hidden|20/80"],
+            ["|-damage|p1a: Hidden|unknown", "|-damage|p1a: Hidden|20/100"],
+            ["|-damage|p1a: Hidden|0 fnt", "|faint|p1a: Hidden"],
+            ["|-damage|p1a: Hidden|25/100", "|switch|p1a: Hidden|Delta, L50|100/100"],
+            ["|switch|p1a: Hidden|Delta, L50|100/100", "|-damage|p1a: Hidden|25/100"],
+            ["|-damage|p1a: Hidden|25/100", "|swap|p1a: Hidden|1"],
+            ["|-damage|p1b: Hidden|25/100", "|swap|p1a: Hidden|1"],
+            ["|-damage|p1a: Hidden|25/100", "|-formechange|p1a: Hidden|Alpha-Mega, L50"],
+            ["|-damage|p1a: Hidden|25/100", "|-damage|p1a: Hidden|0 fnt", "|faint|p1a: Hidden"],
+            ["|-sethp|p1a: Hidden|25/100"],
+        ]
+        for events in cases:
+            with self.subTest(events=events):
+                self.assertFalse(any(p["category"] == "large_observed_hp_loss" for p in self.points(events)))
+
+    def test_critical_hit_copy_does_not_assign_randomness(self):
+        points = self.points(["|-crit|p1a: Hidden"])
+        self.assertIn("guaranteed", points[0]["explanation"])
+        self.assertIn("not establish", points[0]["explanation"])
+
+
 class ModelTests(unittest.TestCase):
     def test_pre_turn_features_are_symmetric_and_future_independent(self):
         a = review(example(), "p1")

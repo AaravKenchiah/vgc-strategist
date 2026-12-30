@@ -306,6 +306,27 @@ test("turn coaching uses questions and preserves exact evidence, not move grades
   assert.match(el("points").children[0].textContent,/Unflagged turns can still/);
 });
 
+test("observed HP loss has its own factual roadmap and coaching context",()=>{
+  const {evaluate,getElementById:el}=frontend();
+  evaluate(`report={perspective:"p1",probability_model:{available:false}};
+    const hpTurn={turn:3,events:[{kind:"damage",slot:"p1a",species:"Incineroar",previous_hp_fraction:1,hp_fraction:.45}],
+      review_points:[{category:"large_observed_hp_loss",explanation:"Displayed HP fell from 100.0% to 45.0%. The reading does not establish the cause.",evidence:{slot:"p1a"}}]};
+    renderRoadmap([hpTurn],null,false);
+    renderReviewPoints(hpTurn,false);
+    renderCoach(hpTurn);`);
+  assert.equal(el("roadmap-turns").children[0].children[1].children[0].textContent,"Observed HP loss");
+  const count=el("roadmap-counts").children.find(c=>c.children[1].textContent==="Observed HP loss turn");
+  assert.equal(count.children[0].textContent,"1");
+  const point=el("points").children[0];
+  assert.equal(point.children[0].textContent,"Observed HP loss");
+  assert.match(point.children[2].textContent,/100.0% to 45.0%/);
+  assert.match(point.children[3].textContent,/conditional.*not establish/i);
+  assert.doesNotMatch(point.children[3].textContent,/action failed/);
+  assert.equal(el("coach-heading").textContent,"Large observed HP loss");
+  assert.match(el("coach-text").textContent,/100.0% to 45.0%/);
+  assert.match(el("coach-question").textContent,/conditional/);
+});
+
 test("conditional priority evidence distinguishes effective brackets, prevention and speed assumptions",()=>{
   const {evaluate,getElementById:el}=frontend();
   evaluate(`report={perspective:"p1",mechanics:{available:true}};

@@ -654,6 +654,7 @@ function renderCoach(t,next){
   const critical=points.find(p=>p.category==="critical_hit_received");
   const missed=points.find(p=>p.category==="missed_move");
   const interrupted=points.find(p=>p.category==="action_interrupted");
+  const observedHp=points.find(p=>p.category==="large_observed_hp_loss");
   const focalSlots=[...ownFaints.map(e=>e.slot),...points.map(p=>p.evidence?.slot)].filter(s=>typeof s==="string"&&s.startsWith(report.perspective));
   let title="Review the turn", body="Explore the recorded actions and board state.";
   let question="What did the visible board tell you before choosing a move?";
@@ -671,6 +672,9 @@ function renderCoach(t,next){
   }else if(interrupted){
     title="Action interrupted";body=interrupted.explanation||"The replay reports a prevented action.";
     question="Which effects and possible action restrictions were known before the turn? Review the actual sequence for context.";
+  }else if(observedHp){
+    title="Large observed HP loss";body=observedHp.explanation||"A large displayed HP loss was recorded.";
+    question="Which effects were recorded before the HP loss? A supported defensive comparison is conditional, not proof that a different move would have helped.";
   }else if(points.length){
     title="Worth reviewing";body=points[0].explanation||"Inspect the recorded events before judging the decision.";
   }else if(drop){
@@ -937,12 +941,14 @@ window.visualViewport?.addEventListener("scroll",positionSpeciesStats);
 const REVIEW_GROUPS={
   decision:{label:"Decision review",prompt:"Inspect the positions and actions before the faint exchange. Could a known move, switch or defensive option change the risk? Legality and outcome are not established."},
   randomness:{label:"Critical-hit context",prompt:"Check whether the hit was guaranteed to be critical or could have been random. Compare normal and critical scenario ranges when available."},
+  observed:{label:"Observed HP loss",prompt:"Review the logged HP readings and surrounding effects. Supported defensive alternatives are conditional; the HP change alone does not establish the cause or grade the decision."},
   uncertain:{label:"Uncertain outcome",prompt:"Inspect the surrounding events. The recorded signal alone does not establish why the action failed or whether a different action would have helped."},
   model:{label:"Estimated shift",prompt:"Check all intervening events and the model contributions. The estimate is not a causal explanation or a move grade."}
 };
 function reviewGroup(category){
   if(category==="unfavorable_faint_exchange")return "decision";
   if(category==="critical_hit_received")return "randomness";
+  if(category==="large_observed_hp_loss")return "observed";
   return "uncertain";
 }
 function reviewTag(group){
@@ -965,7 +971,9 @@ function renderRoadmap(turns,largest,hasModel){
   first.replaceChildren();rest.replaceChildren();$("roadmap-more").open=false;
   const flagged=turns.map((t,i)=>({t,i,groups:[...new Set((t.review_points||[]).map(p=>reviewGroup(p.category)))]}))
     .filter(x=>x.groups.length||hasModel&&x.i===largest);
-  const counts=Object.fromEntries(["decision","randomness","uncertain"].map(g=>[g,flagged.filter(x=>x.groups.includes(g)).length]));
+  const countGroups=["decision","randomness","uncertain"];
+  if(flagged.some(x=>x.groups.includes("observed")))countGroups.push("observed");
+  const counts=Object.fromEntries(countGroups.map(g=>[g,flagged.filter(x=>x.groups.includes(g)).length]));
   $("roadmap-counts").replaceChildren(...Object.entries(counts).map(([g,n])=>{
     const item=el("span",undefined,"roadmap-count review-"+g);
     item.append(el("strong",String(n)),el("span",REVIEW_GROUPS[g].label+(n===1?" turn":" turns")));return item;

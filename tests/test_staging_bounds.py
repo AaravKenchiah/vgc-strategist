@@ -79,25 +79,49 @@ class BoundsTests(unittest.TestCase):
     def test_connection_overload_closed_and_slot_recovered(self):
         sockets = []
         limit = getattr(review_web, "MAX_CONNECTIONS", 8)
-        try:
-            for _ in range(limit):
-                sock = socket.create_connection(("127.0.0.1", self.port), timeout=2)
-                sockets.append(sock)
-                sock.sendall(b"GET / HTTP/1.1\r\n")
+        releasing, allow_release, released, release_timed_out = (threading.Event() for _ in range(4))
+        release = self.server._connections.release
+
+        def delayed_release():
+            # Socketserver shuts down the client socket before returning
+            # the worker's admission permit. Force that ordering explicitly.
+            releasing.set()
+            if not allow_release.wait(5):
+                release_timed_out.set()
+            release()
+            released.set()
+
+        def assert_overload_closed():
             with socket.create_connection(("127.0.0.1", self.port), timeout=2) as excess:
-                excess.sendall(f"GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n\r\n".encode())
                 try:
+                    excess.sendall(f"GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n\r\n".encode())
                     self.assertEqual(excess.recv(4096), b"")
-                except ConnectionResetError:
+                except (ConnectionResetError, BrokenPipeError):
                     pass
-            sockets[0].sendall(f"Host: 127.0.0.1:{self.port}\r\n\r\n".encode())
-            self.assertIn(b"200 OK", sockets[0].recv(4096))
-            while sockets[0].recv(4096):
-                pass
-            self.assertEqual(self.request(method="GET", path="/api/health")[0], 200)
-        finally:
-            for sock in sockets:
-                sock.close()
+
+        with patch.object(self.server._connections, "release", side_effect=delayed_release):
+            try:
+                for _ in range(limit):
+                    sock = socket.create_connection(("127.0.0.1", self.port), timeout=2)
+                    sockets.append(sock)
+                    sock.sendall(b"GET / HTTP/1.1\r\n")
+                assert_overload_closed()
+                sockets[0].sendall(f"Host: 127.0.0.1:{self.port}\r\n\r\n".encode())
+                self.assertIn(b"200 OK", sockets[0].recv(4096))
+                while sockets[0].recv(4096):
+                    pass
+                self.assertTrue(releasing.wait(2), "worker did not reach permit release")
+                # EOF alone is not proof that a connection permit is free.
+                self.assertFalse(released.is_set())
+                assert_overload_closed()
+                allow_release.set()
+                self.assertTrue(released.wait(2), "worker did not return its permit")
+                self.assertFalse(release_timed_out.is_set())
+                self.assertEqual(self.request(method="GET", path="/api/health")[0], 200)
+            finally:
+                allow_release.set()
+                for sock in sockets:
+                    sock.close()
 
     def test_log_event_count_bounded_before_review(self):
         payload = {"format": "log", "side": "p1", "content": "|turn|1\n" * 10001}
