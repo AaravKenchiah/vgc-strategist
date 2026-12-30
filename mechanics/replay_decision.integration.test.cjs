@@ -59,3 +59,20 @@ test("new priority candidates enter only after earlier evidence and maintain sel
       assert.deepEqual(prefix[1][key],suffix[1][key]);
   }
 });
+test("rain-accurate direct moves require pre-turn evidence, retain no-proc caveat, and ignore suffix weather changes",()=>{
+  for(const [species,name] of [["Pikachu","Thunder"],["Pelipper","Hurricane"]]){
+    const board={p1a:mon(species),p2a:mon("Rillaboom")};
+    const known={p1:[{species,moves:["Protect"]}],p2:[{species:"Rillaboom",moves:["Protect"]}]};
+    const turn=(n,events=[],weather="RainDance")=>({turn:n,start:board,start_context:{...context,weather},events});
+    const earlier=turn(1,[move("p1a",species,name,"p2a")]);
+    const prefix=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2)]});
+    const suffix=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,[move("p1a",species,"Protect","p1a")]),turn(3,[],"SunnyDay")]});
+    assert.ok(!prefix[0].action_evidence.actors[0].actions.some(x=>x.move===name));
+    const candidate=prefix[1].action_evidence.actors[0].actions.find(x=>x.move===name);
+    assert.equal(candidate?.source,"earlier observed");assert.equal(candidate?.status,"conditional");
+    assert.ok(candidate.reasons.some(x=>x.includes("no-secondary-effect")));
+    assert.equal(prefix[1].joint_scenarios.available,true,prefix[1].joint_scenarios.reason);
+    for(const key of ["action_evidence","joint_scenarios","opponent_build_sensitivity"])
+      assert.deepEqual(prefix[1][key],suffix[1][key]);
+  }
+});

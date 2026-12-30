@@ -502,3 +502,26 @@ test("fixed direct priority attacks match Champions damage and grounded terrain 
     assert.deepEqual(blocked.choices.find(c=>c.your_actions[0].move===move).responses[0].resolved_attacks[0].damage_outcomes,[0]);
   }
 });
+test("conditional Thunder and Hurricane use pinned rolls and omit accuracy miss only in observed rain",()=>{
+  for(const [species,move] of [["Pikachu","Thunder"],["Pelipper","Hurricane"]]){
+    for(const [weather,calculatorWeather] of [[null,undefined],["SunnyDay","Sun"],["RainDance","Rain"],["Sandstorm","Sand"],["Snowscape","Snow"]]){
+      const t=base();t.start={p1a:mon(species),p2a:mon("Rillaboom")};
+      t.start_context.weather=weather;
+      const e=evidence([actor("p1a",species,[attack(move,"p2a"),protect("p1a")]),actor("p2a","Rillaboom",[protect("p2a")])]);
+      const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+      const rolls=r.choices.find(c=>c.your_actions[0].move===move).responses[0].resolved_attacks[0].damage_outcomes;
+      const expected=[false,true].flatMap(isCrit=>calculate(gen,neutral(species),neutral("Rillaboom"),new Move(gen,move,{isCrit}),new Field({gameType:"Doubles",weather:calculatorWeather})).damage);
+      assert.ok(expected.every(x=>x>0));
+      if(weather!=="RainDance")expected.push(0);
+      assert.deepEqual(rolls,[...new Set(expected)].sort((a,b)=>a-b));
+      assert.ok(r.assumptions.some(a=>a.includes("NO proc")));
+    }
+  }
+  // Even guaranteed accuracy is not the same as bypassing type immunity.
+  const t=base();t.start={p1a:mon("Pikachu"),p2a:mon("Garchomp")};t.start_context.weather="RainDance";
+  const e=evidence([actor("p1a","Pikachu",[attack("Thunder","p2a"),protect("p1a")]),actor("p2a","Garchomp",[protect("p2a")])]);
+  const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+  assert.deepEqual(r.choices.find(c=>c.your_actions[0].move==="Thunder").responses[0].resolved_attacks[0].damage_outcomes,[0]);
+  t.start_context.weather="Unverified weather";
+  assert.equal(buildReplayJoint(t,e,"p1").available,false);
+});
