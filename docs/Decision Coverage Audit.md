@@ -335,3 +335,24 @@ inferred. Tests compare pinned normal/critical rolls, stage and screen
 distinctions, burn, Dark immunity, switches, Helping Hand order, incomplete
 context, prefix invariance, and a synthetic loopback replay upload. Historical
 paired coverage was not remeasured.
+
+## December 30 recorded neutral Gravity field (synthetic only)
+
+The [Champions Gravity reference](https://www.smogon.com/dex/champions/moves/gravity/)
+establishes grounding and the 0.6 evasion modifier. The pinned calculator
+`Field.isGravity` path honors grounded terrain interactions and removes the
+Ground immunity supplied by a Flying type. A complete **recorded pre-turn**
+Gravity effect is now supported only in the neutral paired variant. With
+zero accuracy/evasion stages, a separate verified list of existing attacks
+with accuracy at least 60% loses the no-damage accuracy miss branch.
+[Thunder](https://www.smogon.com/dex/champions/moves/thunder/) and
+[Hurricane](https://www.smogon.com/dex/champions/moves/hurricane/) still may
+miss in sun (50% before the Gravity modifier). Actual abilities/items,
+Gravity setup or expiration during a hypothetical turn, and additional
+actions remain outside the comparison. The field is held fixed; mixed and
+standalone opponent sensitivity continue withholding Gravity.
+Synthetic tests compare pinned normal/critical direct and spread rolls,
+one/two target spread calculations, Psychic Terrain prevention, grounded
+Grassy Glide priority evidence, missing stages/unsupported field refusal,
+prefix invariance, and a synthetic HTTP upload with recorded Gravity start
+and end. Historical paired coverage was not remeasured.
