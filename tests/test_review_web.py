@@ -230,12 +230,12 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(body[8:12], b"WEBP")
         self.assertEqual(self.request("/forest-arena.webp", method="GET", headers={"Host": "malicious.invalid"})[0], 403)
 
-    def test_health_without_host_gate(self):
+    def test_health_rejects_hostile_host_and_hides_model_metadata(self):
         status, body, _ = self.request("/api/health", method="GET", headers={"Host": "malicious.invalid"})
+        self.assertEqual(status, 403)
+        status, body, _ = self.request("/api/health", method="GET")
         self.assertEqual(status, 200)
-        payload = json.loads(body)
-        self.assertEqual(payload["status"], "ok")
-        self.assertTrue(payload["probability_model"])
+        self.assertEqual(json.loads(body), {"status": "ok"})
 
     def test_local_origin_and_static_allowlist(self):
         self.assertEqual(self.request("/",method="GET")[0],200)

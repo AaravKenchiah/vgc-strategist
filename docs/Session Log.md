@@ -669,3 +669,16 @@ updated: 2026-12-25
 - Documented security limitations and Jan 4/Jan 11 gates in
   [[Staging Deployment]]; no models, private replays, sprites or credentials
   in the image. Prospective Jan 12+ evaluation workflows remain untouched.
+
+## December 30 — packaging security correction (PR #6)
+
+- Removed automatic Host/Origin bypass on non-loopback bind and the
+  `--allow-remote` flag. Non-loopback containers require explicit
+  `VGC_TRUSTED_HOST` / `VGC_TRUSTED_ORIGIN` matching the published loopback
+  port; compose and CI set these for port-mapped smoke.
+- Minimal `/api/health` returns only `{"status":"ok"}` behind the same gate.
+- Dockerfile copies Node 22 from the official slim image (no NodeSource curl
+  pipe); health probe respects `PORT`.
+- Added hostile Host/Origin negative tests and simulated publish smoke tests.
+  Jan 4 staging remains private (loopback/VPN/proxy only); Jan 11/Jan 12+
+  gates unchanged.

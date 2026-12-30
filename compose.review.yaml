@@ -10,8 +10,17 @@ services:
       - "127.0.0.1:${REVIEW_PORT:-8000}:8000"
     environment:
       PORT: "8000"
+      # Host-facing publish port must match trusted Host/Origin (defaults: 127.0.0.1:8000).
+      VGC_TRUSTED_HOST: "127.0.0.1:${REVIEW_PORT:-8000}"
+      VGC_TRUSTED_ORIGIN: "http://127.0.0.1:${REVIEW_PORT:-8000}"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health"]
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os,urllib.request; h=os.environ['VGC_TRUSTED_HOST']; p=os.environ.get('PORT','8000'); urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{p}/api/health', headers={'Host': h}), timeout=4)",
+        ]
       interval: 10s
       timeout: 5s
       retries: 6

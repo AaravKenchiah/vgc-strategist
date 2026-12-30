@@ -5,26 +5,47 @@ import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlparse
 
 DEMO = Path(__file__).resolve().parents[1] / "web" / "demo.log"
 REVIEW_PATH = "/api/review"
 
 
-def check(base: str, timeout: float = 15.0) -> list[str]:
+def smoke_headers(base: str) -> dict[str, str]:
+    parsed = urlparse(base)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError(f"Invalid smoke base URL: {base!r}")
+    host = parsed.netloc
+    origin = f"{parsed.scheme}://{host}"
+    return {"Host": host, "Origin": origin}
+
+
+def check(base: str, timeout: float = 15.0, connect_base: str | None = None) -> list[str]:
     """Return a list of failure messages; empty means success."""
     errors: list[str] = []
     base = base.rstrip("/")
+    connect = (connect_base or base).rstrip("/")
+    try:
+        headers = smoke_headers(base)
+    except ValueError as exc:
+        return [str(exc)]
 
     def get(path: str):
-        return urllib.request.urlopen(f"{base}{path}", timeout=timeout)
+        req = urllib.request.Request(f"{connect}{path}", headers={"Host": headers["Host"]}, method="GET")
+        return urllib.request.urlopen(req, timeout=timeout)
 
     def post(path: str, payload: dict):
         data = json.dumps(payload).encode()
         req = urllib.request.Request(
-            f"{base}{path}",
+            f"{connect}{path}",
             data=data,
             method="POST",
-            headers={"Content-Type": "application/json", "Content-Length": str(len(data))},
+            headers={
+                "Content-Type": "application/json",
+                "Content-Length": str(len(data)),
+                "Host": headers["Host"],
+                "Origin": headers["Origin"],
+            },
         )
         return urllib.request.urlopen(req, timeout=timeout)
 
@@ -34,7 +55,7 @@ def check(base: str, timeout: float = 15.0) -> list[str]:
                 errors.append(f"/api/health status {resp.status}")
             else:
                 body = json.loads(resp.read())
-                if body.get("status") != "ok":
+                if body != {"status": "ok"}:
                     errors.append(f"/api/health body {body!r}")
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
         errors.append(f"/api/health failed: {exc}")

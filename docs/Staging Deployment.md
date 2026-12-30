@@ -44,10 +44,13 @@ python3 -m src.review_web --mechanics
 python3 -m src.deploy_smoke --base http://127.0.0.1:8000
 ```
 
-Container / PaaS bind example (enables remote Host/Origin gate bypass automatically):
+Container / PaaS bind example (**requires** explicit trusted Host/Origin matching the host-facing publish port):
 
 ```bash
-python3 -m src.review_web --host 0.0.0.0 --port "${PORT:-8000}" --mechanics
+export REVIEW_PORT=8000
+python3 -m src.review_web --host 0.0.0.0 --port 8000 --mechanics \
+  --trusted-host "127.0.0.1:${REVIEW_PORT}" \
+  --trusted-origin "http://127.0.0.1:${REVIEW_PORT}"
 ```
 
 Environment variables:
@@ -56,19 +59,21 @@ Environment variables:
 | --- | --- |
 | `PORT` | Listen port (default `8000`) |
 | `VGC_HOST` | Default bind address when `--host` omitted |
+| `VGC_TRUSTED_HOST` | Exact `Host` header clients must send (required on non-loopback bind) |
+| `VGC_TRUSTED_ORIGIN` | Exact browser `Origin` for cross-origin POSTs (required on non-loopback bind) |
 
 ## Health and smoke checks
 
 | Check | Command / path |
 | --- | --- |
-| Liveness | `GET /api/health` → `{"status":"ok",...}` (no sensitive fields) |
+| Liveness | `GET /api/health` with trusted `Host` → `{"status":"ok"}` only |
 | Synthetic upload | `python -m src.deploy_smoke --base http://HOST:PORT` posts bundled `demo.log` to `/api/review` |
 | Index audit before push | `python -m src.audit_public_repo` |
 
 ## Security and privacy (read before widening access)
 
 1. **No authentication** — anyone who can reach the listener can POST replays (up to **8 MiB** per request). Uploads are processed in memory only and are not written to disk by the server, but traffic is still sensitive VGC replay content.
-2. **Loopback gate** — default `127.0.0.1` binding plus Host/Origin checks block casual cross-site and remote access. Binding `0.0.0.0` or `--allow-remote` removes that gate; use a private network, VPN or authenticated reverse proxy for staging.
+2. **Trusted Host/Origin** — default loopback binding auto-configures `127.0.0.1:PORT` and `http://127.0.0.1:PORT`. Container binds on `0.0.0.0` **keep** the gate: set `VGC_TRUSTED_HOST` / `VGC_TRUSTED_ORIGIN` to the **published** loopback port (see `compose.review.yaml`). Wildcards, remote bypass flags and absent non-loopback trusted config are rejected. Absent `Origin` is allowed only when `Host` already matches. Use a private network, VPN or authenticated reverse proxy for staging — not public exposure.
 3. **Single-user threading model** — `ThreadingHTTPServer` with read timeouts; not hardened against deliberate resource exhaustion.
 4. **CSP** — restrictive policy remains; uploaded HTML is never executed in the browser (inert log extraction server-side).
 5. **Sprites** — optional `sprite-pack` must be mounted at runtime with authorization; never bake artwork into public images.

@@ -39,9 +39,13 @@ jobs:
         run: docker build -t vgc-review:ci .
       - name: Start container and wait for health
         run: |
-          docker run -d --name vgc-review-ci -p 127.0.0.1:18080:8000 vgc-review:ci
+          docker run -d --name vgc-review-ci \
+            -p 127.0.0.1:18080:8000 \
+            -e VGC_TRUSTED_HOST=127.0.0.1:18080 \
+            -e VGC_TRUSTED_ORIGIN=http://127.0.0.1:18080 \
+            vgc-review:ci
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:18080/api/health >/dev/null; then
+            if curl -fsS -H "Host: 127.0.0.1:18080" http://127.0.0.1:18080/api/health | grep -q '"status"'; then
               exit 0
             fi
             sleep 2
@@ -55,6 +59,8 @@ jobs:
         run: python -m src.deploy_smoke --base http://127.0.0.1:18080
       - name: Loopback HTTP regressions
         run: python -m unittest discover -s tests -p "test_review_web.py" -v
+      - name: Hostile Host/Origin regressions (container bind)
+        run: python -m unittest discover -s tests -p "test_deploy_smoke.py" -v
       - name: Show teardown logs on failure
         if: failure()
         run: docker logs vgc-review-ci || true
