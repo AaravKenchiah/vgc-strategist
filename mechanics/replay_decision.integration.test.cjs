@@ -151,3 +151,22 @@ test("Feint earlier move evidence is conditional and prefix invariant; grounded 
   const terrain=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,[],["Psychic Terrain"])]})[1];
   assert.equal(terrain.action_evidence.actors[0].actions.find(a=>a.move==="Feint")?.status,"blocked");
 });
+test("Body Press is known only from earlier pre-turn evidence and is suffix invariant",()=>{
+  const board={p1a:mon("Garganacl","Purifying Salt"),p2a:mon("Rillaboom","Grassy Surge")};
+  board.p1a.boosts.def=2;board.p1a.boosts.atk=-1;
+  const known={p1:[{species:"Garganacl",moves:["Protect"]}],p2:[{species:"Rillaboom",moves:["Protect"]}]};
+  const turn=(n,events=[],start=board,start_context=context)=>({turn:n,start,start_context,events});
+  const earlier=turn(1,[move("p1a","Garganacl","Body Press","p2a")]);
+  const prefix=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2)]});
+  const future={...board,p1a:{...board.p1a,boosts:{...board.p1a.boosts,def:-2,atk:3},status:"brn"}};
+  const suffix=analyze({perspective:"p1",sheets:known,turns:[earlier,{...turn(2,[move("p1a","Garganacl","Protect","p1a")]),end:future},turn(3,[],future)]});
+  assert.ok(!prefix[0].action_evidence.actors[0].actions.some(a=>a.move==="Body Press"));
+  const candidate=prefix[1].action_evidence.actors[0].actions.find(a=>a.move==="Body Press");
+  assert.equal(candidate?.source,"earlier observed");assert.equal(candidate.status,"conditional");
+  assert.ok(candidate.reasons.some(x=>x.includes("observed")||x.includes("recorded Defense stage")));
+  assert.equal(prefix[1].joint_scenarios.available,true,prefix[1].joint_scenarios.reason);
+  for(const key of ["action_evidence","joint_scenarios","opponent_build_sensitivity"])
+    assert.deepEqual(prefix[1][key],suffix[1][key]);
+  const unknown=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,[],board,{...context,mechanics_context_complete:false})]})[1];
+  assert.equal(unknown.joint_scenarios.available,false);
+});

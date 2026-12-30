@@ -2,7 +2,7 @@
 // Bounded, pre-turn-only neutral replay scenarios; not actual legal decisions.
 const {Pokemon,Move,Field,calculate,toID}=require("@smogon/calc");
 const {gen}=require("./review_catalog.cjs");
-const {JOINT_DIRECT,JOINT_SPREAD,MISS,SPREAD_MISS,RAIN_ACCURATE}=require("./replay_moves.cjs");
+const {JOINT_DIRECT,NEUTRAL_DIRECT,JOINT_SPREAD,MISS,SPREAD_MISS,RAIN_ACCURATE}=require("./replay_moves.cjs");
 const {compareJointActions,MODE:ENGINE_MODE,LIMITS}=require("./joint_actions.cjs");
 const {selectBudgetedProfiles}=require("./profile_selection.cjs");
 const MODE="replay-neutral-joint-v1";
@@ -26,12 +26,13 @@ const ASSUMPTIONS=Object.freeze([
   "Spread attacks target all living opposing occupants when the action begins, using the pinned doubles spread modifier when two are alive and single-target damage when one is alive. Protect blocks only its recipient; independent rolls/misses per recipient. No friendly fire or spread redirection.",
   "Reserve entries assume their last publicly known status and HP fraction are unchanged while benched, zero stat stages, and no hazards, trapping, entry/exit effects or interception. Attack rolls are recalculated for each possible incoming recipient.",
   "No recoil, healing, redirection, retargeting, forced replacement, item/ability triggers, or end-of-turn effects. Future damage rolls remain fixed; these are not predictions of the actual next turn.",
-  "At most four deterministically sampled paired choices per side, possibly fewer for the computation bound. Omitted choices and all unknown/unsupported actions are unexamined, not ranked; no opponent response is inferred from this turn's events."
+  "At most four deterministically sampled paired choices per side, possibly fewer for the computation bound. Omitted choices and all unknown/unsupported actions are unexamined, not ranked; no opponent response is inferred from this turn's events.",
+  "Neutral Body Press uses the user's hypothetical Defense stat with the observed Defense stage, not Attack. Normal and critical rolls use the pinned Champions calculator with recorded burn; imported-build and standalone opponent-sensitivity Body Press are not simulated."
 ]);
 const MIXED_ASSUMPTIONS=Object.freeze([
   "Conditional mixed-build scenario: matched complete imported active player builds with supported static item/ability effects and pre-turn observations; opponents use hypothetical neutral Serious level-50 zero-SP builds with no held item or ability. Opponent real sets are not inferred.",
   ASSUMPTIONS[1],
-  "Supported attacks and Protect are from conditional pre-turn evidence. New Mega Evolution, Feint, Fake Out, Helping Hand, Tailwind, Wide Guard, Quick Guard, Grassy Glide, own reserve switches, and unknown/unverified effects are not simulated. Opponent reserve switch recipients, when supported, use neutral builds.",
+  "Supported attacks and Protect are from conditional pre-turn evidence. New Mega Evolution, Body Press, Feint, Fake Out, Helping Hand, Tailwind, Wide Guard, Quick Guard, Grassy Glide, own reserve switches, and unknown/unverified effects are not simulated. Opponent reserve switch recipients, when supported, use neutral builds.",
   "Uses observed stat stages, ordinary weather, one recorded terrain, supported screens, Tailwind and Trick Room. Unsupported persistent context, active builds and dynamic effects withhold the mixed variant.",
   ASSUMPTIONS[4],ASSUMPTIONS[6],ASSUMPTIONS[7],
   "No recoil, healing, redirection, retargeting, forced replacement, dynamic item/ability triggers, or end-of-turn effects. Supported static build effects are fixed for this hypothetical turn.",
@@ -247,10 +248,11 @@ function buildReplayJoint(turn,actionEvidence,perspective,options={}){
         if(e?.status!=="conditional"||!SOURCES.has(e.source))continue;
         const mid=id(e.move),m=gen.moves.get(mid);
         const spread=JOINT_SPREAD.has(mid),fakeOut=mid==="fakeout",feint=mid==="feint",help=mid==="helpinghand",tailwind=mid==="tailwind",sideGuard=mid==="wideguard"||mid==="quickguard",targets=[...board.keys()].filter(k=>!k.startsWith(a.side)).sort();
-        if(!m||((e.kind!=="protect"||mid!=="protect")&&(e.kind!=="support"||!help&&!tailwind&&!sideGuard)&&(e.kind!=="attack"||!JOINT_DIRECT.has(mid)&&!spread&&!fakeOut&&!feint)))continue;
+        if(!m||((e.kind!=="protect"||mid!=="protect")&&(e.kind!=="support"||!help&&!tailwind&&!sideGuard)&&(e.kind!=="attack"||!JOINT_DIRECT.has(mid)&&!NEUTRAL_DIRECT.has(mid)&&!spread&&!fakeOut&&!feint)))continue;
         const openingFake=turn.turn===1&&e.source!=="earlier observed"&&e.opening_entry===true;
         const replacementFake=turn.turn>1&&e.first_action_entry===true&&e.entry_evidence==="recorded replacement"&&e.entry_turn===turn.turn;
         if(fakeOut&&(mixed||!openingFake&&!replacementFake))continue;
+        if(NEUTRAL_DIRECT.has(mid)&&(mixed||m.overrideOffensiveStat!=="def"||(m.priority??0)!==0))continue;
         if(feint&&(mixed||m.breaksProtect!==true||m.priority!==2))continue;
 
         if(help&&(mixed||e.target_side!=null||e.target_slots!=null||!board.has(e.target_slot)||e.target_slot===a.slot||!e.target_slot.startsWith(a.side)))continue;
