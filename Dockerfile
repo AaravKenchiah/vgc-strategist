@@ -1,11 +1,12 @@
 # Portable replay-review image: Python 3.12 + pinned Node mechanics (@smogon/calc 0.12.0).
 # No models, replay uploads, sprite artwork or credentials are bundled.
-FROM node:22-bookworm-slim AS nodebin
+FROM node:22-bookworm-slim AS mechanics-build
+WORKDIR /app
+COPY mechanics/ ./mechanics/
+RUN npm ci --prefix mechanics --ignore-scripts --no-audit --no-fund
 
 FROM python:3.12-slim-bookworm AS base
-COPY --from=nodebin /usr/local/bin/node /usr/local/bin/node
-COPY --from=nodebin /usr/local/bin/npm /usr/local/bin/npm
-COPY --from=nodebin /usr/local/lib/node_modules /usr/local/lib/node_modules
+COPY --from=mechanics-build /usr/local/bin/node /usr/local/bin/node
 
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 \
@@ -15,10 +16,7 @@ ENV PYTHONUNBUFFERED=1 \
     VGC_TRUSTED_HOST=127.0.0.1:8000 \
     VGC_TRUSTED_ORIGIN=http://127.0.0.1:8000
 
-COPY mechanics/package.json mechanics/package-lock.json ./mechanics/
-RUN npm ci --prefix mechanics --ignore-scripts --no-audit --no-fund
-
-COPY mechanics/ ./mechanics/
+COPY --from=mechanics-build /app/mechanics ./mechanics
 COPY src/ ./src/
 COPY web/ ./web/
 
