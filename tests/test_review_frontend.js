@@ -702,6 +702,13 @@ test("nonmodal stats position within a narrow viewport and dismiss without block
   button.getBoundingClientRect=()=>({left:200,right:290,top:-80,bottom:-36,width:90,height:44});
   window.listeners.scroll();assert.equal(panel.open,false,"offscreen anchor closes the popup");
 });
+test("outcome tag keeps Victory, Defeat, and Tie on one line on narrow viewports",()=>{
+  const css = fs.readFileSync(path.join(web, "style.css"), "utf8");
+  const block = /\.outcome\s*\{([^}]+)\}/.exec(css)?.[1] ?? "";
+  assert.match(block, /white-space:\s*nowrap/);
+  assert.match(block, /overflow-wrap:\s*normal/);
+});
+
 test("stat inspector supports browsers without native popover controls",()=>{
   const a=frontend(),{evaluate:run,getElementById:el,document}=a;
   run(`renderBoard({turn:1,start:{p1a:{species:"Heatran",hp_fraction:1}},
