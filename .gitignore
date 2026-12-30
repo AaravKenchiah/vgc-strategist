@@ -48,3 +48,6 @@ secrets.json
 
 # Optional user-authorized sprite checkout (never commit artwork)
 /.local/
+
+# Generated public synthetic demo artifact (build from tracked source)
+/public-demo-dist/
