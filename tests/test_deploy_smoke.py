@@ -1,11 +1,14 @@
 """Deploy smoke helper and integration with the loopback review server."""
 import json
+import subprocess
 import threading
 import unittest
+from unittest.mock import patch
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 
-from src.deploy_smoke import check, smoke_headers
+from src.deploy_smoke import check, smoke_headers, representative_log, validate_report, REPRESENTATIVE_TURNS
+from src.replay_review import review
 from src.review_web import handler, normalize_trusted_origin, request_authorized
 from test_review_web import model_fixture
 
@@ -44,6 +47,50 @@ class DeploySmokeTests(unittest.TestCase):
     def test_smoke_headers_match_base(self):
         base = "http://127.0.0.1:18080"
         self.assertEqual(smoke_headers(base), {"Host": "127.0.0.1:18080", "Origin": "http://127.0.0.1:18080"})
+
+
+class RepresentativeSmokeTests(unittest.TestCase):
+    def test_generator_is_deterministic_and_preserves_opening_and_result(self):
+        log = representative_log()
+        self.assertEqual(log, representative_log())
+        actual = review(log, "p1")
+        self.assertEqual(actual["result"], "loss")
+        self.assertEqual([turn["turn"] for turn in actual["turns"]],
+                         list(range(1, REPRESENTATIVE_TURNS + 1)))
+        self.assertTrue(actual["turns"][-1]["end"]["p1a"]["fainted"])
+
+    def test_validator_rejects_partial_and_undisclosed_mechanics(self):
+        report = review(representative_log(), "p1")
+        self.assertTrue(validate_report(report, REPRESENTATIVE_TURNS, False, True, []))
+        report["mechanics"] = {"available": True}
+        self.assertTrue(validate_report(report, REPRESENTATIVE_TURNS, False, True, []))
+        report["mechanics"] = {"available": False, "reason": "Synthetic fallback"}
+        observations = []
+        self.assertEqual(validate_report(report, REPRESENTATIVE_TURNS, False, True, observations), [])
+        self.assertTrue(observations[0].startswith("WARNING:"))
+        self.assertTrue(validate_report(report, REPRESENTATIVE_TURNS, True, True, []))
+        report["turns"].pop()
+        self.assertTrue(validate_report(report, REPRESENTATIVE_TURNS, False, True, []))
+
+    def test_running_handler_timeout_fallback_visible_and_strict_rejected(self):
+        # Force the existing calculator timeout path, no Node dependency or
+        # sleeping fake workload. Exercise the actual synthetic HTTP report.
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler(None, mechanics=True))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        base = f"http://127.0.0.1:{server.server_port}"
+        try:
+            with patch("src.review_mechanics.run_calculator",
+                       side_effect=subprocess.TimeoutExpired("synthetic", 12)):
+                observations = []
+                self.assertEqual(check(base, representative=True, observations=observations), [])
+                self.assertEqual(len(observations), 1)
+                self.assertIn("mechanics unavailable", observations[0])
+                self.assertTrue(check(base, representative=True, require_mechanics=True))
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
 
 
 class TrustedAccessTests(unittest.TestCase):
