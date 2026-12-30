@@ -190,3 +190,21 @@ not added. Synthetic tests check pinned normal/critical rolls, grounded
 Psychic Terrain prevention, and strict earlier-observation and selected-turn
 prefix invariance. Private historical checkpoints are unavailable; **historical
 coverage was not remeasured**. No prospective evaluation or frozen model changes.
+
+## December 30 Thunder/Hurricane weather-dependent accuracy (synthetic only)
+
+The replay-only direct candidate set now includes Thunder and Hurricane. The
+pinned Champions calculator lists both as special 110-base-power direct
+attacks, and the Champions move references confirm that each can miss outside
+rain ([Thunder](https://www.serebii.net/attackdex-champions/thunder.shtml),
+[Hurricane](https://www.serebii.net/attackdex-champions/hurricane.shtml)).
+In the fixed recorded-weather scenario, include a zero-damage accuracy miss
+outside rain, but not during RainDance. No branch probability is assigned.
+Type immunities and Protect remain separate; increased accuracy does not
+bypass either. Optional paralysis/confusion is explicitly conditioned on not
+triggering, and weather-changing actions, unmodeled abilities, and unsupported
+recorded context remain outside this scenario. Synthetic tests compare pinned
+normal/critical damage in five weather states, rain immunity, rejection of
+unknown weather, earlier-observed candidate admission, and selected-turn prefix
+invariance. **Historical coverage was not remeasured**; the private checkpoints
+and prospective models were not accessed.
