@@ -363,3 +363,33 @@ test("Wide Guard survives duplicate setup but is interrupted by a faster Fake Ou
     [choice("spread",spread("p2a","Hyper Voice",["p1a"],{a:[30]},{a:[40]}))]));
   assert.equal(oneTarget.available,true,oneTarget.reason);assert.deepEqual(hp(oneTarget.choices[0].responses[0],"a"),{min:100,max:100});
 });
+test("Quick Guard shields positive priority but not ordinary damage, including duplicate and interrupted setup",()=>{
+  const quick=slot=>({kind:"support",eligible:true,slot,move:"Quick Guard",target_side:slot.slice(0,2),effective_priority:3});
+  const roster=[mon("a","p1","p1a",100,100),mon("b","p1","p1b",100,90),mon("c","p2","p2a",100,200),mon("d","p2","p2b",100,80)];
+  const ordinary=choice("direct",atk("p2a","Dragon Claw","p1a",{a:[10]}),atk("p2b","Dragon Claw","p1b",{b:[30]}));
+  const priority=choice("priority",atk("p2a","Extreme Speed","p1a",{a:[10]},2),atk("p2b","Grassy Glide","p1b",{b:[30]},1));
+  const interrupt=choice("fake",fake("p2a","p1a",{a:[10]}),atk("p2b","Extreme Speed","p1b",{b:[30]},2));
+  const r=compareJointActions(input(roster,[choice("one",quick("p1a"),atk("p1b","Power Gem","p2a",{c:[5]})),choice("two",quick("p1a"),quick("p1b"))],[ordinary,priority,interrupt]));
+  assert.equal(r.available,true,r.reason);
+  for(const profile of r.choices){
+    const [regular,prio]=profile.responses;
+    assert.deepEqual(hp(regular,"a"),{min:90,max:90});assert.deepEqual(hp(regular,"b"),{min:70,max:70});
+    assert.deepEqual(hp(prio,"a"),{min:100,max:100});assert.deepEqual(hp(prio,"b"),{min:100,max:100});
+  }
+  assert.deepEqual(hp(r.choices[0].responses[2],"b"),{min:70,max:70});
+  assert.deepEqual(hp(r.choices[1].responses[2],"b"),{min:100,max:100});
+  // A faster guard prevents Fake Out itself rather than merely protecting the ally.
+  const faster=roster.map(a=>a.id==="a"?{...a,speed:{min:250,max:250}}:a);
+  const stopped=compareJointActions(input(faster,[choice("fast",quick("p1a"),atk("p1b","Power Gem","p2a",{c:[5]}))],[interrupt]));
+  assert.equal(stopped.available,true,stopped.reason);
+  assert.deepEqual(hp(stopped.choices[0].responses[0],"a"),{min:100,max:100});
+  assert.deepEqual(hp(stopped.choices[0].responses[0],"b"),{min:100,max:100});
+  const both=compareJointActions(input(roster,[choice("both",quick("p1a"),{...quick("p1b"),move:"Wide Guard"})],
+    [choice("spread",atk("p2a","Extreme Speed","p1a",{a:[10]},2),spread("p2b","Hyper Voice",["p1a","p1b"],{a:[30],b:[30]},{a:[40],b:[40]}))]));
+  assert.equal(both.available,true,both.reason);
+  assert.deepEqual(hp(both.choices[0].responses[0],"a"),{min:100,max:100});
+  assert.deepEqual(hp(both.choices[0].responses[0],"b"),{min:100,max:100});
+  for(const invalid of [{...quick("p1a"),target_side:"p2"},{...quick("p1a"),effective_priority:4}]){
+    assert.equal(compareJointActions(input(roster,[choice("bad",invalid,quick("p1b"))],[priority])).available,false);
+  }
+});

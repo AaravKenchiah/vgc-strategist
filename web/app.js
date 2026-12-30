@@ -583,7 +583,9 @@ function jointCoachExample(joint,own,t){
   const tailwindScope=actions=>(actions.some(a=>a?.kind==="support"&&a.move==="Tailwind"&&supportSideTarget(a,own))?
     " Conditional Tailwind may change the order of remaining same-priority actions if it executes; activation is not guaranteed.":"")+
     (actions.some(a=>a?.kind==="support"&&a.move==="Wide Guard"&&supportSideTarget(a,own))?
-    " Conditional Wide Guard shields its side from supported spread attacks if it executes in time, not direct attacks.":"");
+    " Conditional Wide Guard shields its side from supported spread attacks if it executes in time, not direct attacks.":"")+
+    (actions.some(a=>a?.kind==="support"&&a.move==="Quick Guard"&&supportSideTarget(a,own))?
+    " Conditional Quick Guard shields its side from supported positive-priority attacks if it executes in time, not ordinary attacks.":"");
   const choices=(joint.choices||[]).map(c=>({choice:c,own:profile(c?.your_actions,own)})).filter(c=>c.own);
   function findComparison(pairs){
     let comparison=null;
@@ -1345,6 +1347,7 @@ function renderJointScenarios(t,requested=null){
       if(a.kind==="support")notes.push(a.move==="Tailwind"&&supportSideTarget(a,perspective)?
         "Conditional side support; if executed, may change remaining same-priority action order (not guaranteed activation)":
         a.move==="Wide Guard"&&supportSideTarget(a,perspective)?"Conditional side support; shields against supported spread attacks if executed in time, not direct attacks":
+        a.move==="Quick Guard"&&supportSideTarget(a,perspective)?"Conditional side support; shields against supported positive-priority attacks if executed in time, not ordinary attacks":
         "Conditional allied support; activation and effect depend on the response");
       if(a.conditional_flinch===true)notes.push("Conditional "+(a.entry_scope==="recorded replacement"?"first-action-after-recorded-replacement":"opening-turn")+" flinch on positive damage before the target acts, assuming no flinch immunity");
       if(notes.length)item.append(el("p",notes.join(" · "),"hint"));
@@ -1402,6 +1405,8 @@ function renderJointScenarios(t,requested=null){
             list.append(el("li",a.slot.toUpperCase()+" → "+sideLabel(a.target_side)+" · Tailwind side support (not a Pokémon target) · remaining same-priority action order may change if it executes; hypothetical assignment, not guaranteed activation"));
           }else if(a.move==="Wide Guard"&&["p1","p2"].includes(a.target_side)){
             list.append(el("li",a.slot.toUpperCase()+" → "+sideLabel(a.target_side)+" · Wide Guard side support (not a Pokémon target) · shields supported spread attacks if executed in time, not direct attacks"));
+          }else if(a.move==="Quick Guard"&&["p1","p2"].includes(a.target_side)){
+            list.append(el("li",a.slot.toUpperCase()+" → "+sideLabel(a.target_side)+" · Quick Guard side support (not a Pokémon target) · shields supported positive-priority attacks if executed in time, not ordinary attacks"));
           }else if(a.target_slot)list.append(el("li",a.slot.toUpperCase()+" → "+a.target_slot.toUpperCase()+" · "+(a.move||"Support")+" recipient "+monLabel(a.recipient_id)+" · hypothetical assignment, not guaranteed activation"));
         }
         for(const a of response.resolved_attacks||[]){

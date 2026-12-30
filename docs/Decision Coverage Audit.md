@@ -242,3 +242,22 @@ paired variant remains unsupported. No allied-target spread or Quick Guard is
 added. Synthetic tests cover both allies, direct damage, a faster Fake Out,
 duplicate setup, one recipient, wrong priority/side, suffix invariance, and
 side-target UI labels. **Historical coverage was not remeasured**.
+
+## December 30 neutral Quick Guard side-support (synthetic only)
+
+The pinned Champions status move Quick Guard uses +3 priority; the
+[Champions move reference](https://www.smogon.com/dex/champions/moves/quick-guard/)
+confirms side protection against attacks with positive original or altered
+priority after activation this turn, with no additional protection from a
+duplicate or last-action attempt. The bounded neutral engine models this
+separately from Wide Guard: supported opposing positive-effective-priority
+attacks are blocked after execution, including conditional Grassy Glide priority
+and Fake Out. Ordinary direct and spread damage are not blocked by Quick
+Guard. Faster Fake Out, paralysis and faint interruption use existing branches;
+no protection breakers, allied-target attacks, additional status moves or
+future-turn protection counter are inferred. Only known +3 pre-turn support
+targeting the setter's own side is admitted, and the mixed-build paired
+variant remains excluded. Synthetic tests cover positive and ordinary priority,
+faster interruption or successful prevention, duplicate and combined guards,
+wrong side/priority, blocked/unknown context, prefix invariance and UI labels.
+**Historical coverage was not remeasured**.
