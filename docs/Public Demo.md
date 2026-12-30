@@ -25,6 +25,10 @@ described in [[UI Design]], not game artwork or a sprite. The build neither
 copies source directories wholesale nor reads an authorized private sprite
 pack, recorded replay collection, user team or model artifact. The source
 repository and its other files must not be served as the site root.
+The exported asset links are relative, so the same artifact can be published
+at an origin root or at a project path such as `/vgc-strategist/` on GitHub
+Pages. Open the directory URL with its trailing slash. The private app source
+and routes retain their original paths; only the public export is transformed.
 
 For a localhost check:
 
@@ -54,10 +58,12 @@ from the application; do not claim the host itself records no traffic.
 
 - `python -m unittest tests.test_public_demo -v`: allowlist, synthetic-only
   inputs, hidden/inert controls, CSP, rejection of model/calculator violations,
-  changed HTML markers and nonempty or symlink output directories.
+  changed HTML/CSS markers, relative assets and nonempty or symlink output
+  directories.
 - `python -m scripts.public_demo_browser_smoke`: optional real Chromium test
   (Playwright development dependency, as for the existing browser smoke).
-  Verifies desktop and narrow viewports, both synthetic perspectives, six-turn
+  Verifies an origin-root desktop and project-subpath narrow viewport, all
+  static resources, both synthetic perspectives, six-turn
   playback and reset, no external/API/POST requests or network requests during
   replay interaction, no profile storage, visible mode labels and absent uploads.
 - `python -m src.audit_public_repo`: run after staging the source changes and
