@@ -985,3 +985,20 @@ updated: 2026-12-31
   sees the pre-existing `test_sprite_pack` symlink/changed-file failure.
 - Replay joint, Snarl refusal and mixed scenarios were left unchanged.
   Historical coverage was not remeasured. See [[Stage Special Damage]].
+
+## PR #55 — remaining HP array validation
+
+- At `65b8701`, the new regression failed because a subclass with a
+  negative roll could override validation and return invented HP. Run
+  `node --test --test-name-pattern=spoofed mechanics/stage_special_damage.test.cjs`.
+  Requiring the local array prototype alongside the existing own-key
+  checks blocks inherited overrides. Frozen dense arrays still work.
+- 14/14 focused and 352/352 total JavaScript tests passed. A separate
+  synthetic check compared Lucario's Aura Sphere against Garchomp,
+  Gengar, Lucario, Dragonite and Pikachu across all stage pairs with
+  @smogon/calc 0.12.0. All 845 cells and 3380 outcomes at 1, 50, 100
+  and 1000 HP matched. Replay wiring and move support are unchanged.
+- `VGC_TEST_MECHANICS=1 python -m unittest discover -s tests -v`
+  passed 243 of 258 with 15 optional skips (PostgreSQL, ML, boto3
+  and pyarrow, Spark). The sprite symlink test passed in this checkout.
+  Next step is independent review of the correction on PR #55.

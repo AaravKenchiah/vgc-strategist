@@ -30,8 +30,9 @@ coverage is not improved by this adapter.
   and roll arrays are frozen.
 - Ghost immunity is the exact zero-damage row with boolean `immune`.
   Remaining HP is `max(0, current HP − roll)` for 1 to 32 dense
-  nonnegative integer rolls within the documented damage cap. Sparse
-  arrays such as `Array(2)` are refused.
+  nonnegative integer rolls (0–10000). Only plain arrays with the local
+  `Array.prototype`, own indices and no extra keys are accepted. This
+  excludes subclasses that override `every` or `map`.
 - Current-prefix lookup uses only a caller-marked `scope: "current"`
   snapshot. That helper is not proof of an observed replay prefix. Prior
   prefixes, later-turn fields and current-turn events are refused.

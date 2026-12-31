@@ -37,7 +37,8 @@ function denseArray(value,min,max){
   return Reflect.ownKeys(value).every(k=>k==="length"||(typeof k==="string"&&/^(0|[1-9]\d*)$/.test(k)&&Number(k)<value.length));
 }
 function denseRolls(rolls){
-  if(!denseArray(rolls,1,LIMITS.rolls)||!rolls.every(v=>isInt(v,0,LIMITS.damage)))return null;
+  if(!denseArray(rolls,1,LIMITS.rolls)||Object.getPrototypeOf(rolls)!==Array.prototype)return null;
+  if(!rolls.every(v=>isInt(v,0,LIMITS.damage)))return null;
   return rolls;
 }
 function verifiedAuraSphere(move){

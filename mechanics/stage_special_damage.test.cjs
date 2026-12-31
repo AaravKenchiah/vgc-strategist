@@ -266,3 +266,19 @@ test("existing replay joint path stays unwired and still withholds Snarl",()=>{
   const r=buildReplayJoint(t,e,"p1");
   assert.equal(r.available,false);
 });
+
+test("remaining HP refuses spoofed roll methods and accepts plain boundary rolls",()=>{
+  class Spoof extends Array {
+    every(){return true;}
+    map(){return [999999];}
+  }
+  const rolls=new Spoof();
+  rolls.push(-999);
+  assert.equal(remainingHpOutcomes(100,rolls).available,false);
+  const overridden=Object.defineProperty([1],"map",{value:()=>[999999]});
+  assert.equal(remainingHpOutcomes(100,overridden).available,false);
+  assert.equal(remainingHpOutcomes(100,[10001]).available,false);
+  assert.deepEqual(remainingHpOutcomes(100,[0]).remaining_hp,[100]);
+  const full=Object.freeze([...Array(31).fill(1),10000]);
+  assert.deepEqual(remainingHpOutcomes(100,full).remaining_hp,[0,99]);
+});
