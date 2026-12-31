@@ -173,3 +173,7 @@ move, occupants and agreement with independently calculated damage.
 Later actions and mixed builds retain the prior replay path.
 Snarl remains unsupported. Historical coverage was not remeasured.
 See [[Stage Special Damage]].
+
+**Neutral opening Seed Bomb** — The paired review can compare either
+opposing target under the narrow conditions in [[Replay Decision Scenarios]].
+The synthetic regression is documented in [[Decision Coverage Audit]].

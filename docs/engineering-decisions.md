@@ -688,3 +688,13 @@ choices. A cache keyed only by the two slots would return the first
 move's table for the second move and invalidate the comparison. Key the
 opening cache by exact move and ordered slots. Both moves share the same
 execution guards and independent roll check. See [[Stage Special Damage]].
+
+## Limit Seed Bomb to verified neutral openings
+
+A fixed-power noncontact hit can use existing direct damage and Protect
+resolution. The bullet flag and Grass typing make ability evidence material.
+Require the existing uninterrupted opening binding at normalization and
+withhold the move if any active build indicates item or ability effects.
+This rules out switch recipients and imported scenarios without extending
+the simulator to model ability-triggered immunities or boosts.
+See [[Replay Decision Scenarios]].

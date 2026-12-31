@@ -599,7 +599,7 @@ function matchesRecordedPair(profile,t,roster,own){
 // the pinned catalog; a new verified move must update this contract too.
 const intervalComparisonContract=(()=>{
 const directNames=new Set(["Aerial Ace","Aqua Jet","Aura Sphere","Bullet Punch","Dark Pulse","Dragon Claw","Dragon Pulse","Earth Power","Energy Ball","Extreme Speed","Fake Out","Feint","Fire Punch","Flamethrower","Flash Cannon","Focus Blast","Grassy Glide","High Horsepower","Hurricane","Hydro Pump","Ice Beam","Ice Punch","Ice Shard","Iron Head","Kowtow Cleave","Liquidation","Mach Punch","Moonblast","Play Rough","Poison Jab","Power Gem","Psychic","Quick Attack","Sacred Sword","Scald","Shadow Ball","Shadow Sneak","Sludge Bomb","Smart Strike","Stone Edge","Thunder","Thunder Punch","Thunderbolt","Vacuum Wave"]);
-const neutralNames=new Set(["Body Press","Foul Play","Psyshock","Weather Ball","Freeze-Dry","Rock Tomb","Mud Shot"]);
+const neutralNames=new Set(["Body Press","Foul Play","Psyshock","Weather Ball","Freeze-Dry","Seed Bomb","Rock Tomb","Mud Shot"]);
 const spreadNames=new Set(["Air Cutter","Blizzard","Dazzling Gleam","Electroweb","Heat Wave","Hyper Voice","Icy Wind","Muddy Water","Rock Slide"]);
 const MAX=Object.freeze({choices:16,profiles:64,hp:6000,ko:6});
 const object=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);

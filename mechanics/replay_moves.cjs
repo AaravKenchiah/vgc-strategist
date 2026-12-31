@@ -49,7 +49,7 @@ const GRAVITY_ACCURATE=new Set(["hydropump","highhorsepower","stoneedge","playro
 // targets Defense rather than Sp. Def; Weather Ball uses fixed weather.
 // Remain neutral-only until imported/
 // static build effects and separate sensitivity are explicitly verified.
-const NEUTRAL_DIRECT=new Set(["bodypress","foulplay","psyshock","weatherball","freezedry"]);
+const NEUTRAL_DIRECT=new Set(["bodypress","foulplay","psyshock","weatherball","freezedry","seedbomb"]);
 // Only published Champions ordinary weather: no Hail/Heavy Rain/Strong
 // Winds fallback and no item/ability suppression in this neutral scenario.
 const WEATHER_BALL_TYPES=Object.freeze({SunnyDay:"Fire",RainDance:"Water",Sandstorm:"Rock",Snowscape:"Ice"});
@@ -59,7 +59,13 @@ function neutralWeatherBall(weather){
 }
 function verifiedNeutralDirect(move){
   return !!move&&(move.priority??0)===0&&
-    (move.category==="Physical"&&(move.id==="bodypress"&&move.basePower===80&&move.type==="Fighting"&&move.overrideOffensiveStat==="def"||
+    (move.category==="Physical"&&(
+     // Champions accuracy 100, selected target, blocked by Protect:
+     // https://www.serebii.net/attackdex-champions/seedbomb.shtml
+     move.id==="seedbomb"&&move.name==="Seed Bomb"&&move.type==="Grass"&&move.basePower===80&&
+       move.flags?.bullet===1&&!move.flags.contact&&move.target==null&&!move.secondaries&&
+       !move.multihit&&!move.recoil&&!move.drain&&!move.breaksProtect||
+     move.id==="bodypress"&&move.basePower===80&&move.type==="Fighting"&&move.overrideOffensiveStat==="def"||
      move.id==="foulplay"&&move.basePower===95&&move.type==="Dark"&&move.overrideOffensivePokemon==="target")||
      move.category==="Special"&&(move.id==="psyshock"&&move.basePower===80&&move.type==="Psychic"&&move.overrideDefensiveStat==="def"||
      move.id==="weatherball"&&move.basePower===50&&move.type==="Normal"&&move.flags?.bullet===1||

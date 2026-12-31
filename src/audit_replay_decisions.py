@@ -103,6 +103,7 @@ ACTOR_REASON_PREFIXES = {
     "Tailwind requires a known living actor": "no_living_setter",
     "Tailwind side/field context": "unsupported_recorded_effect_context",
     "Tailwind is already recorded active": "unmodeled_tailwind_refresh",
+    "Seed Bomb requires an uninterrupted neutral opening": "seed_bomb_opening_unverified",
     "Neutral Icy Wind requires pinned spread damage": "uncertain_neutral_move_metadata_or_priority",
     "Neutral Electroweb requires pinned spread damage": "uncertain_neutral_move_metadata_or_priority",
     "Neutral Rock Tomb requires pinned direct damage": "uncertain_neutral_move_metadata_or_priority",
@@ -175,6 +176,7 @@ TRACKED_CAPABILITIES = {
     ("attack", "Foul Play"): "foul_play",
     ("attack", "Psyshock"): "psyshock",
     ("attack", "Weather Ball"): "weather_ball",
+    ("attack", "Seed Bomb"): "seed_bomb",
     ("attack", "Freeze-Dry"): "freeze_dry",
     ("support", "Tailwind"): "tailwind",
     ("support", "Scary Face"): "scary_face",
@@ -194,7 +196,7 @@ TRACKED_ACTION_KEYS = {**TRACKED_CAPABILITIES,
 TRACKED_MOVE_NAMES = {name: label for (_, name), label in TRACKED_ACTION_KEYS.items()}
 NEUTRAL_METADATA_REASONS = {
     ("Neutral " + name + " requires the pinned move metadata and ordinary priority.").casefold()
-    for name in ("Body Press", "bodypress", "Foul Play", "foulplay", "Psyshock", "Weather Ball", "weatherball", "Freeze-Dry", "freezedry")
+    for name in ("Body Press", "bodypress", "Foul Play", "foulplay", "Psyshock", "Weather Ball", "weatherball", "Freeze-Dry", "freezedry", "Seed Bomb", "seedbomb")
 }
 
 
@@ -279,7 +281,7 @@ def decision_rows(value):
 COMPARISON_DIRECT_MOVES = frozenset({
     "Aerial Ace","Aqua Jet","Aura Sphere","Bullet Punch","Dark Pulse","Dragon Claw","Dragon Pulse","Earth Power","Energy Ball","Extreme Speed","Fake Out","Feint","Fire Punch","Flamethrower","Flash Cannon","Focus Blast","Grassy Glide","High Horsepower","Hurricane","Hydro Pump","Ice Beam","Ice Punch","Ice Shard","Iron Head","Kowtow Cleave","Liquidation","Mach Punch","Moonblast","Play Rough","Poison Jab","Power Gem","Psychic","Quick Attack","Sacred Sword","Scald","Shadow Ball","Shadow Sneak","Sludge Bomb","Smart Strike","Stone Edge","Thunder","Thunder Punch","Thunderbolt","Vacuum Wave"
 })
-COMPARISON_NEUTRAL_MOVES = frozenset({"Body Press","Foul Play","Psyshock","Weather Ball","Freeze-Dry","Rock Tomb","Mud Shot"})
+COMPARISON_NEUTRAL_MOVES = frozenset({"Body Press","Foul Play","Psyshock","Weather Ball","Freeze-Dry","Seed Bomb","Rock Tomb","Mud Shot"})
 COMPARISON_SPREAD_MOVES = frozenset({"Air Cutter","Blizzard","Dazzling Gleam","Electroweb","Heat Wave","Hyper Voice","Icy Wind","Muddy Water","Rock Slide"})
 
 
