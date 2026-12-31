@@ -1417,6 +1417,40 @@ test("playback updates only changed slot descriptors, including both swap positi
   a.tick();assert.equal(visited().length,4,"terminal board applies its full observed snapshot");
   assert.match(el("board-title").textContent,/After turn 1/);
 });
+test("playback keeps exact-form catalog HUD when a replacement species enters",()=>{
+  const stats=species=>({hp:80,atk:80,def:80,spa:80,spd:80,spe:80,species});
+  const fixture=forestFixture(2),t=fixture.turns[0],next=fixture.turns[1];
+  t.start={p1a:{species:"Heatran",hp_fraction:1},p1b:{species:"Sneasler",hp_fraction:1},
+    p2a:{species:"Primarina",hp_fraction:1},p2b:{species:"Incineroar",hp_fraction:1}};
+  t.mechanics={boards:[
+    {slot:"p1a",species:"Heatran",types:["Fire","Steel"],base_stats:stats("Heatran")},
+    {slot:"p1b",species:"Sneasler",types:["Fighting","Poison"],base_stats:stats("Sneasler")},
+    {slot:"p2a",species:"Primarina",types:["Water","Fairy"],base_stats:stats("Primarina")},
+    {slot:"p2b",species:"Incineroar",types:["Fire","Dark"],base_stats:stats("Incineroar")}
+  ]};
+  t.events=[{kind:"entry",slot:"p2a",species:"Salamence",hp_fraction:1}];
+  next.start={...t.start,p2a:{species:"Salamence",hp_fraction:1}};
+  next.events=[];
+  next.mechanics={boards:[
+    {slot:"p1a",species:"Heatran",types:["Fire","Steel"],base_stats:stats("Heatran")},
+    {slot:"p1b",species:"Sneasler",types:["Fighting","Poison"],base_stats:stats("Sneasler")},
+    {slot:"p2a",species:"Salamence",types:["Dragon","Flying"],base_stats:stats("Salamence")},
+    {slot:"p2b",species:"Incineroar",types:["Fire","Dark"],base_stats:stats("Incineroar")}
+  ]};
+  const a=timerFrontend(fixture),{getElementById:el}=a;
+  const board=el("boards"),card=()=>spriteCard(board,"Salamence");
+  el("play-turns").listeners.click();
+  a.tick();
+  const entered=card();
+  assert.ok(entered,"replacement species should appear during playback");
+  assert.match(boardText(entered),/Dragon/);
+  assert.match(boardText(entered),/Flying/);
+  assert.doesNotMatch(boardText(entered),/Water|Fairy|Primarina/);
+  assert.equal(classes(entered,"mon-dex").length,1,"entering species keeps its base-stat control");
+  a.tick();
+  assert.equal(card(),entered,"next turn start reuses the catalog-complete replacement slot");
+  assert.match(boardText(card()),/Dragon/);
+});
 test("catalog move animations distinguish casts, lunges, status, spread and unknown moves",()=>{
   const fixture=forestFixture(2),t=fixture.turns[0];
   t.start={p1a:{species:"Heatran",hp_fraction:1},p2a:{species:"Primarina",hp_fraction:1}};

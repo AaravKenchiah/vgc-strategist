@@ -1038,9 +1038,27 @@ $("sprite-clear").addEventListener("click",clearLocalSprites);
 // Retain sprite and HUD nodes across snapshots whenever species and catalog
 // identity are unchanged. Only changed slots replace their artwork.
 const BASE_STAT_LABELS=[["hp","HP"],["atk","Attack"],["def","Defense"],["spa","Sp. Atk"],["spd","Sp. Def"],["spe","Speed"]];
+function catalogRecord(boards,slot,species){
+  if(!Array.isArray(boards)||typeof species!=="string"||!species)return null;
+  return boards.find(b=>b&&b.slot===slot&&b.species===species)
+    ||boards.find(b=>b&&b.species===species)
+    ||null;
+}
+function observedCatalog(t,slot,species){
+  // Turn-start boards describe the occupants at the beginning of the turn.
+  // After a recorded switch or form change, reuse an exact species/form catalog
+  // from this report rather than dropping types and base stats mid-playback.
+  const local=catalogRecord(t?.mechanics?.boards,slot,species);
+  if(local)return local;
+  for(const turn of report?.turns||[]){
+    const found=catalogRecord(turn?.mechanics?.boards,slot,species);
+    if(found)return found;
+  }
+  return null;
+}
 function boardDescriptor(t,slot){
   const m=t.start?.[slot],seen=!!(m&&typeof m.species==="string"&&m.species.trim());
-  const catalog=seen?t.mechanics?.boards?.find(b=>b.slot===slot&&b.species===m.species):null;
+  const catalog=seen?observedCatalog(t,slot,m.species):null;
   const types=Array.isArray(catalog?.types)?[...new Set(catalog.types.filter(x=>Object.hasOwn(TYPE_MARKS,x)))]:[];
   const stats=catalog?.base_stats;
   const completeStats=stats&&BASE_STAT_LABELS.every(([key])=>Number.isInteger(stats[key])&&stats[key]>0&&stats[key]<=255)?stats:null;

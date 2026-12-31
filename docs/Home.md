@@ -4,7 +4,7 @@ tags:
   - vgc
   - project
 status: in-progress
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # VGC Strategist
@@ -144,3 +144,9 @@ withheld on the current target or a known eligible reserve. Mixed builds
 and standalone sensitivity stay excluded. Snarl and Low Sweep remain
 unsupported. Historical coverage was not remeasured.
 See [[Replay Decision Scenarios]] and [[Decision Coverage Audit]].
+
+**December 31 playback stability:** Recorded switch-ins during synthetic
+Chromium playback now keep exact-form type labels and the base-stat
+control. On 390×844 and 375×812 that removed a 70.39 CSS-pixel arena and
+play-control jump after both player slots were replaced. This is a layout
+check, not an FPS claim. See [[UI Design]] and [[Browser Smoke]].

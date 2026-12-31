@@ -11,7 +11,10 @@ A new isolated browser context uploads the bundled six-turn synthetic log with
 the mechanics service enabled. Both 1440×900 and 390×844 viewports check
 document width, arena and outcome fit, idle toggle, species base-stat inspector
 without arena reflow, keyboard dismissal and focus restoration, continuous
-playback through the final recorded result, and restart. Explicit external
+playback through the final recorded result, and restart. During that
+playback the smoke also asserts that recorded switch-ins keep species type
+labels and the base-stat control, and that the arena height and play control
+stay within 1 CSS pixel. Explicit external
 requests, browser errors and failed app responses fail the test. This is a
 Chromium smoke, not an FPS benchmark, iOS Safari certification, accessibility
 audit, or public hosting verification.

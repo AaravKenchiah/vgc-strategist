@@ -3,7 +3,7 @@ title: Session Log
 tags:
   - vgc
   - development
-updated: 2026-12-25
+updated: 2026-12-31
 ---
 
 # Session Log
@@ -843,3 +843,28 @@ updated: 2026-12-25
 - 329/329 JavaScript tests passed. Python with mechanics enabled: 255
   discovered, 240 passed, 15 optional skips. Historical/private data and
   prospective holdout were not accessed.
+
+## December 31 — playback switch-in HUD and arena stability
+
+- Reproduced one remaining playback defect on the bundled synthetic replay
+  in Chromium: after both player slots were replaced on turn 4, the
+  entering Pokémon lost type labels and the base-stat control. At 390×844
+  and 375×812 the arena shrank from 588.75 to 518.36 CSS pixels and the
+  play control moved up by 70.39 pixels, then jumped back at the next
+  turn start. Desktop 1440×900 absorbed most of that shrink in the
+  existing minimum arena height.
+- Turn-start catalog boards still described the previous occupants.
+  Playback now reuses an exact species/form catalog already present in
+  the same report. Mismatched species still receive no borrowed types.
+- Red-before: the new frontend regression found Salamence entering
+  without Dragon types. Green-after: that test passed, 93/93 frontend
+  tests passed, and the Chromium smoke kept arena height and the play
+  control within 1 CSS pixel through all six turns on 1440×900 and
+  390×844. Public-demo smoke passed at `/` 1280×900 and
+  `/vgc-strategist` 390×844. Bare `?` fallbacks, opponent-above-player
+  order, coaching and frozen evaluation were unchanged.
+- Measurement method: Playwright Chromium, synthetic `demo.log`, sample
+  geometry whenever the turn label, caption or board title changed.
+  This is a layout-stability check, not an FPS benchmark. One run per
+  viewport; the 70.39 pixel jump was deterministic on the synthetic
+  switch sequence.

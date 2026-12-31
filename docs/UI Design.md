@@ -228,6 +228,14 @@ different effects do not. Remove transient projectiles on every cancellation
 or transition. Use transform/opacity animations without animated filters and
 shorter default gaps; keep the previous longer pacing for reduced motion.
 
+Turn-start catalog boards describe the occupants at the beginning of the
+turn. After a recorded switch or form change, playback reuses an exact
+species/form catalog already present in the same report so the entering
+Pokémon keeps its type labels and base-stat control. A mismatched species
+still receives no borrowed types. On the bundled synthetic replay this
+prevented a 70.39 CSS-pixel arena shrink, and the same play-control jump,
+when both player slots were replaced on turn 4 at 390×844 and 375×812.
+
 ## Selected-turn coaching and conditional examples
 
 The forest stage and existing playback remain the primary interface. The adjacent
