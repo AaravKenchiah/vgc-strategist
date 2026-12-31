@@ -4,6 +4,33 @@ Reproducible packaging for the **Jan 4 private staging** gate: loopback-first by
 
 This document is a **runbook**, not a claim of production readiness. Public exposure requires separate security, privacy and asset-rights review before the Jan 11 MVP gate. The authenticated staging mode is for a small private test audience; it does not make this server production-ready.
 
+## Jan 4 acceptance record
+
+- [x] **Local only.** At integration commit `b20e0f45d1d5884616043560aa038c0ebda43d7a`,
+  the mechanics-only preflight, loopback launch, health, index and synthetic
+  upload passed with mechanics on all six turns. Repeat the native commands
+  below for each candidate. Health alone checks liveness.
+- [ ] **Identify the package.** From a clean checkout, compare
+  `git rev-parse HEAD` with the reviewed integration commit and its CI run.
+  Record `git rev-parse HEAD^{tree}`, the build ID and immutable image
+  digest or platform deploy ID in the release record. For a private snapshot,
+  verify the shipped code against that source and record the snapshot commit
+  separately. Record the previous verified deploy ID and configuration mode
+  before promotion. A branch name or mutable tag cannot identify either build.
+- [ ] **Keep releases separate.** Follow [Public Demo](Public%20Demo.md) for the static
+  synthetic export only. No uploads, models, private sprites or real data.
+  The private deployment repository connector was unavailable at this check.
+  Private Render provenance, packaging and hosted checks remain pending.
+  No current deployment is inferred from local results.
+- [ ] **Private Render only.** Confirm authenticated `--render-full` startup
+  and the actual release gate below using synthetic data with models off
+  and no private sprites. After idle spin-down, record time to exact-host
+  `GET /api/health` (200, `{"status":"ok"}`) and first successful authenticated
+  six-turn upload, then repeat warm. Verify both perspectives. Keep real
+  inputs blocked until all release gates pass. On failure suspend the
+  candidate or restore the recorded verified build and mode, then repeat
+  access and synthetic checks. Keep Jan 12 frozen evaluation offline and separate.
+
 ## What ships in the image
 
 - `python -m src.review_web` with static UI under `web/`
@@ -40,7 +67,8 @@ Mechanics-only operation (no `--model`) is acceptable for staging when models ca
 
 ```bash
 npm ci --prefix mechanics --ignore-scripts --no-audit --no-fund
-python3 -m src.launch_review
+python3 -m src.launch_review --check --mechanics-only
+python3 -m src.launch_review --mechanics-only
 # Separate terminal: synthetic upload with mechanics required.
 python3 -m src.deploy_smoke --base http://127.0.0.1:8000 --require-mechanics
 ```
