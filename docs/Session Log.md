@@ -1018,3 +1018,19 @@ updated: 2026-12-31
   passed 243 tests including the sprite symlink check. The 15 optional
   skips require PostgreSQL, ML packages, boto3/pyarrow or Spark.
   Pending independent review. No live battles or historical data used.
+
+## Bind neutral stage damage to the current action
+
+- On `e530185`, a genuine Aura Sphere table returned rolls even when
+  the fourth lookup argument requested Dragon Pulse. Reproduce with
+  `node --test --test-name-pattern="authentic table" mechanics/stage_special_damage.test.cjs`.
+  Lookup and diagnostic comparison now require an independently supplied
+  current action. The fixture checks HP after an exact hit and refuses
+  mismatched moves, IDs, forms, slots, turns, build context and prefixes.
+- All 20 focused tests and 358 total JS tests passed, including 676 pinned
+  calculator cell checks. Python with mechanics enabled passed 243 of 258,
+  including the sprite symlink test. Optional PostgreSQL, ML, Spark and
+  boto3/pyarrow checks accounted for 15 skips.
+- Runtime wiring remains pending. The normalized joint roster lacks forms
+  and current Special stages. See [[Stage Special Damage]]. No live or
+  historical validation was attempted. Next step is independent review.

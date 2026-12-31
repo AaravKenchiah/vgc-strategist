@@ -10,7 +10,7 @@ const STAGE_MIN=-6,STAGE_MAX=6;
 const TABLE_SHAPE=Object.freeze({spa_stages:13,spd_stages:13,cells:169,stage_min:STAGE_MIN,stage_max:STAGE_MAX});
 const ZERO=Object.freeze({hp:0,atk:0,def:0,spa:0,spd:0,spe:0});
 const LIMITS=Object.freeze({hp:1000,damage:10000,rolls:32});
-const BUILD_KEYS=Object.freeze(["mode","neutral_confirmed","fixed_field_confirmed","attacker","defender","move","context"]);
+const BUILD_KEYS=Object.freeze(["mode","scope","turn","neutral_confirmed","fixed_field_confirmed","attacker","defender","move","context"]);
 const CONTEXT_KEYS=Object.freeze(["weather","field_effects","side_effects"]);
 const SIDE_KEYS=Object.freeze(["p1","p2"]);
 const TRUSTED_TABLES=new WeakSet();
@@ -26,9 +26,9 @@ const isInt=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 const object=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
 const unavailable=reason=>({available:false,mode:MODE,reason,wired_into_replay_decision_path:false});
 function ownKeysExact(value,allowed,required=allowed){
-  if(!object(value))return false;
+  if(!object(value)||Object.getPrototypeOf(value)!==Object.prototype)return false;
   const keys=Reflect.ownKeys(value);
-  if(keys.some(k=>typeof k!=="string"||!allowed.includes(k)))return false;
+  if(keys.some(k=>typeof k!=="string"||!allowed.includes(k)||!Object.hasOwn(Object.getOwnPropertyDescriptor(value,k),"value")))return false;
   return required.every(k=>Object.hasOwn(value,k));
 }
 function denseArray(value,min,max){
@@ -51,9 +51,12 @@ function verifiedMove(name){
     (move.secondaries==null||move.secondaries===false);
 }
 function neutralSpecies(entry){
-  if(!ownKeysExact(entry,["species"])||typeof entry.species!=="string"||!entry.species)return null;
+  if(!ownKeysExact(entry,["id","slot","species"])||
+    typeof entry.id!=="string"||!/^[A-Za-z0-9_-]{1,48}$/.test(entry.id)||
+    typeof entry.slot!=="string"||!/^p[12][ab]$/.test(entry.slot)||
+    typeof entry.species!=="string"||!entry.species)return null;
   const dex=gen.species.get(toID(entry.species));
-  return dex?dex.name:null;
+  return dex?.name===entry.species?dex.name:null;
 }
 function emptyContext(context){
   if(!ownKeysExact(context,[...CONTEXT_KEYS,"mechanics_context_complete"],CONTEXT_KEYS))return false;
@@ -85,8 +88,9 @@ function rollsFor(attacker,defender,move,spa,spd){
 function validTable(table){
   return object(table)&&TRUSTED_TABLES.has(table);
 }
-function buildStageSpecialDamageTable(input){
+function validateAction(input){
   if(!ownKeysExact(input,BUILD_KEYS)||input.mode!==MODE)return unavailable("Use stage-indexed-neutral-special-v1 mode with exact supported fields.");
+  if(input.scope!=="current"||!isInt(input.turn,1,1000))return unavailable("Supply the exact current turn.");
   if(input.neutral_confirmed!==true)return unavailable("Confirm the neutral no-item/no-ability assumptions.");
   if(input.fixed_field_confirmed!==true)return unavailable("Confirm the empty fixed field; field changes are unsupported.");
   const move=input.move;
@@ -95,6 +99,16 @@ function buildStageSpecialDamageTable(input){
   const attacker=neutralSpecies(input.attacker),defender=neutralSpecies(input.defender);
   if(!attacker||!defender)return unavailable("Supply catalog species only; mixed builds, items and abilities are unsupported.");
   if(!emptyContext(input.context))return unavailable("Unsupported or incomplete field context.");
+  if(input.attacker.id===input.defender.id||input.attacker.slot.slice(0,2)===input.defender.slot.slice(0,2))
+    return unavailable("Supply distinct actors in opposing active slots.");
+  return {available:true,move,attacker,defender,turn:input.turn,
+    attacker_id:input.attacker.id,attacker_slot:input.attacker.slot,
+    defender_id:input.defender.id,defender_slot:input.defender.slot};
+}
+function buildStageSpecialDamageTable(input){
+  const action=validateAction(input);
+  if(!action.available)return action;
+  const {move,attacker,defender}=action;
   const cells=[];
   try{
     for(let spa=STAGE_MIN;spa<=STAGE_MAX;spa++){
@@ -111,15 +125,19 @@ function buildStageSpecialDamageTable(input){
     return unavailable("Pinned calculator rejected a stage pair.");
   }
   const table=Object.freeze({
-    available:true,mode:MODE,move,attacker,defender,
+    ...action,mode:MODE,
     table_shape:TABLE_SHAPE,cells:Object.freeze(cells),
     wired_into_replay_decision_path:false,assumptions:ASSUMPTIONS
   });
   TRUSTED_TABLES.add(table);
   return table;
 }
-function lookupStageSpecialDamage(table,attackerSpa,recipientSpd){
+function lookupStageSpecialDamage(table,attackerSpa,recipientSpd,expected){
   if(!validTable(table))return unavailable("Supply a builder-generated stage-indexed damage table.");
+  const action=validateAction(expected);
+  if(!action.available)return action;
+  if(Object.keys(action).some(key=>table[key]!==action[key]))
+    return unavailable("Table does not match the expected current action.");
   if(!isInt(attackerSpa,STAGE_MIN,STAGE_MAX)||!isInt(recipientSpd,STAGE_MIN,STAGE_MAX))
     return unavailable("Lookup requires exact integer Sp. Atk and Sp. Def stages from -6 to +6.");
   const cell=table.cells[attackerSpa-STAGE_MIN][recipientSpd-STAGE_MIN];
@@ -140,11 +158,11 @@ function remainingHpOutcomes(hp,rolls){
 }
 function currentStagesFromPrefix(prefix){
   if(!object(prefix))return unavailable("Supply a current-stage prefix snapshot.");
-  if(prefix.scope!=="current")return unavailable("Only the current prefix may supply lookup stages.");
   if(["later_turn","future","events","end","winner","post_turn"].some(k=>Object.hasOwn(prefix,k)))
     return unavailable("Future or later-turn prefix fields are refused.");
   if(!ownKeysExact(prefix,["scope","turn","attacker_spa","recipient_spd"]))
     return unavailable("Current prefix contains unsupported fields.");
+  if(prefix.scope!=="current")return unavailable("Only the current prefix may supply lookup stages.");
   if(!isInt(prefix.turn,1,1000))return unavailable("Current prefix needs an exact turn number.");
   if(!isInt(prefix.attacker_spa,STAGE_MIN,STAGE_MAX)||!isInt(prefix.recipient_spd,STAGE_MIN,STAGE_MAX))
     return unavailable("Current prefix stages must be exact integers from -6 to +6.");
@@ -154,10 +172,10 @@ function currentStagesFromPrefix(prefix){
     caller_marked_snapshot:true,observed_replay_prefix:false
   });
 }
-function compareStaleAndCurrent(table,prior,current){
-  if(!object(prior)||!object(current))return unavailable("Supply prior and current stage pairs.");
-  const stale=lookupStageSpecialDamage(table,prior.attacker_spa,prior.recipient_spd);
-  const now=lookupStageSpecialDamage(table,current.attacker_spa,current.recipient_spd);
+function compareStaleAndCurrent(table,prior,current,expected){
+  if(![prior,current].every(pair=>ownKeysExact(pair,["attacker_spa","recipient_spd"])))return unavailable("Supply prior and current stage pairs.");
+  const stale=lookupStageSpecialDamage(table,prior.attacker_spa,prior.recipient_spd,expected);
+  const now=lookupStageSpecialDamage(table,current.attacker_spa,current.recipient_spd,expected);
   if(!stale.available)return stale;
   if(!now.available)return now;
   return Object.freeze({

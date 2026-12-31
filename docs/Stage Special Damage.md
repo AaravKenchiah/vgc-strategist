@@ -39,6 +39,28 @@ coverage is not improved by this adapter.
   prefixes, later-turn fields and current-turn events are refused.
   `compareStaleAndCurrent` is a diagnostic roll comparison, not a ranking.
 
+## Action identity at lookup
+
+Build with a current action and call
+`lookupStageSpecialDamage(table, spa, spd, expectedAction)`. The fourth
+argument is mandatory for both lookup and the stale comparison. Derive it
+independently from the current scenario. Copying expectations from the
+table defeats the check.
+
+Both inputs require the same exact move, `scope: "current"`, turn (1–1000),
+neutral and empty-field confirmations, and two plain records named
+`attacker` and `defender`. Each contains only a distinct stable roster
+`id`, opposing active `slot` (p1a, p1b, p2a or p2b) and canonical catalog
+`species` including form. A replacement with the same species in the same
+slot still needs a different ID. The frozen table snapshots those values.
+The synthetic on-hit fixture checks the prefix turn before applying rolls.
+
+The joint simulator normalizes roster IDs, slots and Speed stages but
+does not retain canonical forms or live Special stages. Its supplied
+damage sets also distinguish misses and Helping Hand. Runtime integration
+needs those inputs for the actual post-switch occupants and separate
+handling of hit, miss and Protect. The fixture tests a conditional hit only.
+
 ## Stale versus current example
 
 On the synthetic Lucario versus Garchomp Aura Sphere table, Sp. Atk 0 /

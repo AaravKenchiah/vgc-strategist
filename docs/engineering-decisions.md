@@ -650,3 +650,13 @@ type and power before calculating any cells. A general Special category
 filter could admit secondary effects or alternate defensive stats.
 Dragon Pulse shares Aura Sphere's neutral assumptions and table format.
 The replay allowlist stays separate. See [[Stage Special Damage]].
+
+## Bind stage tables to the expected current action
+
+A private brand proves who built the table. Two genuine tables can still
+describe different moves or different occupants of the same slot. Require
+the consumer to supply an independent action and validate it under the
+same neutral contract as the builder. Snapshot only primitive identities.
+This sacrifices reuse across turns and switches to catch stale bindings.
+Keep runtime integration pending the roster and stage inputs described in
+[[Stage Special Damage]].
