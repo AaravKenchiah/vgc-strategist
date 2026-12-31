@@ -253,8 +253,9 @@ verified pre-turn ordinary priority, living opponents, known Speed stages
 and zero accuracy/evasion stages. Known Sheer Force, Shield Dust, Covert
 Cloak, Flower Veil, Clear Body-style prevention, Contrary, Defiant,
 Competitive, Stamina, Levitate, Earth Eater, Air Balloon, Assault Vest,
-Friend Guard and related Ground, special-damage or trigger/prevention
-effects withhold the affected candidate. Weak Armor is physical-only and
+Friend Guard, Berserk, Disguise, Shuca Berry, Focus Sash and related
+Ground, special-damage, survival or trigger/prevention effects withhold
+the affected candidate. Weak Armor is physical-only and
 does not by itself withhold Mud Shot. A known conflict on one opposing
 target does not by itself withhold Mud Shot against a different current
 recipient. Known eligible opposing reserves are checked with side-scoped

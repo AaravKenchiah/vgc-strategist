@@ -669,7 +669,10 @@ Gravity and none afterward, Flying zero-damage immunity, Levitate
 withholding, mixed-build and sensitivity exclusion, Earth Eater reserve
 refusal, unknown-ability allowance and raw-prefix equality. A
 target-specific Shield Dust, Covert Cloak, Air Balloon, Assault Vest or
-evasion conflict withholds only that recipient. Weak Armor does not by
+evasion conflict withholds only that recipient. Known Berserk, Disguise,
+Shuca Berry and Focus Sash also withhold that recipient or a known
+eligible reserve, including an earlier item reveal. Unknown abilities
+remain a neutral assumption. Weak Armor does not by
 itself withhold Mud Shot. A parser replay that reveals Air Balloon on
 Arcanine and then switches that identity out withholds turn-2 Mud Shot
 against the reserve; a known Leftovers reveal and an allied Air Balloon

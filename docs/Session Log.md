@@ -920,3 +920,23 @@ updated: 2026-12-31
   sprites were left unchanged.
 - Historical/private data, prospective holdout, private models, credentials
   and paid services were not accessed.
+
+## December 31 — Mud Shot Berserk, Disguise, Shuca Berry and Focus Sash
+
+- Independent QA found the Node producer still offered conditional Mud Shot
+  against observed Drampa/Berserk at 55% HP, Mimikyu/Disguise at full HP,
+  and Arcanine holding Shuca Berry or Focus Sash at full HP. Those known
+  effects change received damage, survival, or a later special attack.
+- Mud Shot now withholds those verified known abilities and items on the
+  current target or a known eligible reserve, including exact earlier item
+  reveals. Unknown abilities and items stay a neutral assumption. Rock Tomb
+  and other existing paths are unchanged.
+- Red-before: Drampa/Berserk, Mimikyu/Disguise, Shuca Berry and Focus Sash
+  fixtures kept Mud Shot `conditional`. Green-after: those known current
+  targets and reserves withhold, a conflict on one recipient does not
+  withhold Mud Shot against the other current target, and unknown Drampa
+  remains conditional.
+- 338/338 JavaScript tests passed. Python with mechanics enabled: 258
+  discovered, 242 passed, 15 optional skips. Sprites were left unchanged.
+- Historical/private data, prospective holdout, private models, credentials
+  and paid services were not accessed.

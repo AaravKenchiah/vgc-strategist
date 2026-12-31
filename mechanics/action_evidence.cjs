@@ -356,14 +356,16 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
           [...evidence.items].some(item=>ROCK_TOMB_CONFLICT_ITEMS.has(item));
       });
     // Special Ground Mud Shot can hit a switched-in reserve. Known Levitate,
-    // Earth Eater, Air Balloon, Assault Vest, Stamina, Friend Guard and related
-    // Ground, special-damage or stage-prevention effects are not simulated.
+    // Earth Eater, Air Balloon, Assault Vest, Stamina, Friend Guard, Berserk,
+    // Disguise, Shuca Berry, Focus Sash and related Ground, special-damage,
+    // survival or stage-prevention effects are not simulated.
     // Weak Armor is physical-only and is not a Mud Shot conflict. Unknown
     // abilities/items stay a neutral hypothetical assumption, not inferred.
     const MUD_SHOT_CONFLICT_ABILITIES=new Set(["clearbody","whitesmoke","fullmetalbody","mirrorarmor","contrary","simple",
       "defiant","competitive","shielddust","stamina","levitate","eartheater","wellbakedbody","icescales","filter",
-      "solidrock","prismarmor","multiscale","friendguard","sandspit","seedsower"]);
-    const MUD_SHOT_CONFLICT_ITEMS=new Set(["clearamulet","whiteherb","ejectpack","covertcloak","airballoon","assaultvest"]);
+      "solidrock","prismarmor","multiscale","friendguard","sandspit","seedsower","berserk","disguise"]);
+    const MUD_SHOT_CONFLICT_ITEMS=new Set(["clearamulet","whiteherb","ejectpack","covertcloak","airballoon","assaultvest",
+      "shucaberry","focussash"]);
     const mudShotReserveBlocked=history.completePrefix&&opponentStableSeen<=4&&!history.unsafeSides.has(other)&&
       [...history.roster].some(([rkey,r])=>{
         if(!rkey.startsWith(other+":")||activeIds.has(rkey)||history.unstable.has(rkey)||

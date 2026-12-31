@@ -149,9 +149,10 @@ See [[Replay Decision Scenarios]] and [[Decision Coverage Audit]].
 Speed-drop attack beside Rock Tomb, Icy Wind, Electroweb and Scary Face.
 A positive surviving hit drops the selected recipient’s Speed by one
 stage; misses, Protect, Flying immunity and KOs do not. Known Levitate,
-Earth Eater, Air Balloon, Assault Vest, Stamina, Friend Guard and related
-Ground, special-damage or prevention effects are withheld on the current
-target or a known eligible reserve. Mixed builds and standalone
+Earth Eater, Air Balloon, Assault Vest, Stamina, Friend Guard, Berserk,
+Disguise, Shuca Berry, Focus Sash and related Ground, special-damage,
+survival or prevention effects are withheld on the current target or a
+known eligible reserve. Mixed builds and standalone
 sensitivity stay excluded. Snarl and Low Sweep remain unsupported.
 A mid-turn Air Balloon reveal that later switches out stays sticky
 reserve evidence and withholds Mud Shot. Historical coverage was not

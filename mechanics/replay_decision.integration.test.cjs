@@ -727,6 +727,26 @@ test("Mud Shot conditional direct evidence is suffix-invariant and explicit know
   const weak={...board,p2a:{...mon("Arcanine","Weak Armor"),hp_fraction:.1}};
   const weakTurn=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,[],weak)]})[1];
   assert.equal(weakTurn.action_evidence.actors[0].actions.find(a=>a.move==="Mud Shot"&&a.target_slot==="p2a")?.status,"conditional");
+  for(const changed of [
+    {...board,p2a:{...mon("Drampa","Berserk"),hp_fraction:.55}},
+    {...board,p2a:mon("Mimikyu","Disguise")},
+    {...board,p2a:{...mon("Arcanine","Intimidate"),observed:{...board.p2a.observed,item:"Shuca Berry"}}},
+    {...board,p2a:{...mon("Arcanine","Intimidate"),observed:{...board.p2a.observed,item:"Focus Sash"}}}
+  ]){
+    const r=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,[],changed)]})[1];
+    const offered=r.action_evidence.actors[0].actions.find(a=>a.move==="Mud Shot"&&a.target_slot==="p2a");
+    assert.ok(offered);assert.notEqual(offered.status,"conditional",changed.p2a.species+" "+(changed.p2a.observed.ability||changed.p2a.observed.item));
+    const other=r.action_evidence.actors[0].actions.find(a=>a.move==="Mud Shot"&&a.target_slot==="p2b");
+    assert.equal(other?.status,"conditional",other?.reasons?.join(","));
+    if(r.joint_scenarios.available){
+      for(const choice of r.joint_scenarios.choices)
+        assert.ok(!choice.your_actions.some(a=>a.move==="Mud Shot"&&a.target_slot==="p2a"));
+    }
+  }
+  const unknownBerserk={...board,p2a:{...mon("Drampa","Berserk"),hp_fraction:.55,observed:{ability:null,item:"",item_lost_this_entry:false,ability_uncertain:false,entry_turn:1}}};
+  const unknownTurn=analyze({perspective:"p1",sheets:{...known,p2:[{species:"Drampa",moves:["Protect"]},{species:"Milotic",moves:["Protect"]}]},
+    turns:[earlier,turn(2,[],unknownBerserk)]})[1];
+  assert.equal(unknownTurn.action_evidence.actors[0].actions.find(a=>a.move==="Mud Shot"&&a.target_slot==="p2a")?.status,"conditional");
 });
 
 test("Mud Shot withholds Ground immunity and known reserve conflicts without inferring unknown abilities",()=>{
@@ -789,7 +809,11 @@ test("Mud Shot withholds Ground immunity and known reserve conflicts without inf
     ["Metagross","Clear Body",""],
     ["Milotic","Competitive","White Herb"],
     ["Corviknight","Mirror Armor",""],
-    ["Rotom-Wash","Levitate",""]
+    ["Rotom-Wash","Levitate",""],
+    ["Drampa","Berserk",""],
+    ["Mimikyu","Disguise",""],
+    ["Arcanine","Intimidate","Shuca Berry"],
+    ["Arcanine","Intimidate","Focus Sash"]
   ]){
     const start1={...reserve1,p2a:mon(species,ability)};
     if(item)start1.p2a={...start1.p2a,observed:{...start1.p2a.observed,item}};
@@ -864,6 +888,14 @@ test("Mud Shot withholds a reserve after an earlier Air Balloon item reveal and 
       {kind:"entry",slot:"p2a",species:"Gengar",hp_fraction:.1,forced_drag:false}]),
     turn(2,reveal2)]})[1];
   assert.equal(leftovers.action_evidence.actors.find(a=>a.slot==="p1a").actions.find(a=>a.move==="Mud Shot")?.status,"conditional");
+  for(const item of ["Shuca Berry","Focus Sash"]){
+    const revealed=analyze({perspective:"p1",sheets:revealSheets,turns:[
+      turn(1,reveal1,[{kind:"public_reveal",slot:"p2a",species:"Arcanine",reveal_type:"item",item},
+        {kind:"entry",slot:"p2a",species:"Gengar",hp_fraction:.1,forced_drag:false}]),
+      turn(2,reveal2)]})[1];
+    assert.notEqual(revealed.action_evidence.actors.find(a=>a.slot==="p1a").actions.find(a=>a.move==="Mud Shot")?.status,"conditional",item);
+    assert.equal(revealed.joint_scenarios.enumeration?.mud_shot_included,undefined);
+  }
   const allied=analyze({perspective:"p1",sheets:revealSheets,turns:[
     turn(1,reveal1,[{kind:"public_reveal",slot:"p1b",species:"Incineroar",reveal_type:"item",item:"Air Balloon"},
       {kind:"entry",slot:"p2a",species:"Gengar",hp_fraction:.1,forced_drag:false}]),

@@ -572,9 +572,10 @@ beyond one verified scenario; the second would misstate later turn order.
 interactions and later-turn Speed stages remain withheld. A known conflict
 on one current target withholds that recipient only. Known eligible
 reserve conflicts, including Levitate, Earth Eater, Air Balloon, Assault
-Vest and Stamina, use side-scoped sticky evidence and withhold Mud Shot
-rather than modeling Ground immunity, special-damage reduction or mid-turn
-Defense triggers. Weak Armor is physical-only and is not treated as a Mud
+Vest, Stamina, Berserk, Disguise, Shuca Berry and Focus Sash, use
+side-scoped sticky evidence and withhold Mud Shot rather than modeling
+Ground immunity, special-damage reduction, survival items or mid-turn
+threshold triggers. Weak Armor is physical-only and is not treated as a Mud
 Shot conflict. Mid-turn item reveals are retained from the strict earlier
 event prefix, including after the holder switches out; unbound, lost,
 changed or ambiguous reserve item reports withhold Mud Shot rather than
