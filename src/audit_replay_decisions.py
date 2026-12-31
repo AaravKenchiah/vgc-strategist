@@ -133,10 +133,15 @@ TRACKED_CAPABILITIES = {
     ("support", "Wide Guard"): "wide_guard",
     ("support", "Quick Guard"): "quick_guard",
 }
-TRACKED_MOVE_NAMES = {name: label for (_, name), label in TRACKED_CAPABILITIES.items()}
+# Packed Showdown IDs are accepted only as exact aliases of this fixed
+# dictionary (no arbitrary normalization of input names).
+TRACKED_ACTION_KEYS = {**TRACKED_CAPABILITIES,
+    **{(kind, name.lower().replace(" ", "")): label
+       for (kind, name), label in TRACKED_CAPABILITIES.items()}}
+TRACKED_MOVE_NAMES = {name: label for (_, name), label in TRACKED_ACTION_KEYS.items()}
 NEUTRAL_METADATA_REASONS = {
     ("Neutral " + name + " requires the pinned move metadata and ordinary priority.").casefold()
-    for name in ("Body Press", "Foul Play", "Psyshock", "Weather Ball")
+    for name in ("Body Press", "bodypress", "Foul Play", "foulplay", "Psyshock", "Weather Ball", "weatherball")
 }
 
 
@@ -144,7 +149,7 @@ def tracked_capability(action):
     if not isinstance(action, dict):
         return None
     kind, move = action.get("kind"), action.get("move")
-    return TRACKED_CAPABILITIES.get((kind, move)) if isinstance(kind, str) and isinstance(move, str) else None
+    return TRACKED_ACTION_KEYS.get((kind, move)) if isinstance(kind, str) and isinstance(move, str) else None
 
 
 def category(value, allowed):
@@ -209,8 +214,49 @@ def deterministic_sample(games):
     return result
 
 
+def decision_rows(value):
+    if not isinstance(value, list) or any(not isinstance(entry, dict) for entry in value):
+        raise ValueError("invalid decision audit shape")
+    return value
+
+
+def validate_decision_shape(row):
+    """Refuse malformed structural records without echoing any contents."""
+    if not isinstance(row, dict) or any(not isinstance(row.get(k), dict) for k in KEYS):
+        raise ValueError("invalid decision audit shape")
+    evidence, joint = (row[k] for k in KEYS)
+    for actor in decision_rows(evidence.get("actors")):
+        if not (isinstance(actor.get("unsupported_moves"), list)
+                and isinstance(actor.get("reserve_evidence"), list)):
+            raise ValueError("invalid decision audit shape")
+        for action in decision_rows(actor.get("actions")):
+            if not isinstance(action.get("reasons", []), list):
+                raise ValueError("invalid decision audit shape")
+    for choice in decision_rows(joint.get("choices", [])):
+        decision_rows(choice.get("your_actions"))
+        for response in decision_rows(choice.get("responses")):
+            decision_rows(response.get("opponent_actions"))
+    if joint.get("available") is True:
+        enumeration=joint.get("enumeration")
+        if not isinstance(enumeration, dict) or any(
+            type(enumeration.get(key)) is not int or enumeration[key] < 0
+            for key in ("own_included", "opponent_included", "omitted_own", "omitted_opponent")
+        ):
+            raise ValueError("invalid decision audit shape")
+        withheld=enumeration.get("withheld_spread_candidates", 0)
+        if type(withheld) is not int or withheld<0:
+            raise ValueError("invalid decision audit shape")
+    if SENSITIVITY_KEY in row:
+        sens=row[SENSITIVITY_KEY]
+        if not isinstance(sens, dict):
+            raise ValueError("invalid decision audit shape")
+        for comparison in decision_rows(sens.get("comparisons")):
+            decision_rows(comparison.get("profiles"))
+
+
 def count_turn(row, counts, start_context=None):
     """Count a physical turn once; action instances include distinct targets."""
+    validate_decision_shape(row)
     evidence,joint = (row[k] for k in KEYS)
     if any(type(v.get("available")) is not bool for v in (evidence,joint)):
         raise ValueError("invalid decision result availability")
@@ -282,6 +328,8 @@ def count_turn(row, counts, start_context=None):
         any_reserves |= bool(a["reserve_evidence"])
         counts["unsupported_move_instances"]+=len(a["unsupported_moves"])
         for move in a["unsupported_moves"]:
+            if not isinstance(move, dict):
+                continue  # retain the legacy length; no tracked label inferred
             name=move.get("move")
             if isinstance(name, str) and name in TRACKED_MOVE_NAMES:
                 tracked_withheld.add(TRACKED_MOVE_NAMES[name])

@@ -409,15 +409,25 @@ counts the subset with any supported pair, not the number of attacks that
 benefit from Gravity. Weather Ball unsupported-weather, verified neutral
 metadata/priority, runtime budget and known recipient-damage declines map
 to fixed refusal categories. Unknown and non-string refusal reasons still map to catch-all labels
-without echoing input; malformed action name/kind values do not create keys. Previous aggregate keys remain available.
+without echoing input; malformed action name/kind values do not create keys.
+Only exact display labels and their fixed packed Showdown ID aliases (for
+example `Helping Hand` / `helpinghand`) map to capability labels and neutral
+metadata reason categories. Malformed individual unsupported-move entries
+retain their legacy length count but contribute no inferred tracked label;
+malformed structural actor/action/profile/response shapes abort with a
+generic error rather than report partial counts. Previous aggregate keys
+remain available.
 
 The deterministic three-turn **synthetic-only** production-path test calls
 the actual parser, Node mechanics adapter and raw-prefix audit on fabricated
 public-format inputs. It checks two conditional/included Weather Ball turns,
 one withheld turn under an intentionally unsupported Hail context, and one
 Gravity-context turn with an available pair. Two available joint prefix
-checks matched. A separate fixture checks repeated/blocked/unsupported/
-included counts, exact closed reason mapping and unknown-label censorship.
+checks matched. A second two-turn synthetic open-sheet fixture uses the packed ID
+`helpinghand`: it verifies one conditional Helping Hand turn and one
+unsupported turn after the partner faints, with no blocked turn. A separate
+fixture checks repeated/blocked/unsupported/included counts, exact closed
+reason mapping, malformed shapes and unknown-label censorship.
 Use `VGC_TEST_MECHANICS=1 python -m unittest discover -s tests -p test_audit_replay_decisions.py -v`
 after installing the pinned mechanics dependency to reproduce these checks.
 No historical or prospective data was accessed or measured for this update;
