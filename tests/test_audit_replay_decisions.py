@@ -415,7 +415,7 @@ for(const side of ["p1","p2"]){
   const actions=[
     ...direct.map(id=>({...base,move:gen.moves.get(id).name,effective_priority:gen.moves.get(id).priority??0,
       ...(id==="fakeout"?{conditional_flinch:true,entry_scope:"opening"}:{}),...(id==="feint"?{conditional_protection_break:true}:{})})),
-    ...neutral.map(id=>({...base,move:gen.moves.get(id).name,...(id==="rocktomb"?{conditional_speed_drop_on_positive_hit:1}:{})})),
+    ...neutral.map(id=>({...base,move:gen.moves.get(id).name,...(["rocktomb","mudshot"].includes(id)?{conditional_speed_drop_on_positive_hit:1}:{})})),
     ...spread.map(id=>({kind:"attack",slot,actor_id,move:gen.moves.get(id).name,effective_priority:0,
       target_slots:[target_slot,otherB],...(["icywind","electroweb"].includes(id)?{conditional_speed_drop_on_positive_hit:1}:{})})),
     {kind:"protect",slot,actor_id,move:"Protect",effective_priority:4,success_outcomes:[true,false]},
@@ -436,6 +436,8 @@ for(const side of ["p1","p2"]){
   append([{kind:"attack",slot,actor_id,move:"Electroweb",effective_priority:0,target_slots:[target_slot,target_slot],conditional_speed_drop_on_positive_hit:1}]);
   append([{...base,move:"Rock Tomb"}]);
   append([{...base,move:"Rock Tomb",conditional_speed_drop_on_positive_hit:0}]);
+  append([{...base,move:"Mud Shot"}]);
+  append([{...base,move:"Mud Shot",conditional_speed_drop_on_positive_hit:0}]);
   append([{kind:"protect",slot,actor_id,move:"Protect",effective_priority:4,success_outcomes:[true,true]}]);
 }
 process.stdout.write(JSON.stringify({direct:names(direct),neutral:names(neutral),spread:names(spread),fixtures}));

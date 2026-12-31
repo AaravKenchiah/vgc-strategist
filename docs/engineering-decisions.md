@@ -551,6 +551,33 @@ and withhold Rock Tomb rather than modeling mid-turn Defense or Speed
 triggers. Publicly unknown abilities stay a neutral assumption, not
 inferred identities. See [[Replay Decision Scenarios]].
 
+## December 31 — neutral Mud Shot Speed-drop direct attack
+
+**Decision:** Admit Mud Shot only as a neutral single-target Speed-drop
+attack, reusing the verified Rock Tomb exact-speed path. Keep Snarl, Low
+Sweep and other guaranteed Speed-drop attacks excluded.
+
+**Why:** Champions Mud Shot always drops Speed by one stage on a connected
+hit and does not change later damage. The existing Speed-stage engine can
+represent that drop on one selected recipient. Treating it as an optional
+no-secondary-proc attack would invent a no-drop branch the published rule
+does not allow. Flying Ground immunity is already a pinned calculator
+zero-damage outcome.
+
+**Alternative:** Add Low Sweep at the same time, or model Mud Shot as a
+fixed-hit direct move with the Speed drop omitted. The first widens scope
+beyond one verified scenario; the second would misstate later turn order.
+
+**Tradeoff:** Mixed imported builds, standalone sensitivity, item/ability
+interactions and later-turn Speed stages remain withheld. A known conflict
+on one current target withholds that recipient only. Known eligible
+reserve conflicts, including Levitate, Earth Eater, Air Balloon, Assault
+Vest and Stamina, use side-scoped sticky evidence and withhold Mud Shot
+rather than modeling Ground immunity, special-damage reduction or mid-turn
+Defense triggers. Weak Armor is physical-only and is not treated as a Mud
+Shot conflict. Publicly unknown abilities stay a neutral assumption, not
+inferred identities. See [[Replay Decision Scenarios]].
+
 ## December 31 — playback keeps catalog HUD after a recorded switch
 
 **Decision:** When a playback frame shows a species that was not on that

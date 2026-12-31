@@ -125,7 +125,7 @@ test("browser exact public-action validator stays in parity with every pinned ad
     const actor=side+"a",opp=side==="p1"?"p2a":"p1a",partner=side+"b",enemyB=opp.slice(0,2)+"b";
     const valid=[...direct.map(id=>({...atk(actor,gen.moves.get(id).name,opp,gen.moves.get(id).priority??0),
       ...(id==="fakeout"?{conditional_flinch:true,entry_scope:"opening"}:{}),...(id==="feint"?{conditional_protection_break:true}:{})})),
-      ...neutral.map(id=>({...atk(actor,gen.moves.get(id).name,opp),...(id==="rocktomb"?{conditional_speed_drop_on_positive_hit:1}:{})})),
+      ...neutral.map(id=>({...atk(actor,gen.moves.get(id).name,opp),...(["rocktomb","mudshot"].includes(id)?{conditional_speed_drop_on_positive_hit:1}:{})})),
       ...spread.map(id=>({kind:"attack",slot:actor,actor_id:actor,move:gen.moves.get(id).name,effective_priority:0,
         target_slots:[opp,enemyB],...(["icywind","electroweb"].includes(id)?{conditional_speed_drop_on_positive_hit:1}:{})})),
       protect(actor),{kind:"switch",slot:actor,actor_id:actor,entrant_id:"reserve"},

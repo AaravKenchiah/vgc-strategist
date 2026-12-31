@@ -2200,6 +2200,28 @@ test("Rock Tomb disclosure distinguishes selected-recipient guaranteed connected
   assert.doesNotMatch(text,/optional secondary|no-secondary-effect/);
 });
 
+test("Mud Shot disclosure distinguishes selected-recipient guaranteed connected-hit Speed drops from Rock Tomb",()=>{
+  const {evaluate:run,getElementById:el}=frontend();
+  run(`report={perspective:"p1",probability_model:{available:false}};
+    const protect=(slot)=>({kind:"protect",slot,actor_id:slot,move:"Protect"});
+    const shot={kind:"attack",slot:"p1a",actor_id:"p1a",move:"Mud Shot",target_slot:"p2a",conditional_speed_drop_on_positive_hit:1};
+    const r={opponent_choice_id:"other",opponent_actions:[protect("p2a"),protect("p2b")],hp_exchange:{min:0,max:20},ko_exchange:{min:0,max:0},
+      dynamic_order:true,feasible_move_orders:[["p2a","p2b","p1b","p1a"]],resolved_attacks:[
+        {slot:"p1a",target_slot:"p2a",recipient_id:"p2a",damage_outcomes:[0,10],speed_stage_drop_on_positive_hit:1}
+      ]};
+    const j={mode:"replay-neutral-joint-v1",available:true,roster:[
+      {id:"p1a",slot:"p1a",species:"Glimmora"},{id:"p1b",slot:"p1b",species:"Clefable"},
+      {id:"p2a",slot:"p2a",species:"Arcanine"},{id:"p2b",slot:"p2b",species:"Pelipper"}
+    ],choices:[{your_actions:[shot,protect("p1b")],responses:[r]},{your_actions:[protect("p1a"),protect("p1b")],responses:[r]}]};
+    const t={turn:2,mechanics:{joint_scenarios:j}};renderJointScenarios(t);renderCoach(t);`);
+  const text=boardText(el("joint-choices"));
+  assert.match(text,/Mud Shot → Arcanine.*each surviving unprotected recipient with positive damage loses one Speed stage/);
+  assert.match(text,/recipient Arcanine.*conditional Speed drop by one stage on a positive surviving hit/);
+  assert.match(el("coach-example-scope").textContent,/Conditional Mud Shot lowers the surviving hit recipient’s Speed by one stage/);
+  assert.doesNotMatch(text,/Conditional Icy Wind|Conditional Electroweb|Conditional Rock Tomb/);
+  assert.doesNotMatch(text,/optional secondary|no-secondary-effect/);
+});
+
 test("same-response interval separation annotates only the already chosen pair and independently verifies displayed units",()=>{
   const {evaluate:run,getElementById:el}=frontend();
   run(`report={perspective:"p2",probability_model:{available:false}};

@@ -65,7 +65,7 @@ function profileKey(actions,own){
             if(a.conditional_flinch!==true||a.effective_priority!==3||!["opening","recorded replacement"].includes(a.entry_scope))return null;
           }else if(a.move==="Feint"){
             fields.push("conditional_protection_break");if(a.conditional_protection_break!==true||a.effective_priority!==2)return null;
-          }else if(a.move==="Rock Tomb"){
+          }else if(a.move==="Rock Tomb"||a.move==="Mud Shot"){
             fields.push("conditional_speed_drop_on_positive_hit");
             if(a.conditional_speed_drop_on_positive_hit!==1||a.effective_priority!==0)return null;
           }

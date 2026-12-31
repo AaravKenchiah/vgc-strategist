@@ -655,3 +655,21 @@ Weak Armor, reserve return plus partner physical targeting, known reserve
 blockers, unknown abilities and suffix invariance. Snarl and Low Sweep
 remain outside the allowlist. Historical/private checkpoints were not
 accessed; historical paired coverage was not remeasured.
+
+## Neutral Mud Shot (synthetic only)
+
+[Champions Mud Shot](https://www.smogon.com/dex/champions/moves/mud-shot/)
+is Ground Special 55 BP, 95% accuracy, priority 0, selected target, and
+always lowers Speed by one stage on a connected hit. Flying typing is a
+Ground immunity unless recorded Gravity is active. The closed label
+`mud_shot` counts conditional, withheld/blocked and selected-profile
+inclusion per integrated physical turn. Synthetic actual HTTP/Node/parser/audit
+tests verify two offered and included turns, miss values before fixed
+Gravity and none afterward, Flying zero-damage immunity, Levitate
+withholding, mixed-build and sensitivity exclusion, Earth Eater reserve
+refusal, unknown-ability allowance and raw-prefix equality. A
+target-specific Shield Dust, Covert Cloak, Air Balloon, Assault Vest or
+evasion conflict withholds only that recipient. Weak Armor does not by
+itself withhold Mud Shot. Snarl and Low Sweep remain outside the
+allowlist. Historical/private checkpoints were not accessed; historical
+paired coverage was not remeasured.

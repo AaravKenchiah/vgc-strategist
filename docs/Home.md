@@ -145,6 +145,17 @@ and standalone sensitivity stay excluded. Snarl and Low Sweep remain
 unsupported. Historical coverage was not remeasured.
 See [[Replay Decision Scenarios]] and [[Decision Coverage Audit]].
 
+**December 31 Mud Shot:** Neutral Mud Shot is now a single-target
+Speed-drop attack beside Rock Tomb, Icy Wind, Electroweb and Scary Face.
+A positive surviving hit drops the selected recipient’s Speed by one
+stage; misses, Protect, Flying immunity and KOs do not. Known Levitate,
+Earth Eater, Air Balloon, Assault Vest, Stamina, Friend Guard and related
+Ground, special-damage or prevention effects are withheld on the current
+target or a known eligible reserve. Mixed builds and standalone
+sensitivity stay excluded. Snarl and Low Sweep remain unsupported.
+Historical coverage was not remeasured.
+See [[Replay Decision Scenarios]] and [[Decision Coverage Audit]].
+
 **December 31 playback stability:** Recorded switch-ins during synthetic
 Chromium playback now keep exact-form type labels and the base-stat
 control. On 390×844 and 375×812 that removed a 70.39 CSS-pixel arena and

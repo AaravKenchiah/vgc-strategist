@@ -868,3 +868,28 @@ updated: 2026-12-31
   This is a layout-stability check, not an FPS benchmark. One run per
   viewport; the 70.39 pixel jump was deterministic on the synthetic
   switch sequence.
+
+## December 31 — neutral Mud Shot Speed-drop direct attack
+
+- Verified Mud Shot in the pinned Champions catalog: Ground Special 55 BP,
+  selected target, ordinary priority 0, guaranteed Speed drop on a
+  connected hit, 95% published accuracy, Flying immunity and Gravity
+  grounding. Added conservative replay-only support beside Rock Tomb.
+  Misses, Protect, Flying immunity and KOs do not drop Speed. Known
+  Levitate, Earth Eater, Air Balloon, Assault Vest, Stamina, Friend Guard
+  and related Ground, special-damage or stage-prevention effects are
+  withheld on the current target or a known eligible reserve. Weak Armor
+  remains allowed because Mud Shot is special. Snarl and Low Sweep remain
+  excluded. Mixed builds and standalone sensitivity stay withheld.
+- Red-before: the focused catalog test found `mudshot` absent from the
+  Speed-direct allowlist, and the replay-joint producer found no Mud Shot
+  candidate (`undefined` instead of `conditional`). Green-after: pinned
+  calculator rolls, Flying immunity, Gravity misses, Grassy Terrain
+  parity, Speed-drop reordering, mixed/sensitivity exclusion, suffix
+  invariance, closed audit and HTTP prefix checks pass.
+- 337/337 JavaScript tests passed. Python with mechanics enabled: 257
+  discovered, 241 passed, 15 optional skips, and this workspace still sees
+  the pre-existing `test_sprite_pack` symlink/changed-file failure.
+- Historical/private data, prospective holdout, private models, credentials
+  and paid services were not accessed. Historical coverage was not
+  remeasured. See [[Replay Decision Scenarios]] and [[Decision Coverage Audit]].
