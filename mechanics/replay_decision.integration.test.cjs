@@ -241,3 +241,28 @@ test("Weather Ball needs earlier known move and uses only pre-turn weather",()=>
   const unknown=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,"Hail")]})[1];
   assert.equal(unknown.joint_scenarios.available,false);
 });
+
+test("Scary Face enters only from earlier move evidence and does not consume suffix actions",()=>{
+  const board={p1a:mon("Salamence","Intimidate"),p1b:mon("Incineroar","Intimidate"),p2a:mon("Dragonite","Inner Focus")};
+  const known={p1:[{species:"Salamence",moves:["Protect"]},{species:"Incineroar",moves:["Dragon Claw"]}],
+    p2:[{species:"Dragonite",moves:["Dragon Claw"]}]};
+  const turn=(n,events=[],start=board)=>({turn:n,start,start_context:context,events});
+  const first=turn(1,[move("p1a","Salamence","Scary Face","p2a")]);
+  const prefix=analyze({perspective:"p1",sheets:known,turns:[first,turn(2)]});
+  const suffix=analyze({perspective:"p1",sheets:known,turns:[first,turn(2,[move("p2a","Dragonite","Protect","p2a")]),turn(3)]});
+  assert.ok(!prefix[0].action_evidence.actors[0].actions.some(a=>a.move==="Scary Face"));
+  const a=prefix[1].action_evidence.actors[0].actions.find(a=>a.move==="Scary Face");
+  assert.equal(a?.conditional_priority,0);assert.equal(a?.kind,"support");assert.equal(a?.source,"earlier observed");assert.equal(a?.status,"conditional",a?.reasons?.join(","));
+  assert.equal(prefix[1].joint_scenarios.available,true,prefix[1].joint_scenarios.reason);
+  assert.equal(prefix[1].joint_scenarios.enumeration.dynamic_speed_stage_included,true);
+  for(const key of ["action_evidence","joint_scenarios","opponent_build_sensitivity"])assert.deepEqual(prefix[1][key],suffix[1][key]);
+  for(const changed of [
+    {...board,p2a:mon("Dragonite","Clear Body")},
+    {...board,p2a:{...board.p2a,observed:{...board.p2a.observed,item:"Clear Amulet"}}},
+    {...board,p1a:mon("Salamence","Prankster")},
+    {...board,p1a:{...board.p1a,boosts:{...board.p1a.boosts,accuracy:-1}}}
+  ]){
+    const r=analyze({perspective:"p1",sheets:known,turns:[first,turn(2,[],changed)]})[1];
+    assert.ok(r.action_evidence.actors[0].actions.filter(a=>a.move==="Scary Face").every(a=>a.status!=="conditional"));
+  }
+});

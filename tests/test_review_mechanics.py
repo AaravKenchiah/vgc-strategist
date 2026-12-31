@@ -309,6 +309,92 @@ class MechanicsTests(unittest.TestCase):
             thread.join()
 
 
+    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
+    def test_http_scary_face_neutral_opposing_support_and_closed_audit(self):
+        # Open packed sheet with an ordinary-priority known setter, no private
+        # replay or model. Opposing targets are alternate supported scenarios.
+        from collections import Counter
+        from src.audit_replay_decisions import audit_one
+        first = [("Salamence", "intimidate", "scaryface"), ("Rillaboom", "grassysurge", "protect"),
+                 ("Garchomp", "roughskin", "dragonclaw"), ("Rotom-Wash", "levitate", "hydropump"),
+                 ("Gardevoir", "trace", "moonblast"), ("Talonflame", "flamebody", "protect")]
+        second = [("Arcanine", "intimidate", "flamethrower"), ("Milotic", "marvelscale", "protect"),
+                  ("Gengar", "cursedbody", "shadowball"), ("Scizor", "technician", "bulletpunch"),
+                  ("Dragonite", "innerfocus", "dragonclaw"), ("Umbreon", "synchronize", "foulplay")]
+        def sheet(members):
+            return "]".join("|".join((species, "", "", ability, move, "", "", "", "", "", "50", ""))
+                            for species, ability, move in members)
+        log = LOG.split("|turn|1\n")[0].replace("Incineroar", "Salamence").replace(
+            "|start\n", "|showteam|p1|" + sheet(first) + "\n|showteam|p2|" + sheet(second) + "\n|start\n")
+        log += """|turn|1
+|move|p1b: Rillaboom|Protect|p1b: Rillaboom
+|-singleturn|p1b: Rillaboom|Protect
+|move|p2b: Milotic|Protect|p2b: Milotic
+|-singleturn|p2b: Milotic|Protect
+|move|p1a: Salamence|Scary Face|p2a: Arcanine
+|-unboost|p2a: Arcanine|spe|2
+|move|p2a: Arcanine|Flamethrower|p1b: Rillaboom
+|-activate|p1b: Rillaboom|move: Protect
+|turn|2
+|move|p2a: Arcanine|Flamethrower|p1b: Rillaboom
+|win|Example One
+"""
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler(None, mechanics=True))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        c = HTTPConnection("127.0.0.1", server.server_port, timeout=15)
+        try:
+            c.request("POST", "/api/review", json.dumps({"format": "log", "content": log, "side": "p1"}),
+                      {"Content-Type": "application/json"})
+            response = c.getresponse()
+            self.assertEqual(response.status, 200)
+            result = json.loads(response.read())
+            for index, turn in enumerate(result["turns"]):
+                mechanics = turn["mechanics"]
+                joint = mechanics["joint_scenarios"]
+                self.assertTrue(joint["available"], joint.get("reason"))
+                self.assertTrue(joint["enumeration"]["dynamic_speed_stage_included"])
+                self.assertEqual(joint["mode"], "replay-neutral-joint-v1")
+                arcanine = next(a for a in joint["roster"] if a["slot"] == "p2a")
+                self.assertEqual(arcanine["speed_stage"], -2 if index else 0)
+                targets = set()
+                for choice in joint["choices"]:
+                    face = next(a for a in choice["your_actions"] if a["move"] == "Scary Face")
+                    self.assertEqual(face["kind"], "support")
+                    self.assertEqual(face["effective_priority"], 0)
+                    targets.add(face["target_slot"])
+                    for row in choice["responses"]:
+                        self.assertTrue(row["dynamic_order"])
+                        support = next(s for s in row["resolved_support"] if s["move"] == "Scary Face")
+                        self.assertEqual(support["target_slot"], face["target_slot"])
+                        self.assertFalse(any(a["slot"] == "p1a" for a in row["resolved_attacks"]))
+                self.assertEqual(targets, {"p2a", "p2b"})
+            counts = Counter()
+            audit_one(log, counts)
+            self.assertEqual(counts["integrated_turns"], 2)
+            self.assertEqual(counts["tracked_conditional_turns:scary_face"], 2)
+            self.assertEqual(counts["tracked_joint_included_turns:scary_face"], 2)
+            self.assertEqual(counts["prefix_checks_mismatch"], 0)
+            # Pinned gen-0 calculator caps Speed at 999; do not claim the
+            # game does. A recorded +6 on a faster target exceeds the
+            # potential Tailwind range, so no joint result is counted.
+            high_speed_log = log.replace("Arcanine", "Talonflame").replace(
+                "Talonflame|||intimidate", "Talonflame|||flamebody").replace(
+                "|-unboost|p2a: Talonflame|spe|2", "|-boost|p2a: Talonflame|spe|6")
+            bounded = Counter()
+            audit_one(high_speed_log, bounded)
+            self.assertEqual(bounded["integrated_turns"], 2)
+            self.assertEqual(bounded["tracked_conditional_turns:scary_face"], 2)
+            self.assertEqual(bounded["tracked_joint_included_turns:scary_face"], 1)
+            self.assertEqual(bounded["joint_unavailable:unsupported_speed_stage_range"], 1)
+            self.assertEqual(bounded["prefix_checks_mismatch"], 0)
+        finally:
+            c.close()
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+
 def demo_team():
     sets = [
         ("Incineroar @ Life Orb", "Intimidate", ["Fake Out", "Flare Blitz", "Protect", "Close Combat"]),
