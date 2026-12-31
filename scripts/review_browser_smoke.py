@@ -92,6 +92,30 @@ def check_timeline_focus(page):
     expect(turns.first).to_be_focused()
 
 
+def check_upload_recovery(page):
+    page.locator("#turn-buttons button").nth(1).click()
+    expect(page.locator("#turn-position")).to_contain_text("Turn 2")
+    page.locator("#new-replay").click()
+    file = page.locator("#file")
+    file.set_input_files({"name": "oversized.log", "mimeType": "text/plain",
+                          "buffer": b"x" * (8 * 1024 * 1024 + 1)})
+    page.locator("#analyze").click()
+    expect(page.locator("#status.error")).to_contain_text("8 MiB")
+    expect(page.locator("#results")).to_be_hidden(timeout=1000)
+
+    # Changing perspective must not resubmit the previous replay.
+    page.locator("label").filter(has=page.locator('input[name="side"][value="p2"]')).click()
+    expect(page.locator("#setup-disclosure")).to_have_attribute("open", "")
+    file.set_input_files(DEMO)
+    with page.expect_response(BASE + "/api/review", timeout=60_000) as corrected:
+        page.locator("#analyze").click()
+    assert corrected.value.json()["result"] == "win"
+    expect(page.locator("#status")).to_have_text("Replay analyzed.")
+    expect(page.locator("#results")).to_be_visible()
+    expect(page.locator("#turn-position")).to_contain_text("Turn 1")
+    expect(page.locator('input[name="side"][value="p2"]')).to_be_checked()
+
+
 def check_viewport(browser, width: int, height: int):
     """Real DOM, HTTP and rendering checks in one isolated browser context."""
     context = browser.new_context(viewport={"width": width, "height": height})
@@ -267,6 +291,9 @@ def check_viewport(browser, width: int, height: int):
         expect(play).to_have_attribute("aria-label", "Pause turns")
         play.click()
         expect(play).to_have_attribute("aria-label", "Play turns")
+
+        stage = "oversized replay recovery"
+        check_upload_recovery(page)
 
         stage = "browser resource and console errors"
         assert not external_requests, f"Unexpected external requests: {external_requests}"
