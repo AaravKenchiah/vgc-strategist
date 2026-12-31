@@ -165,6 +165,7 @@ Chromium playback now keep exact-form type labels and the base-stat
 control. On 390×844 and 375×812 that removed a 70.39 CSS-pixel arena and
 play-control jump after both player slots were replaced. This is a layout
 check, not an FPS claim. See [[UI Design]] and [[Browser Smoke]].
+Keyboard focus now follows automatic turn changes when the selected timeline button holds focus.
 
 **Stage-indexed special damage** — A first scheduled Aura Sphere or Dragon Pulse on a
 verified neutral opening uses a branded stage row after checking the

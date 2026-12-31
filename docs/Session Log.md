@@ -1088,3 +1088,20 @@ updated: 2026-12-31
 - Mechanics-enabled Python passed 244 tests including the sprite symlink
   check, with 15 optional PostgreSQL, ML, boto3/pyarrow and Spark skips.
   Independent review pending. No historical or live validation.
+
+## Keep turn-strip focus aligned during playback
+
+- On `73cdacf` at 1440×900 and 390×844, starting playback and tabbing
+  onto T1 left focus there after T2 became selected. Enter rewound to T1.
+  The new [[Browser Smoke]] regression failed at both sizes.
+- When playback advances, move focus only if the previously selected
+  button still has it. Enter now pauses on T2, Home returns to T1 and
+  document scroll stays within one CSS pixel. No layout, copy, sprite
+  handling or analysis changes. See [[UI Design]].
+- 94 frontend tests passed. Python review and public-demo suites passed
+  52 tests with one optional ML skip, with mechanics enabled for review.
+- Playwright 1.62 with system Chromium 156 passed the local review
+  checks at both widths, authenticated synthetic preview and recorded-pair
+  coaching. Static public demo checks passed at 1280×900 and 390×844.
+  The CI browser bundle was absent. Physical phones, Safari, assistive
+  technology and remote CI remain unverified.

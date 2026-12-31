@@ -381,6 +381,9 @@ function render(demo) {
 function selectTurn(i,fromPlayback=false){
   if(!report || i<0 || i>=report.turns.length)return;
   if(!fromPlayback)stopPlayback(false);
+  // Keep keyboard activation on the current turn without pulling focus
+  // away from playback controls or evidence elsewhere on the page.
+  const followTurn=fromPlayback&&document.activeElement===$("turn-buttons").children[selected];
   selected=i;
   $("jump-drop").setAttribute("aria-pressed",String(i===largestDrop));
   updateRoadmapSelection(i);
@@ -390,6 +393,7 @@ function selectTurn(i,fromPlayback=false){
   });
   const b=$("turn-buttons").children[i];
   if(b){
+    if(followTurn)b.focus({preventScroll:true});
     const container=$("turn-buttons");
     // Scroll only the turn strip; the review workspace should not jump vertically.
     const item=b.getBoundingClientRect(),bounds=container.getBoundingClientRect();
