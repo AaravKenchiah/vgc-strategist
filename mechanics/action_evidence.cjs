@@ -219,6 +219,32 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
     const flowerVeilMayProtect=target=>protectors.length>0&&
       (!Array.isArray(target.dex?.types)||target.dex.types.includes("Grass")||
        possibleGrassReserve&&protectors.some(p=>p.slot!==target.slot));
+    // Known Electric immunity/redirection/Charge on an eligible reserve can
+    // enter after a hypothetical switch. Do not infer unknown reserve abilities.
+    const ELECTROWEB_RESERVE_EFFECTS=new Set(["lightningrod","motordrive","voltabsorb","electromorphosis"]);
+    const reserveElectricEffect=species=>{
+      let uncertain=false;const known=new Set();
+      const sheetAbility=gen.abilities.get(id(uniqueMember(sheets,other,species)?.ability))?.name;
+      if(sheetAbility)known.add(id(sheetAbility));
+      for(const prior of priorTurns){
+        if(!Number.isInteger(prior?.turn)||prior.turn<1||prior.turn>=turn.turn||!prior.start)continue;
+        for(const mon of Object.values(prior.start)){
+          if(id(mon?.species)!==id(species))continue;
+          if(mon.observed?.ability_uncertain)uncertain=true;
+          else if(mon.observed?.ability&&gen.abilities.get(id(mon.observed.ability)))
+            known.add(id(mon.observed.ability));
+        }
+      }
+      return {uncertain,known};
+    };
+    const electrowebReserveBlocked=history.completePrefix&&opponentStableSeen<=4&&!history.unsafeSides.has(other)&&
+      [...history.roster].some(([rkey,r])=>{
+        if(!rkey.startsWith(other+":")||activeIds.has(rkey)||history.unstable.has(rkey)||
+          !r.benched||!knownLiving(r)||!gen.species.get(id(r.species))||
+          members(sheets,other).length&&!uniqueMember(sheets,other,r.species))return false;
+        const evidence=reserveElectricEffect(r.species);
+        return evidence.uncertain||[...evidence.known].some(ability=>ELECTROWEB_RESERVE_EFFECTS.has(ability));
+      });
     const seen=history.moves.get(key)||new Map(),record=history.roster.get(key);
     const ambiguous=history.unstable.has(key)||evidence.filter(x=>x.slot.startsWith(side)&&id(x.mon.species)===id(mon.species)).length!==1||
       members(sheets,side).filter(x=>id(x?.species)===id(mon.species)).length>1;
@@ -337,6 +363,8 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
               ...(mid==="icywind"?["windrider","windpower"]:["lightningrod","motordrive","voltabsorb","electromorphosis"])].includes(id(target.state?.ability))||
             ["clearamulet","whiteherb","ejectpack","covertcloak"].includes(id(target.state?.item))))
             local.push(speedDropName+" target stat-drop prevention, immunity, reflection or triggered effects are not simulated.");
+          if(mid==="electroweb"&&electrowebReserveBlocked)
+            local.push("Electroweb known eligible reserve Electric immunity, redirection, Charge or uncertain ability is not simulated.");
           const prevention=priorityPrevention(md,detail,a,target,context,evidence,true);
           if(prevention.status==="blocked"){definitelyBlocked=true;local.push(...prevention.reasons);}
           else if(prevention.status==="uncertain")local.push(...prevention.reasons);

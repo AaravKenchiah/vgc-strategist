@@ -107,6 +107,7 @@ ACTOR_REASON_PREFIXES = {
     "Known opposing Flower Veil may protect": "unsupported_recorded_effect_context",
     "Icy Wind target stat-drop prevention": "unsupported_recorded_effect_context",
     "Electroweb target stat-drop prevention": "unsupported_recorded_effect_context",
+    "Electroweb known eligible reserve Electric immunity": "unsupported_recorded_effect_context",
     "Neutral Scary Face requires pinned status": "uncertain_support_priority",
     "Scary Face requires living actor": "unsupported_recorded_effect_context",
     "Scary Face requires living target": "unsupported_recorded_effect_context",

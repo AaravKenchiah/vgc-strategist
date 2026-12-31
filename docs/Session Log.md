@@ -744,3 +744,23 @@ updated: 2026-12-25
   `test_sprite_pack` symlink/changed-file failure that also fails on
   `setup/replay-data`. Public repository index audit run after staging.
   See [[Replay Decision Scenarios]] and [[Decision Coverage Audit]].
+
+## December 30 — Electroweb reserve immunity and unknown-ability wording
+
+- Independent review found that a previously observed Lightning Rod Raichu
+  could switch back in and take 15–36 Electroweb damage in the neutral
+  scenario, because eligibility checked only current targets. Electroweb now
+  withholds when a known eligible reserve has Lightning Rod, Motor Drive,
+  Volt Absorb or Electromorphosis, or an uncertain ability report. Unknown
+  abilities stay a neutral assumption and are not inferred.
+- Replay assumptions no longer claim that unknown target abilities are
+  withheld. Publicly unknown abilities are treated as absent under the
+  neutral no-item/no-ability model; that is not confirmed absence or legality.
+- The producer regression failed before the fix (`conditional` Electroweb
+  with a Raichu reserve) and passed after. HTTP upload and closed audit
+  prefix checks cover the reserve case. 320/320 JavaScript tests passed.
+  This workspace still sees the pre-existing sprite symlink test failure;
+  independent exact-head QA reported all five sprite tests passing.
+- Historical/private data, prospective holdout, private models, credentials
+  and paid services were not accessed. Mixed builds and sensitivity remain
+  withheld.

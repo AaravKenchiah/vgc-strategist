@@ -178,10 +178,15 @@ Guard, interruption and exact-speed ordering rules as Icy Wind. Known Sheer
 Force, Flower Veil, Clear Body-style prevention, Contrary, Defiant,
 Competitive, Shield Dust, Covert Cloak and related items still withhold the
 candidate. Electroweb additionally withholds known Lightning Rod, Motor
-Drive, Volt Absorb or Electromorphosis, because those abilities change
-Electric immunity, redirection, healing, Speed or Charge. Wind Rider and
-Wind Power are not applied, because Electroweb is not a wind move. Zero
-damage from immunity, miss or protection does not drop Speed. Imported-build
-pairs and standalone opponent sensitivity remain excluded. Snarl remains
-unsupported because a guaranteed Sp. Atk drop would change later damage.
-This is not reconstructed move legality, a ranking or a probability.
+Drive, Volt Absorb or Electromorphosis on a current opposing target **or a
+known eligible previously observed reserve**, because those abilities change
+Electric immunity, redirection, healing, Speed or Charge and a switch can
+bring that reserve onto the evaluated board. Uncertain ability reports are
+withheld. Publicly unknown abilities are treated as absent under the neutral
+no-item/no-ability assumption; that is not confirmed absence or reconstructed
+legality. Wind Rider and Wind Power are not applied, because Electroweb is
+not a wind move. Zero damage from immunity, miss or protection does not drop
+Speed. Imported-build pairs and standalone opponent sensitivity remain
+excluded. Snarl remains unsupported because a guaranteed Sp. Atk drop would
+change later damage. This is not reconstructed move legality, a ranking or a
+probability.

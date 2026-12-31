@@ -617,7 +617,10 @@ selected-profile inclusion per integrated physical turn. Synthetic actual
 HTTP/Node/parser/audit tests verify two offered and included turns, miss
 values before fixed Gravity and none afterward, Lightning Rod withholding,
 Competitive withholding, mixed-build and sensitivity exclusion, and
-raw-prefix equality. Separate Node tests compare pinned rolls, including
-Ground-type zero-damage immunity. Snarl remains outside the allowlist.
-Historical/private checkpoints were not accessed; historical paired coverage
-was not remeasured.
+raw-prefix equality. A synthetic producer regression also withholds
+Electroweb when a previously observed Lightning Rod, Motor Drive, Volt
+Absorb or Electromorphosis reserve can switch in, while a publicly unknown
+ability remains a neutral conditional scenario. Separate Node tests compare
+pinned rolls, including Ground-type zero-damage immunity. Snarl remains
+outside the allowlist. Historical/private checkpoints were not accessed;
+historical paired coverage was not remeasured.

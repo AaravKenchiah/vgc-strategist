@@ -633,6 +633,44 @@ class MechanicsTests(unittest.TestCase):
             self.assertEqual(too_fast["tracked_conditional_turns:electroweb"], 2)
             self.assertEqual(too_fast["tracked_joint_included_turns:electroweb"], 1)
             self.assertEqual(too_fast["joint_unavailable:unsupported_speed_stage_range"], 1)
+            reserve_first = [("Jolteon", "static", "electroweb,protect"), ("Rillaboom", "grassysurge", "protect"),
+                             ("Garchomp", "roughskin", "dragonclaw"), ("Rotom-Wash", "levitate", "hydropump"),
+                             ("Gardevoir", "trace", "moonblast"), ("Talonflame", "flamebody", "protect")]
+            reserve_second = [("Raichu", "lightningrod", "protect"), ("Milotic", "marvelscale", "protect"),
+                              ("Gengar", "cursedbody", "shadowball"), ("Scizor", "technician", "bulletpunch"),
+                              ("Dragonite", "innerfocus", "dragonclaw"), ("Umbreon", "synchronize", "foulplay")]
+            reserve_log = LOG.split("|turn|1\n")[0].replace("Incineroar", "Jolteon").replace("Arcanine", "Raichu").replace(
+                "|100/100\n", "|10/100\n").replace(
+                "|start\n", "|showteam|p1|" + sheet(reserve_first) + "\n|showteam|p2|" + sheet(reserve_second) + "\n|start\n")
+            reserve_log += """|turn|1
+|switch|p2a: Gengar|Gengar, L50|10/100
+|move|p1b: Rillaboom|Protect|p1b: Rillaboom
+|-singleturn|p1b: Rillaboom|Protect
+|move|p2b: Milotic|Protect|p2b: Milotic
+|-singleturn|p2b: Milotic|Protect
+|move|p1a: Jolteon|Electroweb|p2a: Gengar|[spread] p2a,p2b
+|-damage|p2a: Gengar|5/100
+|-unboost|p2a: Gengar|spe|1
+|-activate|p2b: Milotic|move: Protect
+|turn|2
+|move|p1a: Jolteon|Electroweb|p2a: Gengar|[spread] p2a,p2b
+|win|Example One
+"""
+            c.request("POST", "/api/review", json.dumps({"format": "log", "content": reserve_log, "side": "p1"}),
+                      {"Content-Type": "application/json"})
+            reserve_response = c.getresponse()
+            self.assertEqual(reserve_response.status, 200)
+            reserve_result = json.loads(reserve_response.read())
+            turn2 = reserve_result["turns"][1]["mechanics"]
+            offered = next(a for a in turn2["action_evidence"]["actors"][0]["actions"] if a["move"] == "Electroweb")
+            self.assertNotEqual(offered["status"], "conditional")
+            self.assertNotIn("electroweb_included", turn2["joint_scenarios"].get("enumeration") or {})
+            reserve_counts = Counter()
+            audit_one(reserve_log, reserve_counts)
+            self.assertEqual(reserve_counts["tracked_conditional_turns:electroweb"], 0)
+            self.assertGreaterEqual(reserve_counts["tracked_unsupported_turns:electroweb"], 1)
+            self.assertEqual(reserve_counts["tracked_joint_included_turns:electroweb"], 0)
+            self.assertEqual(reserve_counts["prefix_checks_mismatch"], 0)
         finally:
             c.close()
             server.shutdown()

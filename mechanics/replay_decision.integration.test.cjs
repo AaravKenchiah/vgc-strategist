@@ -374,6 +374,71 @@ test("Electroweb conditional spread evidence is suffix-invariant and Electric im
   assert.equal(rider.action_evidence.actors[0].actions.find(a=>a.move==="Electroweb")?.status,"conditional");
 });
 
+test("Electroweb withholds known eligible Electric-immune reserves and treats unknown abilities as neutral",()=>{
+  const board1={p1a:mon("Jolteon","Static"),p1b:mon("Rillaboom","Grassy Surge"),
+    p2a:mon("Raichu","Lightning Rod"),p2b:mon("Arcanine","Intimidate")};
+  const board2={...board1,p2a:mon("Milotic","Marvel Scale")};
+  board1.p1a.hp_fraction=board1.p1b.hp_fraction=board1.p2a.hp_fraction=board1.p2b.hp_fraction=.1;
+  board2.p1a.hp_fraction=board2.p1b.hp_fraction=board2.p2a.hp_fraction=board2.p2b.hp_fraction=.1;
+  const sheets={
+    p1:[{species:"Jolteon",ability:"Static",item:"",moves:["Electroweb","Protect"]},
+      {species:"Rillaboom",ability:"Grassy Surge",item:"",moves:["Protect"]}],
+    p2:[{species:"Raichu",ability:"Lightning Rod",item:"",moves:["Protect"]},
+      {species:"Milotic",ability:"Marvel Scale",item:"",moves:["Protect"]},
+      {species:"Arcanine",ability:"Intimidate",item:"",moves:["Protect"]}]
+  };
+  const turn=(n,start,events=[])=>({turn:n,start,start_context:context,events});
+  const switched=[{kind:"entry",slot:"p2a",species:"Milotic",hp_fraction:.1,forced_drag:false}];
+  const prefix=analyze({perspective:"p1",sheets,turns:[turn(1,board1,switched),turn(2,board2)]});
+  const suffix=analyze({perspective:"p1",sheets,turns:[turn(1,board1,switched),
+    turn(2,board2,[move("p2b","Arcanine","Flamethrower","p1a")]),turn(3,board2)]});
+  const r=prefix[1];
+  assert.ok(r.action_evidence.actors.find(a=>a.slot==="p2a").actions.some(a=>a.kind==="switch"&&a.entrant_species==="Raichu"&&a.status==="conditional"));
+  const web=r.action_evidence.actors.find(a=>a.slot==="p1a").actions.find(a=>a.move==="Electroweb");
+  assert.ok(web);assert.notEqual(web.status,"conditional",web.reasons?.join(","));
+  assert.match(web.reasons.join(" "),/reserve|Lightning Rod|Electric/i);
+  assert.equal(r.joint_scenarios.enumeration?.electroweb_included,undefined);
+  if(r.joint_scenarios.available){
+    for(const choice of r.joint_scenarios.choices){
+      if(!choice.your_actions.some(a=>a.move==="Electroweb"))continue;
+      for(const resp of choice.responses){
+        for(const row of resp.resolved_attacks.filter(a=>a.slot==="p1a"&&String(a.recipient_id).includes("raichu")))
+          assert.ok(row.damage_outcomes.every(n=>n===0),"Lightning Rod reserve must not take Electroweb damage");
+      }
+    }
+  }
+  for(const key of ["action_evidence","joint_scenarios","opponent_build_sensitivity"])
+    assert.deepEqual(prefix[1][key],suffix[1][key]);
+  for(const [species,ability] of [["Emolga","Motor Drive"],["Jolteon","Volt Absorb"],["Bellibolt","Electromorphosis"]]){
+    const start1={...board1,p2a:mon(species,ability)};
+    const reserveSheets={...sheets,p2:[{species,ability,item:"",moves:["Protect"]},
+      {species:"Milotic",ability:"Marvel Scale",item:"",moves:["Protect"]},
+      {species:"Arcanine",ability:"Intimidate",item:"",moves:["Protect"]}]};
+    const got=analyze({perspective:"p1",sheets:reserveSheets,turns:[
+      turn(1,start1,switched),turn(2,board2)]})[1];
+    const offered=got.action_evidence.actors.find(a=>a.slot==="p1a").actions.find(a=>a.move==="Electroweb");
+    assert.ok(offered);assert.notEqual(offered.status,"conditional",ability);
+    assert.equal(got.joint_scenarios.enumeration?.electroweb_included,undefined);
+  }
+  const unknownBoard={p1a:mon("Jolteon","Static"),p1b:mon("Rillaboom","Grassy Surge"),
+    p2a:{...mon("Milotic","Marvel Scale"),observed:{ability:null,item:"",item_lost_this_entry:false,ability_uncertain:false,entry_turn:1}},
+    p2b:mon("Arcanine","Intimidate")};
+  unknownBoard.p1a.hp_fraction=unknownBoard.p1b.hp_fraction=unknownBoard.p2a.hp_fraction=unknownBoard.p2b.hp_fraction=.1;
+  const unknownSheets={p1:sheets.p1,p2:[{species:"Milotic",item:"",moves:["Protect"]},
+    {species:"Arcanine",ability:"Intimidate",item:"",moves:["Protect"]}]};
+  const unknown=analyze({perspective:"p1",sheets:unknownSheets,turns:[turn(1,unknownBoard)]})[0];
+  const unknownWeb=unknown.action_evidence.actors.find(a=>a.slot==="p1a").actions.find(a=>a.move==="Electroweb");
+  assert.equal(unknownWeb?.status,"conditional",unknownWeb?.reasons?.join(","));
+  assert.equal(unknown.joint_scenarios.enumeration?.electroweb_included,true);
+  const unknownReserveSheets={...sheets,p2:[{species:"Raichu",item:"",moves:["Protect"]},
+    {species:"Milotic",ability:"Marvel Scale",item:"",moves:["Protect"]},
+    {species:"Arcanine",ability:"Intimidate",item:"",moves:["Protect"]}]};
+  const unknownReserveStart={...board1,p2a:{...mon("Raichu","Lightning Rod"),observed:{ability:null,item:"",item_lost_this_entry:false,ability_uncertain:false,entry_turn:1}}};
+  const unknownReserve=analyze({perspective:"p1",sheets:unknownReserveSheets,turns:[
+    turn(1,unknownReserveStart,switched),turn(2,board2)]})[1];
+  assert.equal(unknownReserve.action_evidence.actors.find(a=>a.slot==="p1a").actions.find(a=>a.move==="Electroweb")?.status,"conditional");
+});
+
 test("Freeze-Dry enters from earlier move evidence only and preserves independent sensitivity boundary",()=>{
   const board={p1a:mon("Ninetales-Alola","Snow Warning"),p2a:mon("Pelipper","Drizzle")};
   const known={p1:[{species:"Ninetales-Alola",moves:["Protect"]}],p2:[{species:"Pelipper",moves:["Protect"]}]};

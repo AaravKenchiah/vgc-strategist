@@ -519,5 +519,7 @@ not simulate.
 
 **Tradeoff:** Mixed imported builds, standalone sensitivity, item/ability
 interactions and later-turn Speed stages remain withheld. Electric
-immunities and Charge are refused rather than modeled. See
+immunities and Charge are refused rather than modeled, including on known
+eligible reserves that a hypothetical switch could expose. Publicly unknown
+abilities stay a neutral assumption, not inferred identities. See
 [[Replay Decision Scenarios]].

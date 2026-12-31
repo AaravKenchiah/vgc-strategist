@@ -126,7 +126,9 @@ are broader catalog support, dynamic imported-build mechanics, actual
 legal-action reconstruction and browser/device validation.
 
 **December 30 Electroweb:** Neutral Electroweb is now a Speed-drop spread
-candidate beside Icy Wind. Snarl remains excluded. Synthetic tests cover
-calculator rolls, Ground immunity, Electric-ability withholding, mixed-build
-exclusion and prefix invariance. Historical coverage was not remeasured.
+candidate beside Icy Wind. Snarl remains excluded. Known Electric immunities
+on current targets or eligible reserves are withheld; publicly unknown
+abilities stay a neutral assumption. Synthetic tests cover calculator rolls,
+Ground immunity, reserve Lightning Rod withholding, mixed-build exclusion
+and prefix invariance. Historical coverage was not remeasured.
 See [[Replay Decision Scenarios]] and [[Decision Coverage Audit]].
