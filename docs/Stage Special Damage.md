@@ -55,11 +55,29 @@ neutral and empty-field confirmations, and two plain records named
 slot still needs a different ID. The frozen table snapshots those values.
 The synthetic on-hit fixture checks the prefix turn before applying rolls.
 
-The joint simulator normalizes roster IDs, slots and Speed stages but
-does not retain canonical forms or live Special stages. Its supplied
-damage sets also distinguish misses and Helping Hand. Runtime integration
-needs those inputs for the actual post-switch occupants and separate
-handling of hit, miss and Protect. The fixture tests a conditional hit only.
+## Neutral opening evidence
+
+The mechanics timeline marks only an uninterrupted first deployment of
+four active slots. Before turn one it allows plain initial switches,
+timestamps, separators and tracked boost, unboost or setboost events.
+Repeated entries, form changes, swaps, unsupported events and later turns
+leave the marker absent. Initial stages come from the timeline's switch
+state. Missing or invalid Special stages in the snapshot are refused.
+
+For a marked opening the action producer requires six distinct canonical
+preview entries per side, an exact form match and no Illusion ambiguity.
+The neutral joint normalizer retains a frozen internal `opening` by slot
+with side-local preview index, species/form, SpA and SpD. Its identity is
+local to one decision. Single-use object bindings tie it to the original
+turn, occupants, evidence and scenario. A copied scenario cannot carry it.
+The Python producer is trusted to supply the timeline. The JSON marker
+alone cannot authenticate an external log.
+
+Missing evidence leaves `opening` null without changing scenario results.
+This snapshot only describes turn start. Extending it to damage resolution
+would require tracking live occupants and forms across switches and
+rechecking stages, hit, miss, Protect and Helping Hand at execution.
+The damage table remains unwired.
 
 ## Stale versus current example
 

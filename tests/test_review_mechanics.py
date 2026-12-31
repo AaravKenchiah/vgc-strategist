@@ -1561,6 +1561,26 @@ class MechanicsContextTests(unittest.TestCase):
             t.feed(line)
         return t
 
+    def test_uninterrupted_opening_is_prefix_only(self):
+        for change in (None, "|switch|p1a: New|Dragonite, L50|100/100",
+                       "|-formechange|p2a: Opp|Salamence-Mega", "|swap|p1a: A|1",
+                       "|-transform|p1a: A|p2a: Opp", "|-boost|p1a: A|unknown|1"):
+            t = self.timeline()
+            t.feed("|switch|p2b: Fourth|Talonflame, L50|100/100")
+            t.feed("|-unboost|p1a: A|spa|2")
+            t.feed("|-boost|p2a: Opp|spd|3")
+            if change:
+                t.feed(change)
+            t.feed("|turn|1")
+            self.assertEqual(t.turn["start_context"].get("uninterrupted_opening"), True if not change else None)
+            t.feed("|switch|p1a: New|Dragonite, L50|100/100")
+            t.feed("|turn|2")
+            self.assertNotIn("uninterrupted_opening", t.turn["start_context"])
+            if not change:
+                self.assertTrue(t.turns[0]["start_context"]["uninterrupted_opening"])
+                self.assertEqual(t.turns[0]["start"]["p1a"]["boosts"]["spa"], -2)
+                self.assertEqual(t.turns[0]["start"]["p2a"]["boosts"]["spd"], 3)
+
     def test_exact_scoped_field_side_and_weather_lifetimes(self):
         t = self.timeline()
         t.feed("|-fieldstart|move: Trick Room")

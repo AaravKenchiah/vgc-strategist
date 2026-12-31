@@ -1034,3 +1034,23 @@ updated: 2026-12-31
 - Runtime wiring remains pending. The normalized joint roster lacks forms
   and current Special stages. See [[Stage Special Damage]]. No live or
   historical validation was attempted. Next step is independent review.
+
+## Preserve the neutral opening at joint normalization
+
+- The mechanics timeline initially failed the new opening test with a
+  missing marker. It now marks only uninterrupted four-slot deployments
+  at turn one. Each actor must match one canonical preview position.
+  Action evidence and the normalized scenario share a single-use binding.
+  Swaps, replacement entries, ambiguous forms and later turns withhold it.
+- The public demo with synthetic sheets and opening stage changes passed
+  through `attach_mechanics` and the Node review entry point. Normalization
+  retained Incineroar SpA −2 and Arcanine SpD +3. Later turns had no
+  opening snapshot. Removing the marker gave identical calculator output.
+- 360 JavaScript tests passed, including current/future prefix isolation
+  and foreign-battle, replacement, Illusion and malformed-stage controls.
+  No damage consumer uses this evidence. Stable post-entry tracking is
+  still required before runtime use. See [[Stage Special Damage]].
+- With mechanics enabled, the first Python run saw a 503 instead of 200
+  in the mocked staging recovery test. It passed in isolation and on the
+  full rerun (244 passed, 15 optional PostgreSQL, ML, AWS/Arrow and Spark
+  skips). No staging code changed. Independent review pending.

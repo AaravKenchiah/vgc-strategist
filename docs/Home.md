@@ -168,7 +168,6 @@ check, not an FPS claim. See [[UI Design]] and [[Browser Smoke]].
 
 **Stage-indexed special damage** — Isolated neutral tables for Aura Sphere
 and Dragon Pulse use exact current Sp. Atk and Sp. Def stages.
-Lookup checks the branded table against the current move, turn, roster IDs, slots and forms. Replay decisions,
-mixed builds and public ranking still use the existing pre-turn rolls.
+Lookup checks the branded table against the current move, turn, roster IDs, slots and forms. Neutral joint normalization preserves verified opening forms and Special stages internally. Replay decisions, mixed builds and public ranking still use the existing pre-turn rolls.
 Snarl remains unsupported. Historical coverage was not remeasured.
 See [[Stage Special Damage]].

@@ -919,3 +919,89 @@ test("Freeze-Dry enters from earlier move evidence only and preserves independen
   for(const key of ["action_evidence","joint_scenarios","opponent_build_sensitivity"])assert.deepEqual(prefix[1][key],suffix[1][key]);
   assert.ok(prefix[1].choices[0].options.find(o=>o.name==="Freeze-Dry").targets.every(a=>a.damage===null));
 });
+
+const openingSheets=Object.fromEntries(["p1","p2"].map(side=>[side,
+  [...sheets[side],...["Gengar","Pikachu","Lucario","Sylveon"].map(species=>({species,moves:[]}))]]));
+const openingInput=turns=>({perspective:"p1",sheets:openingSheets,turns});
+test("neutral normalization preserves only the producer's current opening",()=>{
+  const opening=require("./neutral_opening.cjs");
+  const original=opening.normalizeOpening,seen=[];
+  const spy=require("node:test").mock.method(opening,"normalizeOpening",(...args)=>{
+    const result=original(...args);
+    seen.push(result);
+    return result;
+  });
+  try{
+    const first=structuredClone(t(1));
+    first.start_context.mechanics_context_complete=true;
+    first.start_context.uninterrupted_opening=true;
+    first.start.p1a.boosts.spa=-2;
+    first.start.p2a.boosts.spd=3;
+    const before=analyze(openingInput([first]))[0].joint_scenarios;
+    assert.ok(before.available,before.reason);
+    assert.deepEqual(seen[0].p1a,{slot:"p1a",preview_index:0,species:"Salamence",spa:-2,spd:0});
+    assert.equal(seen[0].p2a.spd,3);
+    assert.ok(Object.isFrozen(seen[0])&&Object.isFrozen(seen[0].p1a));
+    const suffix=structuredClone(first);
+    suffix.events=[{kind:"entry",slot:"p1a",species:"Salamence",hp_fraction:1}];
+    const later=structuredClone(first);later.turn=2;
+    assert.deepEqual(analyze(openingInput([suffix,later]))[0].joint_scenarios,before);
+    assert.deepEqual(seen[1],seen[0]);
+    assert.notEqual(seen[1].p1a,seen[0].p1a);
+    assert.equal(seen[2],null);
+    const legacy=structuredClone(first);
+    delete legacy.start_context.uninterrupted_opening;
+    assert.deepEqual(analyze(openingInput([legacy]))[0].joint_scenarios,before);
+    assert.equal(seen.at(-1),null);
+  }finally{spy.mock.restore();}
+});
+
+test("opening evidence cannot follow a clone, replacement, form change or unknown stage",()=>{
+  const {buildActionEvidence}=require("./action_evidence.cjs");
+  const {bindOpening,normalizeOpening}=require("./neutral_opening.cjs");
+  const roster=Object.entries(start).map(([slot,m])=>({slot,id:slot,side:slot.slice(0,2),species:m.species}));
+  const make=()=>{
+    const turn=structuredClone(t(1));
+    Object.assign(turn.start_context,{uninterrupted_opening:true,mechanics_context_complete:true});
+    return turn;
+  };
+  const consume=(turn,evidence)=>{
+    const scenario={roster};
+    bindOpening(scenario,turn,evidence);
+    const result=normalizeOpening(roster,scenario);
+    assert.equal(normalizeOpening(roster,scenario),null);
+    return result;
+  };
+  const produce=turn=>buildActionEvidence(turn,openingSheets,new Map(),"p1");
+  const first=make(),proof=produce(first);
+  assert.equal(consume(make(),proof),null);
+  assert.equal(consume(first,structuredClone(proof)),null);
+  assert.ok(consume(first,proof));
+  assert.equal(consume(first,proof),null);
+  for(const change of [
+    turn=>turn.start.p1a=structuredClone(turn.start.p1a),
+    turn=>turn.start.p1a.species="Salamence-Mega",
+    turn=>turn.start.p1a.boosts.spd=1,
+    turn=>turn.turn=2
+  ]){
+    const turn=make(),evidence=produce(turn);
+    change(turn);
+    assert.equal(consume(turn,evidence),null);
+  }
+  for(const spa of [undefined,null,7,-7,1.5,"0"]){
+    const turn=make();
+    turn.start.p1a.boosts.spa=spa;
+    assert.equal(consume(turn,produce(turn)),null);
+  }
+  for(const change of [
+    team=>team.p1[5]=team.p1[0],
+    team=>team.p1.pop(),
+    team=>team.p1[5].species="Zoroark",
+    team=>team.p2[1].ability="Illusion",
+    team=>team.p1[0].species="Salamence-Mega"
+  ]){
+    const turn=make(),ambiguous=structuredClone(openingSheets);
+    change(ambiguous);
+    assert.equal(consume(turn,buildActionEvidence(turn,ambiguous,new Map(),"p1")),null);
+  }
+});

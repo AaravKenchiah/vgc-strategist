@@ -121,6 +121,7 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [x] Add neutral Mud Shot as a single-target Speed-drop attack; keep Snarl and Low Sweep excluded.
 - [x] Add isolated neutral stage tables for Aura Sphere and Dragon Pulse, keep them unwired and keep Snarl excluded.
 - [x] Bind internal stage lookups to the expected neutral action, turn and active occupants.
+- [x] Preserve verified neutral opening occupants and Special stages internally during joint normalization.
 - [ ] Model other status/interruptions, dynamic imported-build modifiers and independently validated opponent build ranges.
 - [ ] Generate replay-validated legal paired moves, switches, targets and plausible opponent responses; separate bad luck from strategic mistakes in coaching.
 

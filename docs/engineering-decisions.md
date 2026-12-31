@@ -660,3 +660,13 @@ same neutral contract as the builder. Snapshot only primitive identities.
 This sacrifices reuse across turns and switches to catch stale bindings.
 Keep runtime integration pending the roster and stage inputs described in
 [[Stage Special Damage]].
+
+## Preserve opening evidence separately from simulated state
+
+An active ID in replay joint scenarios names a slot. It can refer to a
+different occupant after a switch. For an uninterrupted opening, preserve
+the observed form, preview position and exact Special stages separately
+on the normalized scenario. Bind the evidence once by object identity to
+avoid sharing records across battles with identical teams. Withhold later
+turns until stable entry tracking is available. This keeps the public
+roster and damage enumeration unchanged. See [[Stage Special Damage]].
