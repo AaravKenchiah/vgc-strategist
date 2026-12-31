@@ -2,7 +2,7 @@
 // Preturn evidence only, never a reconstructed legal action list or simulation.
 const {toID}=require("@smogon/calc");
 const {gen}=require("./review_catalog.cjs");
-const {JOINT_DIRECT,NEUTRAL_DIRECT,verifiedNeutralDirect,neutralWeatherBall,JOINT_SPREAD,NO_SECONDARY,SPREAD_NO_SECONDARY}=require("./replay_moves.cjs");
+const {JOINT_DIRECT,NEUTRAL_DIRECT,verifiedNeutralDirect,neutralWeatherBall,JOINT_SPREAD,NEUTRAL_SPEED_SPREAD,verifiedNeutralSpeedSpread,NO_SECONDARY,SPREAD_NO_SECONDARY}=require("./replay_moves.cjs");
 const {priorityDetail,priorityPrevention}=require("./priority.cjs");
 
 const MODE="preturn-conditional-evidence";
@@ -16,7 +16,7 @@ const ASSUMPTIONS=Object.freeze([
   "No candidate is certified legal. Unknown PP, move locks, effects, trapping, random action failure and hidden battle state are not reconstructed.",
   "Unknown items and abilities are explicitly treated as absent or neutral in a hypothetical scenario, not as confirmed absent. Known and suspected restrictions are withheld.",
   "Previously revealed reserves require a prior observed entry and subsequent living switch-out with stable identity. Preview-only members are not assumed brought.",
-  "Only the fixed-hit single-target and opponent-only spread attack allowlists (optional secondary effects conditioned on not triggering) and Protect are enumerated, plus neutral direct Feint, conditional Helping Hand for a living partner, ordinary-priority Scary Face and Tailwind and base-priority Wide Guard/Quick Guard for its own side, and Fake Out for a living opening actor or narrowly proven prior switch-in; other moves are not modeled. Switch evidence may support a separate neutral scenario, not a reconstructed legal action.",
+  "Only the fixed-hit single-target and opponent-only spread attack allowlists (optional secondary effects conditioned on not triggering) and Protect are enumerated, plus neutral Icy Wind with a guaranteed Speed drop on a positive surviving hit, neutral direct Feint, conditional Helping Hand for a living partner, ordinary-priority Scary Face and Tailwind and base-priority Wide Guard/Quick Guard for its own side, and Fake Out for a living opening actor or narrowly proven prior switch-in; other moves are not modeled. Switch evidence may support a separate neutral scenario, not a reconstructed legal action.",
   "The current turn's events, later turns and the completed battle outcome are not consulted."
 ]);
 const id=x=>typeof x==="string"?toID(x):"";
@@ -204,6 +204,21 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
   const actors=[];
   for(const a of evidence){
     const {slot,mon,state}=a,side=slot.slice(0,2),key=identity(side,mon.species),opposing=evidence.filter(x=>!x.slot.startsWith(side));
+    // Flower Veil protects its side's Grass targets against stat drops, not
+    // just the bearer. See https://www.smogon.com/dex/champions/pokemon/florges/.
+    // Do not infer unobserved abilities or preview-only reserve participation.
+    // A known Grass reserve in the earlier stable roster can enter a different
+    // slot while the known living protector remains active; such a profile is
+    // conservatively omitted even when the current target is not Grass.
+    const protectors=opposing.filter(x=>knownLiving(x.mon)&&id(x.state.ability)==="flowerveil"&&x.state.ability_source!=="uncertain");
+    const other=side==="p1"?"p2":"p1",opponentStableSeen=[...history.roster.keys()].filter(k=>k.startsWith(other+":")&&!history.unstable.has(k)).length;
+    const possibleGrassReserve=protectors.length>0&&history.completePrefix&&opponentStableSeen<=4&&!history.unsafeSides.has(other)&&
+      [...history.roster].some(([rkey,r])=>rkey.startsWith(other+":")&&!activeIds.has(rkey)&&!history.unstable.has(rkey)&&
+        r.benched&&knownLiving(r)&&gen.species.get(id(r.species))?.types?.includes("Grass")&&
+        (!members(sheets,other).length||uniqueMember(sheets,other,r.species)));
+    const flowerVeilMayProtect=target=>protectors.length>0&&
+      (!Array.isArray(target.dex?.types)||target.dex.types.includes("Grass")||
+       possibleGrassReserve&&protectors.some(p=>p.slot!==target.slot));
     const seen=history.moves.get(key)||new Map(),record=history.roster.get(key);
     const ambiguous=history.unstable.has(key)||evidence.filter(x=>x.slot.startsWith(side)&&id(x.mon.species)===id(mon.species)).length!==1||
       members(sheets,side).filter(x=>id(x?.species)===id(mon.species)).length>1;
@@ -239,9 +254,9 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
     if(state.ability==null)general.push("Unknown ability is treated as neutral for this hypothetical scenario.");
     const offered=[...known.entries()].slice(0,LIMITS.moves_per_actor);
     for(const [mid,k] of offered){
-      const md=gen.moves.get(mid),protect=mid==="protect",spread=JOINT_SPREAD.has(mid),fakeOut=mid==="fakeout",feint=mid==="feint",helpingHand=mid==="helpinghand",tailwind=mid==="tailwind",scary=mid==="scaryface",wideGuard=mid==="wideguard",quickGuard=mid==="quickguard",sideGuard=wideGuard||quickGuard;
+      const md=gen.moves.get(mid),protect=mid==="protect",icy=NEUTRAL_SPEED_SPREAD.has(mid),spread=JOINT_SPREAD.has(mid)||icy,fakeOut=mid==="fakeout",feint=mid==="feint",helpingHand=mid==="helpinghand",tailwind=mid==="tailwind",scary=mid==="scaryface",wideGuard=mid==="wideguard",quickGuard=mid==="quickguard",sideGuard=wideGuard||quickGuard;
       if(!protect&&!JOINT_DIRECT.has(mid)&&!NEUTRAL_DIRECT.has(mid)&&!spread&&!fakeOut&&!feint&&!helpingHand&&!tailwind&&!scary&&!sideGuard){
-        unsupported_moves.push({move:k.name,source:k.source,reason:"Outside the fixed-hit direct-attack/Protect/Feint/Helping Hand/Tailwind/Scary Face/Wide Guard/Quick Guard allowlist."});continue;
+        unsupported_moves.push({move:k.name,source:k.source,reason:"Outside the fixed-hit direct-attack/Protect/Feint/Helping Hand/Tailwind/Scary Face/Icy Wind/Wide Guard/Quick Guard allowlist."});continue;
       }
       const allies=helpingHand?evidence.filter(x=>x.slot!==slot&&x.slot.startsWith(side)&&knownLiving(x.mon)):[];
       if(helpingHand&&(!knownLiving(mon)||allies.length!==1)){
@@ -268,6 +283,11 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
       if(mid==="weatherball"&&!weatherBall)reasons.push("Weather Ball requires a verified pre-turn ordinary Champions weather state.");
       if(feint&&(md?.breaksProtect!==true||detail.base!==2||detail.effective!==2))
         reasons.push("Neutral Feint requires verified protection-breaking priority +2.");
+      if(icy&&(!verifiedNeutralSpeedSpread(md)||detail.base!==0||detail.effective!==0))
+        reasons.push("Neutral Icy Wind requires pinned spread damage metadata and ordinary priority.");
+      if(icy&&(!knownLiving(mon)||!Number.isInteger(mon.boosts?.spe)||Math.abs(mon.boosts.spe)>6||mon.boosts?.accuracy!==0))
+        reasons.push("Icy Wind requires living actor, known Speed stage and zero accuracy stage.");
+      if(icy&&ownAbility==="sheerforce")reasons.push("Icy Wind user secondary-effect suppression is not simulated.");
       if(scary&&(!md||md.category!=="Status"||md.type!=="Normal"||md.basePower!==0||detail.base!==0||detail.effective!==0))
         reasons.push("Neutral Scary Face requires pinned status metadata and ordinary priority.");
       if(scary&&(!knownLiving(mon)||!Number.isInteger(mon.boosts?.spe)||Math.abs(mon.boosts.spe)>6||mon.boosts?.accuracy!==0))
@@ -307,13 +327,23 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
         const local=[...reasons];let definitelyBlocked=blocked;
         if(md?.target!=="allAdjacentFoes")local.push("Pinned targeting differs from the opponent-only spread allowlist.");
         if(!contextIncomplete)for(const target of opposing){
+          if(icy&&(!knownLiving(target.mon)||!Number.isInteger(target.mon.boosts?.spe)||Math.abs(target.mon.boosts.spe)>6||target.mon.boosts?.evasion!==0))
+            local.push("Icy Wind requires living targets, known Speed stages and zero evasion stages.");
+          if(icy&&flowerVeilMayProtect(target))
+            local.push("Known opposing Flower Veil may protect a Grass target or previously observed Grass switch recipient; Speed drop is withheld.");
+          if(icy&&(target.state?.ability_source==="uncertain"||target.state?.item_source==="uncertain"||
+            ["clearbody","whitesmoke","fullmetalbody","mirrorarmor","contrary","simple","defiant","competitive","shielddust","windrider","windpower"].includes(id(target.state?.ability))||
+            ["clearamulet","whiteherb","ejectpack","covertcloak"].includes(id(target.state?.item))))
+            local.push("Icy Wind target stat-drop prevention, immunity, reflection or triggered effects are not simulated.");
           const prevention=priorityPrevention(md,detail,a,target,context,evidence,true);
           if(prevention.status==="blocked"){definitelyBlocked=true;local.push(...prevention.reasons);}
           else if(prevention.status==="uncertain")local.push(...prevention.reasons);
         }
         if(opposing.length)actions.push({kind:"attack",move:md?.name||k.name,target_slots:opposing.map(t=>t.slot).sort(),source:k.source,
+          ...(icy&&detail.effective===0?{conditional_priority:0}:{}),
           status:contextIncomplete?"unsupported":definitelyBlocked?"blocked":local.length?"unsupported":"conditional",
           reasons:local.concat(general,["Conditional opponent-only spread attack."],
+            icy?["Neutral Icy Wind: each positive hit on a surviving opposing recipient necessarily lowers Speed by one stage (minimum -6); miss/protection/no-damage outcomes do not drop Speed. No item/ability effect or branch odds are modeled."]:[],
             SPREAD_NO_SECONDARY.has(mid)?["Conditional no-secondary-effect branch; outcomes with a triggered effect are not evaluated."]:[])});
         continue;
       }
@@ -321,6 +351,8 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
         const local=[...reasons];let definitelyBlocked=blocked;
         if(scary&&(!knownLiving(target.mon)||!Number.isInteger(target.mon.boosts?.spe)||Math.abs(target.mon.boosts.spe)>6||target.mon.boosts?.evasion!==0))
           local.push("Scary Face requires living target, known Speed stage and zero evasion stage.");
+        if(scary&&flowerVeilMayProtect(target))
+          local.push("Known opposing Flower Veil may protect a Grass target or previously observed Grass switch recipient; Speed drop is withheld.");
         if(scary&&(target.state?.ability_source==="uncertain"||["goodasgold","magicbounce","clearbody","whitesmoke","fullmetalbody","mirrorarmor","contrary","simple","defiant","competitive"].includes(id(target.state?.ability))||["clearamulet","whiteherb","ejectpack"].includes(id(target.state?.item))))
           local.push("Scary Face target stat-drop prevention, reflection or triggered effects are not simulated.");
         if(helpingHand&&(target.state?.ability_source==="uncertain"||id(target.state?.ability)==="goodasgold"||

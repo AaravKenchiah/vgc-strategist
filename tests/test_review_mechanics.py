@@ -395,6 +395,100 @@ class MechanicsTests(unittest.TestCase):
             thread.join()
 
 
+    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
+    def test_http_icy_wind_spread_stage_miss_and_closed_audit(self):
+        from collections import Counter
+        from src.audit_replay_decisions import audit_one
+        first = [("Gengar", "cursedbody", "icywind,protect"), ("Rillaboom", "grassysurge", "protect"),
+                 ("Garchomp", "roughskin", "dragonclaw"), ("Rotom-Wash", "levitate", "hydropump"),
+                 ("Gardevoir", "trace", "moonblast"), ("Talonflame", "flamebody", "protect")]
+        second = [("Arcanine", "intimidate", "flamethrower"), ("Milotic", "marvelscale", "protect"),
+                  ("Gengar", "cursedbody", "shadowball"), ("Scizor", "technician", "bulletpunch"),
+                  ("Dragonite", "innerfocus", "dragonclaw"), ("Umbreon", "synchronize", "foulplay")]
+        def sheet(members):
+            return "]".join("|".join((species, "", "", ability, move, "", "", "", "", "", "50", ""))
+                            for species, ability, move in members)
+        log = LOG.split("|turn|1\n")[0].replace("Incineroar", "Gengar").replace("|100/100\n", "|10/100\n").replace(
+            "|start\n", "|showteam|p1|" + sheet(first) + "\n|showteam|p2|" + sheet(second) + "\n|start\n")
+        log += """|turn|1
+|move|p1b: Rillaboom|Protect|p1b: Rillaboom
+|-singleturn|p1b: Rillaboom|Protect
+|move|p2b: Milotic|Protect|p2b: Milotic
+|-singleturn|p2b: Milotic|Protect
+|move|p1a: Gengar|Icy Wind|p2a: Arcanine|[spread] p2a,p2b
+|-damage|p2a: Arcanine|5/100
+|-unboost|p2a: Arcanine|spe|1
+|-activate|p2b: Milotic|move: Protect
+|move|p2a: Arcanine|Flamethrower|p1b: Rillaboom
+|-activate|p1b: Rillaboom|move: Protect
+|-fieldstart|move: Gravity
+|turn|2
+|move|p1a: Gengar|Icy Wind|p2a: Arcanine|[spread] p2a,p2b
+|win|Example One
+"""
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler(None, mechanics=True))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        c = HTTPConnection("127.0.0.1", server.server_port, timeout=15)
+        try:
+            c.request("POST", "/api/review", json.dumps({"format": "log", "content": log, "side": "p1"}),
+                      {"Content-Type": "application/json"})
+            response = c.getresponse()
+            self.assertEqual(response.status, 200)
+            result = json.loads(response.read())
+            for index, turn in enumerate(result["turns"]):
+                joint = turn["mechanics"]["joint_scenarios"]
+                self.assertTrue(joint["available"], joint.get("reason"))
+                self.assertTrue(joint["enumeration"]["icy_wind_included"])
+                roster = {a["slot"]: a for a in joint["roster"]}
+                self.assertEqual(roster["p2a"]["speed_stage"], -1 if index else 0)
+                self.assertEqual(roster["p2b"]["speed_stage"], 0)
+                wind = next(choice for choice in joint["choices"] if any(a["move"] == "Icy Wind" for a in choice["your_actions"]))
+                for response in wind["responses"]:
+                    self.assertTrue(response["dynamic_order"])
+                    rows = [a for a in response["resolved_attacks"] if a["slot"] == "p1a"]
+                    self.assertEqual({a["target_slot"] for a in rows}, {"p2a", "p2b"})
+                    for row in rows:
+                        self.assertEqual(row["speed_stage_drop_on_positive_hit"], 1)
+                        rolls = row["damage_outcomes_by_living_target_count"]
+                        for count in ("1", "2"):
+                            self.assertEqual(0 in rolls[count], index == 0)
+            counts = Counter()
+            audit_one(log, counts)
+            self.assertEqual(counts["integrated_turns"], 2)
+            self.assertEqual(counts["tracked_conditional_turns:icy_wind"], 2)
+            self.assertEqual(counts["tracked_joint_included_turns:icy_wind"], 2)
+            self.assertEqual(counts["recorded_gravity_turns"], 1)
+            self.assertEqual(counts["prefix_checks_mismatch"], 0)
+            refused = Counter()
+            audit_one(log.replace("Milotic|||marvelscale", "Milotic|||competitive"), refused)
+            self.assertEqual(refused["tracked_conditional_turns:icy_wind"], 0)
+            self.assertEqual(refused["tracked_unsupported_turns:icy_wind"], 2)
+            self.assertEqual(refused["tracked_joint_included_turns:icy_wind"], 0)
+            flower = Counter()
+            flower_log = log.replace("Arcanine", "Rillaboom").replace(
+                "Rillaboom|||intimidate", "Rillaboom|||grassysurge").replace(
+                "Milotic", "Florges").replace("Florges|||marvelscale", "Florges|||flowerveil").replace(
+                "flamethrower", "energyball").replace("Flamethrower", "Energy Ball")
+            audit_one(flower_log, flower)
+            self.assertEqual(flower["tracked_conditional_turns:icy_wind"], 0)
+            self.assertEqual(flower["tracked_unsupported_turns:icy_wind"], 2)
+            self.assertEqual(flower["tracked_joint_included_turns:icy_wind"], 0)
+            self.assertGreater(flower["withheld_action_reason:unsupported_recorded_effect_context"], 0)
+            too_fast = Counter()
+            audit_one(log.replace("Arcanine", "Talonflame").replace(
+                "Talonflame|||intimidate", "Talonflame|||flamebody").replace(
+                "|-unboost|p2a: Talonflame|spe|1", "|-boost|p2a: Talonflame|spe|6"), too_fast)
+            self.assertEqual(too_fast["tracked_conditional_turns:icy_wind"], 2)
+            self.assertEqual(too_fast["tracked_joint_included_turns:icy_wind"], 1)
+            self.assertEqual(too_fast["joint_unavailable:unsupported_speed_stage_range"], 1)
+        finally:
+            c.close()
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+
 def demo_team():
     sets = [
         ("Incineroar @ Life Orb", "Intimidate", ["Fake Out", "Flare Blitz", "Protect", "Close Combat"]),

@@ -266,3 +266,72 @@ test("Scary Face enters only from earlier move evidence and does not consume suf
     assert.ok(r.action_evidence.actors[0].actions.filter(a=>a.move==="Scary Face").every(a=>a.status!=="conditional"));
   }
 });
+
+test("Icy Wind conditional spread evidence is suffix-invariant and explicit known effect conflicts are withheld",()=>{
+  const board={p1a:mon("Gengar","Cursed Body"),p1b:mon("Rillaboom","Grassy Surge"),
+    p2a:mon("Arcanine","Intimidate"),p2b:mon("Milotic","Marvel Scale")};
+  const known={p1:[{species:"Gengar",moves:["Protect"]},{species:"Rillaboom",moves:["Protect"]}],
+    p2:[{species:"Arcanine",moves:["Protect"]},{species:"Milotic",moves:["Protect"]}]};
+  const turn=(n,events=[],start=board)=>({turn:n,start,start_context:context,events});
+  const earlier=turn(1,[move("p1a","Gengar","Icy Wind","p2a")]);
+  const prefix=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2)]});
+  const suffix=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,[move("p2b","Milotic","Hydro Pump","p1a")]),turn(3)]});
+  assert.ok(!prefix[0].action_evidence.actors[0].actions.some(a=>a.move==="Icy Wind"));
+  const candidate=prefix[1].action_evidence.actors[0].actions.find(a=>a.move==="Icy Wind");
+  assert.equal(candidate?.status,"conditional",candidate?.reasons?.join(","));
+  assert.equal(candidate?.source,"earlier observed");assert.deepEqual(candidate.target_slots,["p2a","p2b"]);
+  assert.equal(prefix[1].joint_scenarios.available,true,prefix[1].joint_scenarios.reason);
+  assert.equal(prefix[1].joint_scenarios.enumeration.icy_wind_included,true);
+  for(const key of ["action_evidence","joint_scenarios","opponent_build_sensitivity"])
+    assert.deepEqual(prefix[1][key],suffix[1][key]);
+  for(const changed of [
+    {...board,p1a:mon("Gengar","Sheer Force")},
+    {...board,p1a:{...board.p1a,boosts:{...board.p1a.boosts,accuracy:-1}}},
+    {...board,p2b:mon("Milotic","Competitive")},
+    {...board,p2a:mon("Arcanine","Wind Rider")},
+    {...board,p2a:mon("Arcanine","Shield Dust")},
+    {...board,p2a:mon("Arcanine","Contrary")},
+    {...board,p2a:{...board.p2a,observed:{...board.p2a.observed,item:"Covert Cloak"}}},
+    {...board,p2a:{...board.p2a,observed:{...board.p2a.observed,item:"White Herb"}}},
+    {...board,p2a:{...board.p2a,boosts:{...board.p2a.boosts,evasion:1}}}
+  ]){
+    const r=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,[],changed)]})[1];
+    const offered=r.action_evidence.actors[0].actions.find(a=>a.move==="Icy Wind");
+    assert.ok(offered);assert.notEqual(offered.status,"conditional");
+    assert.equal(r.joint_scenarios.enumeration.icy_wind_included,undefined);
+  }
+});
+
+test("known Flower Veil withholds Grass Speed drops, including possible earlier-observed Grass reserve entrants",()=>{
+  const board={p1a:mon("Tyranitar","Sand Stream"),p2a:mon("Florges","Flower Veil"),p2b:mon("Rillaboom","Grassy Surge")};
+  board.p2a.hp_fraction=.1;board.p2b.hp_fraction=.1;
+  const known={p1:[{species:"Tyranitar",moves:["Icy Wind","Scary Face","Protect"]}],
+    p2:[{species:"Florges",moves:["Protect"]},{species:"Rillaboom",moves:["Protect"]},{species:"Arcanine",moves:["Protect"]}]};
+  const turn=(n,start=board,events=[])=>({turn:n,start,start_context:context,events});
+  const run=turns=>analyze({perspective:"p1",sheets:known,turns}).at(-1);
+  const candidate=(r,move,target)=>r.action_evidence.actors.find(a=>a.slot==="p1a").actions.find(a=>a.move===move&&(!target||a.target_slot===target));
+  const current=run([turn(1)]);
+  assert.equal(candidate(current,"Icy Wind").status,"unsupported");
+  assert.equal(candidate(current,"Scary Face","p2b").status,"unsupported");
+  assert.equal(candidate(current,"Scary Face","p2a").status,"conditional");
+  assert.match(candidate(current,"Icy Wind").reasons.join(" "),/Flower Veil/);
+  const nonGrass={...board,p2b:{...mon("Arcanine","Intimidate"),hp_fraction:.1}};
+  const safe=run([turn(1,nonGrass)]);
+  assert.equal(candidate(safe,"Icy Wind").status,"conditional");
+  assert.equal(candidate(safe,"Scary Face","p2b").status,"conditional");
+  const suppressed={...nonGrass,p1a:mon("Tyranitar","Sheer Force"),p2b:{...mon("Arcanine","Shield Dust"),hp_fraction:.1}};
+  const distinct=run([turn(1,suppressed)]);
+  assert.equal(candidate(distinct,"Icy Wind").status,"unsupported");
+  assert.equal(candidate(distinct,"Scary Face","p2b").status,"conditional");
+  const fainted={...board,p2a:{...board.p2a,fainted:true,hp_fraction:0}};
+  const afterFaint=run([turn(1,fainted)]);
+  assert.equal(candidate(afterFaint,"Icy Wind").status,"conditional");
+  assert.equal(candidate(afterFaint,"Scary Face","p2b").status,"conditional");
+  const entry={kind:"entry",slot:"p2b",species:"Arcanine",hp_fraction:.1,forced_drag:false};
+  const reserve=run([turn(1,board,[entry]),turn(2,nonGrass)]);
+  assert.ok(reserve.action_evidence.actors.find(a=>a.slot==="p2b").actions.some(a=>a.kind==="switch"&&a.entrant_species==="Rillaboom"&&a.status==="conditional"));
+  assert.equal(candidate(reserve,"Icy Wind").status,"unsupported");
+  assert.equal(candidate(reserve,"Scary Face","p2b").status,"unsupported");
+  assert.equal(candidate(reserve,"Scary Face","p2a").status,"conditional");
+  assert.equal(reserve.joint_scenarios.enumeration.icy_wind_included,undefined);
+});

@@ -623,7 +623,9 @@ function jointCoachExample(joint,own,t){
     (actions.some(a=>a?.kind==="support"&&a.move==="Quick Guard"&&supportSideTarget(a,own))?
     " Conditional Quick Guard shields its side from supported positive-priority attacks if it executes in time, not ordinary attacks.":"")+
     (actions.some(a=>a?.kind==="support"&&a.move==="Scary Face")?
-    " Conditional Scary Face may lower the unprotected opposing recipient’s Speed by two stages (minimum -6) and reorder remaining same-priority actions; no activation odds or later-turn effect is inferred.":"");
+    " Conditional Scary Face may lower the unprotected opposing recipient’s Speed by two stages (minimum -6) and reorder remaining same-priority actions; no activation odds or later-turn effect is inferred.":"")+
+    (actions.some(a=>a?.kind==="attack"&&a.conditional_speed_drop_on_positive_hit===1)?
+    " Conditional Icy Wind lowers each surviving hit recipient’s Speed by one stage (minimum -6); protected, missed or zero-damage recipients do not drop. Remaining order may change; execution and hit outcomes are not weighted.":"");
   const choices=(joint.choices||[]).map(c=>({choice:c,own:profile(c?.your_actions,own)})).filter(c=>c.own);
   function findComparison(pairs){
     let comparison=null;
@@ -1410,6 +1412,7 @@ function renderJointScenarios(t,requested=null){
         a.move==="Scary Face"?"Conditional opposing-target support; lowers Speed by two stages if executed on a living unprotected target (minimum -6), potentially changing remaining same-priority order":
         "Conditional allied support; activation and effect depend on the response");
       if(a.conditional_flinch===true)notes.push("Conditional "+(a.entry_scope==="recorded replacement"?"first-action-after-recorded-replacement":"opening-turn")+" flinch on positive damage before the target acts, assuming no flinch immunity");
+      if(a.conditional_speed_drop_on_positive_hit===1)notes.push("Conditional Icy Wind: each surviving unprotected recipient with positive damage loses one Speed stage; misses and zero damage do not drop Speed (minimum -6)");
       if(a.conditional_protection_break===true)notes.push("Conditional Feint: positive hit removes target Protect and target-side Quick/Wide Guard, not a partner's Protect");
       if(notes.length)item.append(el("p",notes.join(" · "),"hint"));
       list.append(item);
@@ -1473,7 +1476,7 @@ function renderJointScenarios(t,requested=null){
         for(const a of response.resolved_attacks||[]){
           const rolls=(a.damage_outcomes||[]).filter(Number.isFinite);
           const helped=(a.damage_outcomes_with_helping_hand||[]).filter(Number.isFinite);
-          list.append(el("li",a.slot.toUpperCase()+" → "+a.target_slot.toUpperCase()+" · recipient "+monLabel(a.recipient_id)+(rolls.length?" · included damage values "+jointRange({min:Math.min(...rolls),max:Math.max(...rolls)},"HP"):"")+(helped.length?" · conditional Helping Hand damage values "+jointRange({min:Math.min(...helped),max:Math.max(...helped)},"HP"):"")+(a.flinch_on_positive_hit===true?" · conditional flinch if a positive hit occurs before the target acts":"")+(a.protection_break_on_positive_hit===true?" · conditional protection removal only on a positive hit":"")));
+          list.append(el("li",a.slot.toUpperCase()+" → "+a.target_slot.toUpperCase()+" · recipient "+monLabel(a.recipient_id)+(rolls.length?" · included damage values "+jointRange({min:Math.min(...rolls),max:Math.max(...rolls)},"HP"):"")+(helped.length?" · conditional Helping Hand damage values "+jointRange({min:Math.min(...helped),max:Math.max(...helped)},"HP"):"")+(a.flinch_on_positive_hit===true?" · conditional flinch if a positive hit occurs before the target acts":"")+(a.protection_break_on_positive_hit===true?" · conditional protection removal only on a positive hit":"")+(a.speed_stage_drop_on_positive_hit===1?" · conditional Speed drop by one stage on a positive surviving hit, minimum -6":"")));
         }
         routing.append(list);rb.append(routing);
       }
