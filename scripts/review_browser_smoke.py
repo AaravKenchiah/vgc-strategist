@@ -203,9 +203,34 @@ def check_viewport(browser, width: int, height: int):
         # Complete all six recorded turns rather than jumping to the final
         # state; wait on application state, not a brittle fixed sleep.
         play = page.locator("#play-turns")
+        play.scroll_into_view_if_needed()
+        play_top = play.evaluate("el => el.getBoundingClientRect().top + scrollY")
+        board_height = page.locator(".board-panel").evaluate(
+            "el => el.getBoundingClientRect().height")
         play.click()
+        entries = 0
+        for _ in range(1800):
+            top = play.evaluate("el => el.getBoundingClientRect().top + scrollY")
+            current_board_height = page.locator(".board-panel").evaluate(
+                "el => el.getBoundingClientRect().height")
+            assert abs(top - play_top) <= 1, "playback moved the play control"
+            assert abs(current_board_height - board_height) <= 1, "playback changed arena height"
+            caption = page.locator("#battle-action").text_content() or ""
+            if "entered" in caption:
+                entries += 1
+                for slot in page.locator("#boards .mon").all():
+                    assert slot.locator(".mon-type").count() >= 1, (
+                        "playback entry dropped species type labels")
+                    assert slot.locator(".mon-dex").count() == 1, (
+                        "playback entry dropped the base-stat control")
+            if play.get_attribute("aria-label") == "Replay from beginning":
+                break
+            page.wait_for_timeout(50)
+        else:
+            raise AssertionError("playback did not reach the final result")
+        assert entries >= 1, "synthetic playback never showed a recorded entry"
         expect(play).to_have_attribute("aria-label", "Replay from beginning",
-                                       timeout=90_000)
+                                       timeout=5_000)
         expect(page.locator("#turn-position")).to_have_text("After turn 6 · 6 of 6")
         expect(page.locator("#battle-action")).to_have_text("Final result: Defeat")
         expect(page.locator("#next")).to_be_disabled()

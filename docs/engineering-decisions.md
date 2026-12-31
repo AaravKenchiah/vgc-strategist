@@ -550,3 +550,24 @@ reserve conflicts, including Weak Armor, use side-scoped sticky evidence
 and withhold Rock Tomb rather than modeling mid-turn Defense or Speed
 triggers. Publicly unknown abilities stay a neutral assumption, not
 inferred identities. See [[Replay Decision Scenarios]].
+
+## December 31 — playback keeps catalog HUD after a recorded switch
+
+**Decision:** When a playback frame shows a species that was not on that
+slot at turn start, reuse an exact species/form catalog record already
+present in the same report. Prefer the current slot match, then any
+same-species record. Do not copy another species’ types or stats.
+
+**Why:** Turn-start `mechanics.boards` still describe the previous
+occupant. Looking up only that slot and the new species dropped type
+labels and the 44 px base-stat control, which shortened the arena by
+70.39 CSS pixels on narrow viewports and moved the playback toolbar.
+
+**Alternative:** Reserve empty HUD space without restoring catalog labels,
+or rebuild catalog data in the playback frame itself. Empty space would
+hide a real evidence gap; inventing a new catalog payload would duplicate
+the existing report.
+
+**Tradeoff:** Catalog facts remain species/form records, not hidden battle
+information. If the report never observed that exact form, the slot still
+shows no types or base-stat button. See [[UI Design]].
