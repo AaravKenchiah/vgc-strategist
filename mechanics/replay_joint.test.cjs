@@ -1022,6 +1022,56 @@ test("Icy Wind is withheld from mixed builds and standalone direct sensitivity",
   assert.ok(sensitivity.comparisons.every(c=>c.move!=="Icy Wind"));
 });
 
+test("Electroweb roll tables match pinned normal/critical damage, Ground immunity and Gravity misses",()=>{
+  const {buildActionEvidence}=require("./action_evidence.cjs");
+  const t=base();t.start={p1a:mon("Rotom-Wash"),p1b:mon("Clefable"),p2a:mon("Garchomp",.1),p2b:mon("Rillaboom",.1)};
+  const sheet={p1:[{species:"Rotom-Wash",moves:["Electroweb","Protect"],ability:"Levitate",item:""},
+    {species:"Clefable",moves:["Helping Hand"],ability:"Magic Guard",item:""}],
+    p2:[{species:"Garchomp",moves:["Protect"],ability:"Rough Skin",item:""},
+      {species:"Rillaboom",moves:["Protect"],ability:"Grassy Surge",item:""}]};
+  const md=new Move(gen,"Electroweb");
+  assert.equal(md.bp,55);assert.equal(md.type,"Electric");assert.equal(md.category,"Special");assert.equal(md.target,"allAdjacentFoes");assert.equal(md.priority,0);
+  for(const gravity of [false,true]){
+    t.start_context.field_effects=gravity?["Gravity"]:[];
+    const e=buildActionEvidence(t,sheet,new Map(),"p1");
+    const action=e.actors[0].actions.find(a=>a.move==="Electroweb");
+    assert.equal(action?.status,"conditional",action?.reasons?.join(","));
+    const result=buildReplayJoint(t,e,"p1");assert.equal(result.available,true,result.reason);
+    assert.equal(result.enumeration.electroweb_included,true);assert.ok(result.transitions<=TRANSITION_CAP);
+    const web=result.choices.find(c=>c.your_actions.some(a=>a.move==="Electroweb"));
+    const rows=web.responses[0].resolved_attacks.filter(a=>a.slot==="p1a");
+    assert.equal(rows.length,2);
+    for(const row of rows){
+      const species=t.start[row.target_slot].species;
+      for(const count of [1,2])for(const helped of [false,true]){
+        const expected=[false,true].flatMap(isCrit=>calculate(gen,neutral("Rotom-Wash"),neutral(species),
+          new Move(gen,"Electroweb",{isCrit,...(count===1?{overrides:{target:"any"}}:{})}),
+          new Field({gameType:"Doubles",isGravity:gravity,attackerSide:{isHelpingHand:helped}})).damage);
+        const immune=expected.every(n=>n===0);
+        const wanted=[...new Set([...expected,...(gravity||immune?[]:[0])])].sort((a,b)=>a-b);
+        const table=helped?row.helped_damage_outcomes_by_living_target_count:row.damage_outcomes_by_living_target_count;
+        assert.deepEqual(table[count],wanted);
+      }
+      assert.equal(row.speed_stage_drop_on_positive_hit,1);
+    }
+  }
+});
+test("Electroweb is withheld from mixed builds and standalone direct sensitivity",()=>{
+  const {buildActionEvidence}=require("./action_evidence.cjs");
+  const {buildOpponentSensitivity}=require("./opponent_sensitivity.cjs");
+  const t=base();t.start={p1a:mon("Rotom-Wash"),p2a:mon("Rillaboom")};
+  const sheet={p1:[{species:"Rotom-Wash",moves:["Electroweb","Hydro Pump","Protect"],ability:"Levitate",item:""}],
+    p2:[{species:"Rillaboom",moves:["Protect"],ability:"Grassy Surge",item:""}]};
+  const imported=new Map([["rotomwash",{species:"Rotom-Wash",level:50,nature:"Timid",sp:{hp:2,atk:0,def:0,spa:32,spd:0,spe:32},item:"",ability:"Levitate",moves:["Electroweb","Hydro Pump","Protect"]}]]);
+  const e=buildActionEvidence(t,sheet,imported,"p1");
+  const neutralResult=buildReplayJoint(t,e,"p1");assert.equal(neutralResult.available,true,neutralResult.reason);assert.equal(neutralResult.enumeration.electroweb_included,true);
+  const mixed=buildReplayJoint(t,e,"p1",{mixed:true,imported});assert.equal(mixed.available,true,mixed.reason);
+  assert.ok(!mixed.choices.some(c=>c.your_actions.some(a=>a.move==="Electroweb")));
+  assert.equal(mixed.enumeration.electroweb_included,undefined);
+  const sensitivity=buildOpponentSensitivity(t,e,"p1",imported);assert.equal(sensitivity.available,true,sensitivity.reason);
+  assert.ok(sensitivity.comparisons.every(c=>c.move!=="Electroweb"));
+});
+
 test("Freeze-Dry neutral direct scenario retains special Water matchup and ordinary no-freeze damage",()=>{
   const t=base();
   t.start={p1a:mon("Ninetales-Alola"),p2a:mon("Pelipper")};

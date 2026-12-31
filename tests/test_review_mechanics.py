@@ -553,6 +553,242 @@ class MechanicsTests(unittest.TestCase):
 
 
     @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
+    def test_http_electroweb_spread_stage_miss_and_closed_audit(self):
+        from collections import Counter
+        from src.audit_replay_decisions import audit_one
+        first = [("Jolteon", "static", "electroweb,protect"), ("Rillaboom", "grassysurge", "protect"),
+                 ("Garchomp", "roughskin", "dragonclaw"), ("Rotom-Wash", "levitate", "hydropump"),
+                 ("Gardevoir", "trace", "moonblast"), ("Talonflame", "flamebody", "protect")]
+        second = [("Arcanine", "intimidate", "flamethrower"), ("Milotic", "marvelscale", "protect"),
+                  ("Gengar", "cursedbody", "shadowball"), ("Scizor", "technician", "bulletpunch"),
+                  ("Dragonite", "innerfocus", "dragonclaw"), ("Umbreon", "synchronize", "foulplay")]
+        def sheet(members):
+            return "]".join("|".join((species, "", "", ability, move, "", "", "", "", "", "50", ""))
+                            for species, ability, move in members)
+        log = LOG.split("|turn|1\n")[0].replace("Incineroar", "Jolteon").replace("|100/100\n", "|10/100\n").replace(
+            "|start\n", "|showteam|p1|" + sheet(first) + "\n|showteam|p2|" + sheet(second) + "\n|start\n")
+        log += """|turn|1
+|move|p1b: Rillaboom|Protect|p1b: Rillaboom
+|-singleturn|p1b: Rillaboom|Protect
+|move|p2b: Milotic|Protect|p2b: Milotic
+|-singleturn|p2b: Milotic|Protect
+|move|p1a: Jolteon|Electroweb|p2a: Arcanine|[spread] p2a,p2b
+|-damage|p2a: Arcanine|5/100
+|-unboost|p2a: Arcanine|spe|1
+|-activate|p2b: Milotic|move: Protect
+|move|p2a: Arcanine|Flamethrower|p1b: Rillaboom
+|-activate|p1b: Rillaboom|move: Protect
+|-fieldstart|move: Gravity
+|turn|2
+|move|p1a: Jolteon|Electroweb|p2a: Arcanine|[spread] p2a,p2b
+|win|Example One
+"""
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler(None, mechanics=True))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        c = HTTPConnection("127.0.0.1", server.server_port, timeout=15)
+        try:
+            c.request("POST", "/api/review", json.dumps({"format": "log", "content": log, "side": "p1"}),
+                      {"Content-Type": "application/json"})
+            response = c.getresponse()
+            self.assertEqual(response.status, 200)
+            result = json.loads(response.read())
+            for index, turn in enumerate(result["turns"]):
+                joint = turn["mechanics"]["joint_scenarios"]
+                self.assertTrue(joint["available"], joint.get("reason"))
+                self.assertTrue(joint["enumeration"]["electroweb_included"])
+                roster = {a["slot"]: a for a in joint["roster"]}
+                self.assertEqual(roster["p2a"]["speed_stage"], -1 if index else 0)
+                self.assertEqual(roster["p2b"]["speed_stage"], 0)
+                web = next(choice for choice in joint["choices"] if any(a["move"] == "Electroweb" for a in choice["your_actions"]))
+                for response in web["responses"]:
+                    self.assertTrue(response["dynamic_order"])
+                    rows = [a for a in response["resolved_attacks"] if a["slot"] == "p1a"]
+                    self.assertEqual({a["target_slot"] for a in rows}, {"p2a", "p2b"})
+                    for row in rows:
+                        self.assertEqual(row["speed_stage_drop_on_positive_hit"], 1)
+                        rolls = row["damage_outcomes_by_living_target_count"]
+                        for count in ("1", "2"):
+                            self.assertEqual(0 in rolls[count], index == 0)
+            counts = Counter()
+            audit_one(log, counts)
+            self.assertEqual(counts["integrated_turns"], 2)
+            self.assertEqual(counts["tracked_conditional_turns:electroweb"], 2)
+            self.assertEqual(counts["tracked_joint_included_turns:electroweb"], 2)
+            self.assertEqual(counts["recorded_gravity_turns"], 1)
+            self.assertEqual(counts["prefix_checks_mismatch"], 0)
+            refused = Counter()
+            audit_one(log.replace("Milotic|||marvelscale", "Milotic|||competitive"), refused)
+            self.assertEqual(refused["tracked_conditional_turns:electroweb"], 0)
+            self.assertEqual(refused["tracked_unsupported_turns:electroweb"], 2)
+            self.assertEqual(refused["tracked_joint_included_turns:electroweb"], 0)
+            rod = Counter()
+            audit_one(log.replace("Arcanine|||intimidate", "Arcanine|||lightningrod"), rod)
+            self.assertEqual(rod["tracked_conditional_turns:electroweb"], 0)
+            self.assertEqual(rod["tracked_unsupported_turns:electroweb"], 2)
+            too_fast = Counter()
+            audit_one(log.replace("Arcanine", "Talonflame").replace(
+                "Talonflame|||intimidate", "Talonflame|||flamebody").replace(
+                "|-unboost|p2a: Talonflame|spe|1", "|-boost|p2a: Talonflame|spe|6"), too_fast)
+            self.assertEqual(too_fast["tracked_conditional_turns:electroweb"], 2)
+            self.assertEqual(too_fast["tracked_joint_included_turns:electroweb"], 1)
+            self.assertEqual(too_fast["joint_unavailable:unsupported_speed_stage_range"], 1)
+            reserve_first = [("Jolteon", "static", "electroweb,protect"), ("Rillaboom", "grassysurge", "protect"),
+                             ("Garchomp", "roughskin", "dragonclaw"), ("Rotom-Wash", "levitate", "hydropump"),
+                             ("Gardevoir", "trace", "moonblast"), ("Talonflame", "flamebody", "protect")]
+            reserve_second = [("Raichu", "lightningrod", "protect"), ("Milotic", "marvelscale", "protect"),
+                              ("Gengar", "cursedbody", "shadowball"), ("Scizor", "technician", "bulletpunch"),
+                              ("Dragonite", "innerfocus", "dragonclaw"), ("Umbreon", "synchronize", "foulplay")]
+            reserve_log = LOG.split("|turn|1\n")[0].replace("Incineroar", "Jolteon").replace("Arcanine", "Raichu").replace(
+                "|100/100\n", "|10/100\n").replace(
+                "|start\n", "|showteam|p1|" + sheet(reserve_first) + "\n|showteam|p2|" + sheet(reserve_second) + "\n|start\n")
+            reserve_log += """|turn|1
+|switch|p2a: Gengar|Gengar, L50|10/100
+|move|p1b: Rillaboom|Protect|p1b: Rillaboom
+|-singleturn|p1b: Rillaboom|Protect
+|move|p2b: Milotic|Protect|p2b: Milotic
+|-singleturn|p2b: Milotic|Protect
+|move|p1a: Jolteon|Electroweb|p2a: Gengar|[spread] p2a,p2b
+|-damage|p2a: Gengar|5/100
+|-unboost|p2a: Gengar|spe|1
+|-activate|p2b: Milotic|move: Protect
+|turn|2
+|move|p1a: Jolteon|Electroweb|p2a: Gengar|[spread] p2a,p2b
+|win|Example One
+"""
+            c.request("POST", "/api/review", json.dumps({"format": "log", "content": reserve_log, "side": "p1"}),
+                      {"Content-Type": "application/json"})
+            reserve_response = c.getresponse()
+            self.assertEqual(reserve_response.status, 200)
+            reserve_result = json.loads(reserve_response.read())
+            turn2 = reserve_result["turns"][1]["mechanics"]
+            offered = next(a for a in turn2["action_evidence"]["actors"][0]["actions"] if a["move"] == "Electroweb")
+            self.assertNotEqual(offered["status"], "conditional")
+            self.assertNotIn("electroweb_included", turn2["joint_scenarios"].get("enumeration") or {})
+            reserve_counts = Counter()
+            audit_one(reserve_log, reserve_counts)
+            self.assertEqual(reserve_counts["tracked_conditional_turns:electroweb"], 0)
+            self.assertGreaterEqual(reserve_counts["tracked_unsupported_turns:electroweb"], 1)
+            self.assertEqual(reserve_counts["tracked_joint_included_turns:electroweb"], 0)
+            self.assertEqual(reserve_counts["prefix_checks_mismatch"], 0)
+            reveal_second = [("Raichu", "", "voltswitch,protect"), ("Milotic", "marvelscale", "protect"),
+                             ("Gengar", "cursedbody", "shadowball"), ("Scizor", "technician", "bulletpunch"),
+                             ("Dragonite", "innerfocus", "dragonclaw"), ("Umbreon", "synchronize", "foulplay")]
+            reveal_log = LOG.split("|turn|1\n")[0].replace("Incineroar", "Jolteon").replace("Arcanine", "Raichu").replace(
+                "|100/100\n", "|10/100\n").replace(
+                "|start\n", "|showteam|p1|" + sheet(reserve_first) + "\n|showteam|p2|" + sheet(reveal_second) + "\n|start\n")
+            reveal_log += """|turn|1
+|move|p1a: Jolteon|Electroweb|p2a: Raichu|[spread] p2a,p2b
+|-ability|p2a: Raichu|Lightning Rod
+|-immune|p2a: Raichu
+|-damage|p2b: Milotic|5/100
+|-unboost|p2b: Milotic|spe|1
+|move|p1b: Rillaboom|Protect|p1b: Rillaboom
+|-singleturn|p1b: Rillaboom|Protect
+|move|p2a: Raichu|Volt Switch|p1a: Jolteon
+|-damage|p1a: Jolteon|9/10
+|switch|p2a: Gengar|Gengar, L50|10/100
+|move|p2b: Milotic|Protect|p2b: Milotic
+|-singleturn|p2b: Milotic|Protect
+|turn|2
+|move|p1a: Jolteon|Electroweb|p2a: Gengar|[spread] p2a,p2b
+|win|Example One
+"""
+            from src.replay_review import review
+            from src.review_mechanics import attach_mechanics
+            parsed = review(reveal_log, "p1")
+            attach_mechanics(parsed, reveal_log)
+            reveal_turn = parsed["turns"][1]["mechanics"]
+            reveal_web = next(a for a in reveal_turn["action_evidence"]["actors"][0]["actions"] if a["move"] == "Electroweb")
+            self.assertNotEqual(reveal_web["status"], "conditional")
+            self.assertNotIn("electroweb_included", reveal_turn["joint_scenarios"].get("enumeration") or {})
+            if reveal_turn["joint_scenarios"].get("available"):
+                for choice in reveal_turn["joint_scenarios"]["choices"]:
+                    if not any(a.get("move") == "Electroweb" for a in choice["your_actions"]):
+                        continue
+                    for response in choice["responses"]:
+                        for row in response["resolved_attacks"]:
+                            if "raichu" in str(row.get("recipient_id", "")).lower():
+                                self.assertTrue(all(n == 0 for n in row["damage_outcomes"]))
+            reveal_counts = Counter()
+            audit_one(reveal_log, reveal_counts)
+            # Turn 1 starts before the mid-turn Lightning Rod reveal, so a
+            # neutral unknown-ability candidate can still be offered there.
+            self.assertNotEqual(reveal_web["status"], "conditional")
+            self.assertEqual(reveal_counts["tracked_unsupported_turns:electroweb"], 1)
+            self.assertEqual(reveal_counts["prefix_checks_mismatch"], 0)
+            changed = reveal_log.replace("|win|Example One\n", "|move|p2a: Gengar|Shadow Ball|p1a: Jolteon\n|-damage|p1a: Jolteon|5/10\n|win|Example One\n")
+            changed_parsed = review(changed, "p1")
+            attach_mechanics(changed_parsed, changed)
+            self.assertEqual(changed_parsed["turns"][1]["mechanics"]["action_evidence"], reveal_turn["action_evidence"])
+            self.assertEqual(changed_parsed["turns"][1]["mechanics"]["joint_scenarios"], reveal_turn["joint_scenarios"])
+            swap_second = [("Raichu", "", "voltswitch,protect,skillswap"), ("Milotic", "marvelscale", "protect"),
+                           ("Gengar", "cursedbody", "shadowball"), ("Scizor", "technician", "bulletpunch"),
+                           ("Dragonite", "innerfocus", "dragonclaw"), ("Umbreon", "synchronize", "foulplay")]
+            swap_log = LOG.split("|turn|1\n")[0].replace("Incineroar", "Jolteon").replace("Arcanine", "Raichu").replace(
+                "|100/100\n", "|10/100\n").replace(
+                "|start\n", "|showteam|p1|" + sheet(reserve_first) + "\n|showteam|p2|" + sheet(swap_second) + "\n|start\n")
+            swap_log += """|turn|1
+|move|p1a: Jolteon|Electroweb|p2a: Raichu|[spread] p2a,p2b
+|-ability|p2a: Raichu|Lightning Rod
+|-immune|p2a: Raichu
+|-damage|p2b: Milotic|5/100
+|-unboost|p2b: Milotic|spe|1
+|move|p1b: Rillaboom|Skill Swap|p2a: Raichu
+|-activate|p1b: Rillaboom|move: Skill Swap|[of] p2a: Raichu
+|-ability|p1b: Rillaboom|Lightning Rod|[from] move: Skill Swap
+|-ability|p2a: Raichu|Static|[from] move: Skill Swap
+|move|p2a: Raichu|Volt Switch|p1a: Jolteon
+|-damage|p1a: Jolteon|9/10
+|switch|p2a: Gengar|Gengar, L50|10/100
+|move|p2b: Milotic|Protect|p2b: Milotic
+|-singleturn|p2b: Milotic|Protect
+|turn|2
+|move|p1a: Jolteon|Electroweb|p2a: Gengar|[spread] p2a,p2b
+|win|Example One
+"""
+            swap_parsed = review(swap_log, "p1")
+            for turn in swap_parsed["turns"]:
+                for event in turn["events"]:
+                    if event.get("kind") == "public_reveal" and event.get("reveal_type") == "ability":
+                        self.assertEqual(set(event), {"kind", "slot", "reveal_type"})
+                    self.assertNotEqual(event.get("kind"), "ability_uncertain")
+            attach_mechanics(swap_parsed, swap_log)
+            for turn in swap_parsed["turns"]:
+                for event in turn["events"]:
+                    if event.get("kind") == "public_reveal" and event.get("reveal_type") == "ability":
+                        self.assertEqual(set(event), {"kind", "slot", "reveal_type"})
+                    self.assertNotIn("ability", event)
+                    self.assertNotIn("ability_unresolved", event)
+                    self.assertNotEqual(event.get("kind"), "ability_uncertain")
+            swap_turn = swap_parsed["turns"][1]["mechanics"]
+            swap_web = next(a for a in swap_turn["action_evidence"]["actors"][0]["actions"] if a["move"] == "Electroweb")
+            self.assertNotEqual(swap_web["status"], "conditional")
+            self.assertNotIn("electroweb_included", swap_turn["joint_scenarios"].get("enumeration") or {})
+            if swap_turn["joint_scenarios"].get("available"):
+                for choice in swap_turn["joint_scenarios"]["choices"]:
+                    if not any(a.get("move") == "Electroweb" for a in choice["your_actions"]):
+                        continue
+                    for response in choice["responses"]:
+                        for row in response["resolved_attacks"]:
+                            if "raichu" in str(row.get("recipient_id", "")).lower():
+                                self.assertTrue(all(n == 0 for n in row["damage_outcomes"]))
+            swap_counts = Counter()
+            audit_one(swap_log, swap_counts)
+            self.assertEqual(swap_counts["tracked_unsupported_turns:electroweb"], 1)
+            self.assertEqual(swap_counts["prefix_checks_mismatch"], 0)
+            swap_changed = swap_log.replace("|win|Example One\n", "|move|p2a: Gengar|Shadow Ball|p1a: Jolteon\n|-damage|p1a: Jolteon|5/10\n|win|Example One\n")
+            swap_changed_parsed = review(swap_changed, "p1")
+            attach_mechanics(swap_changed_parsed, swap_changed)
+            self.assertEqual(swap_changed_parsed["turns"][1]["mechanics"]["action_evidence"], swap_turn["action_evidence"])
+            self.assertEqual(swap_changed_parsed["turns"][1]["mechanics"]["joint_scenarios"], swap_turn["joint_scenarios"])
+        finally:
+            c.close()
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
     def test_http_same_response_interval_evidence_is_additive_and_prefix_invariant(self):
         from collections import Counter
         from src.audit_replay_decisions import audit_one, validate_response_comparisons

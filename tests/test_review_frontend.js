@@ -2121,6 +2121,29 @@ test("Icy Wind disclosure distinguishes per-target guaranteed connected-hit Spee
   assert.doesNotMatch(text,/optional secondary|no-secondary-effect/);
 });
 
+test("Electroweb disclosure distinguishes per-target guaranteed connected-hit Speed drops from Icy Wind",()=>{
+  const {evaluate:run,getElementById:el}=frontend();
+  run(`report={perspective:"p1",probability_model:{available:false}};
+    const protect=(slot)=>({kind:"protect",slot,actor_id:slot,move:"Protect"});
+    const web={kind:"attack",slot:"p1a",actor_id:"p1a",move:"Electroweb",target_slots:["p2a","p2b"],conditional_speed_drop_on_positive_hit:1};
+    const r={opponent_choice_id:"other",opponent_actions:[protect("p2a"),protect("p2b")],hp_exchange:{min:0,max:20},ko_exchange:{min:0,max:0},
+      dynamic_order:true,feasible_move_orders:[["p2a","p2b","p1b","p1a"]],resolved_attacks:[
+        {slot:"p1a",target_slot:"p2a",recipient_id:"p2a",damage_outcomes:[0,10],speed_stage_drop_on_positive_hit:1},
+        {slot:"p1a",target_slot:"p2b",recipient_id:"p2b",damage_outcomes:[0],speed_stage_drop_on_positive_hit:1}
+      ]};
+    const j={mode:"replay-neutral-joint-v1",available:true,roster:[
+      {id:"p1a",slot:"p1a",species:"Rotom-Wash"},{id:"p1b",slot:"p1b",species:"Rillaboom"},
+      {id:"p2a",slot:"p2a",species:"Arcanine"},{id:"p2b",slot:"p2b",species:"Garchomp"}
+    ],choices:[{your_actions:[web,protect("p1b")],responses:[r]},{your_actions:[protect("p1a"),protect("p1b")],responses:[r]}]};
+    const t={turn:2,mechanics:{joint_scenarios:j}};renderJointScenarios(t);renderCoach(t);`);
+  const text=boardText(el("joint-choices"));
+  assert.match(text,/Electroweb → Arcanine.*Garchomp.*each surviving unprotected recipient with positive damage loses one Speed stage/);
+  assert.match(text,/recipient Arcanine.*conditional Speed drop by one stage on a positive surviving hit/);
+  assert.match(el("coach-example-scope").textContent,/Conditional Electroweb lowers each surviving hit recipient’s Speed by one stage/);
+  assert.doesNotMatch(text,/Conditional Icy Wind/);
+  assert.doesNotMatch(text,/optional secondary|no-secondary-effect/);
+});
+
 test("same-response interval separation annotates only the already chosen pair and independently verifies displayed units",()=>{
   const {evaluate:run,getElementById:el}=frontend();
   run(`report={perspective:"p2",probability_model:{available:false}};

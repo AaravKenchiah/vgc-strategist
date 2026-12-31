@@ -83,6 +83,23 @@ class MechanicsTimeline(Timeline):
                 state = {"-start": self._volatile, "-singleturn": self._singleturn,
                          "-singlemove": self._singlemove}[kind]
                 state.setdefault(position, set()).add(effect)
+        elif kind == "-ability" and self.turn is not None and self.turn["events"]:
+            last = self.turn["events"][-1]
+            if last.get("kind") == "public_reveal" and last.get("reveal_type") == "ability":
+                try:
+                    position, mon = self.actor(args[0])
+                    last["species"] = mon.species
+                    last["ability"] = label(args[1])
+                    last["slot"] = position
+                except (IndexError, ParseError, KeyError, TypeError):
+                    last["ability_unresolved"] = True
+        elif kind == "-endability" and self.turn is not None:
+            try:
+                position, mon = self.actor(args[0])
+                self.turn["events"].append({"kind": "ability_uncertain", "slot": position,
+                                            "species": mon.species})
+            except (IndexError, ParseError, KeyError, TypeError):
+                self.turn["events"].append({"kind": "ability_uncertain", "ability_unresolved": True})
         elif kind in ("switch", "drag", "faint"):
             position = slot(args[0])
             # A normal entry clears the departing occupant's effects. Baton

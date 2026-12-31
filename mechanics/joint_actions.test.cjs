@@ -640,6 +640,26 @@ test("Icy Wind composes with newly executed Tailwind, paralysis interruption and
   assert.deepEqual(same.choices[0].responses[0].feasible_move_orders,[["p1a","p1b","p2b","p2a"]]); // 120 -> 80 -> 48
 });
 
+const web=(slot,damage_by_target,single_damage_by_target,target_slots=["p2a","p2b"])=>spread(slot,"Electroweb",target_slots,damage_by_target,single_damage_by_target);
+test("Electroweb independently misses or drops each surviving recipient and ignores zero-damage immunity",()=>{
+  const roster=[stageMon("a","p1","p1a",100,150),stageMon("b","p1","p1b",100,90),
+    stageMon("c","p2","p2a",100,120),stageMon("d","p2","p2b",100,105)];
+  const own=[choice("web",web("p1a",{c:[0,10],d:[0]},{c:[0,20],d:[0]}),atk("p1b","Dragon Claw","p2a",{c:[100]}))];
+  const opp=[choice("attack",atk("p2a","Dragon Claw","p1b",{b:[100]}),atk("p2b","Dragon Claw","p1b",{b:[1]}))];
+  const r=compareJointActions(input(roster,own,opp,speedOpts));assert.equal(r.available,true,r.reason);
+  const q=r.choices[0].responses[0];
+  const hits=q.resolved_attacks.filter(a=>a.slot==="p1a");
+  assert.equal(hits.length,2);assert.ok(hits.every(a=>a.speed_stage_drop_on_positive_hit===1));
+  assert.deepEqual(hp(q,"d"),{min:100,max:100});
+  assert.ok(q.feasible_move_orders.some(x=>x.indexOf("p2a")<x.indexOf("p1b")));
+  assert.equal(compareJointActions(input(roster,[choice("bad",web("p1a",{c:[10],d:[10]},{c:[20],d:[20]}),guard("p1b"))],
+    [choice("targets",atk("p2a","Dragon Claw","p1a",{a:[1]}),atk("p2b","Dragon Claw","p1b",{b:[1]}))],speedOpts)).available,false);
+  const grounded=compareJointActions(input(roster,[choice("ok",web("p1a",{c:[10],d:[0]},{c:[20],d:[0]}),guard("p1b"))],
+    [choice("targets",atk("p2a","Dragon Claw","p1a",{a:[1]}),atk("p2b","Dragon Claw","p1b",{b:[1]}))],
+    {...speedOpts,electroweb_gravity_confirmed:true}));
+  assert.equal(grounded.available,true,grounded.reason);
+});
+
 test("same-response comparisons distinguish strict interval separation from overlap without pooling responses",()=>{
   const roster=[mon("a","p1","p1a",100,110),mon("b","p2","p2a",100,90)];
   const mine=[choice("attack",atk("p1a","Dragon Claw","p2a",{b:[30]})),choice("protect",guard("p1a"))];

@@ -28,9 +28,11 @@ Dazzling Gleam, Hyper Voice, Rock Slide, Heat Wave, Muddy Water,
 Blizzard and Air Cutter are available to the neutral paired engine.
 **Aura Sphere** joins the fixed single-target direct allowlist (pinned
 Champions 80 BP special, no guaranteed battle effect).
-Opponent-only spreads with **guaranteed** stat drops on successful hits
-(for example Snarl and Electroweb) remain excluded; optional secondaries
+Opponent-only spreads with **guaranteed** Sp. Atk drops on successful hits
+(for example Snarl) remain excluded; optional secondaries
 are still conditioned on not triggering for allowlisted spreads.
+Neutral Icy Wind and Electroweb are separate Speed-drop spread candidates,
+not members of the optional no-secondary-proc allowlist.
 The damage reference uses a doubles field throughout, with the reduced
 spread damage when two opposing occupants are alive at execution and
 single-target power when only one remains. Protect does not reduce the
@@ -159,3 +161,42 @@ This is not a best-move recommendation, legality
 reconstruction, causal mistake label or win-rate estimate. The synthetic
 tests establish the contract only; no historical/holdout or decision-accuracy
 claim follows.
+
+## Neutral Electroweb Speed-control spread (synthetic only)
+
+[Champions Electroweb](https://www.smogon.com/dex/champions/moves/electroweb/)
+is Electric-type Special damage (55 BP, priority 0), 95% base accuracy,
+opponent-only spread targeting, and a guaranteed one-stage Speed decrease
+on a connected hit. It is not a wind move. The pinned Champions calculator
+confirms the damage and targeting; published Champions references establish
+accuracy and the guaranteed Speed drop. Ground typing remains an Electric
+immunity with zero damage.
+
+The separate neutral-only Speed-spread allowlist now admits Electroweb with
+the same pre-turn Speed-stage, accuracy/evasion, Gravity-miss, Protect/Wide
+Guard, interruption and exact-speed ordering rules as Icy Wind. Known Sheer
+Force, Flower Veil, Clear Body-style prevention, Contrary, Defiant,
+Competitive, Shield Dust, Covert Cloak and related items still withhold the
+candidate. Electroweb additionally withholds known Lightning Rod, Motor
+Drive, Volt Absorb or Electromorphosis on a current opposing target **or a
+known eligible previously observed reserve**, because those abilities change
+Electric immunity, redirection, healing, Speed or Charge and a switch can
+bring that reserve onto the evaluated board. Reserve ability evidence is
+bound to the opposing side and stable species identity. Earlier mid-turn
+`|-ability|` reveals on that identity are retained in the mechanics-only
+prefix after a later switch-out. An observed ability reveal whose value or
+identity cannot be recovered, an explicit `-endability`, a later form
+change, or an observed differing ability report on that reserve is treated
+as unresolved and withheld. A later non-conflicting label does not clear an
+earlier known Electric conflict or certify the reserve's return-state
+ability. Repeated reports of the same non-conflicting ability, and a
+neutral unknown ability with no observed change, remain allowed. Allied
+abilities are never copied across sides. Uncertain ability reports are withheld. Publicly unknown
+abilities are treated as absent under the neutral no-item/no-ability
+assumption; that is not confirmed absence or reconstructed legality. Wind
+Rider and Wind Power are not applied, because Electroweb is not a wind move.
+Zero damage from immunity, miss or protection does not drop Speed.
+Imported-build pairs and standalone opponent sensitivity remain excluded.
+Snarl remains unsupported because a guaranteed Sp. Atk drop would change
+later damage. This is not reconstructed move legality, a ranking or a
+probability.

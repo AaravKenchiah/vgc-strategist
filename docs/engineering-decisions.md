@@ -502,3 +502,27 @@ automatic focus-scroll side effects without introducing routing or a new UI
 framework. Keep uncertainty visible in compact summaries and all technical
 assumptions accessible in native disclosures; never discard scenario evidence
 or model caveats to achieve a smaller UI. See [[UI Design]].
+
+## December 30 — neutral Electroweb Speed-drop spread
+
+**Decision:** Admit Electroweb only as a neutral Speed-drop spread, reusing
+the verified Icy Wind exact-speed path. Keep Snarl excluded.
+
+**Why:** Champions Electroweb always drops Speed by one stage on a connected
+hit and does not change later damage through Sp. Atk. The existing Speed
+stage engine can represent that drop. A guaranteed Sp. Atk drop cannot be
+approximated as absent without misstating later special-damage envelopes.
+
+**Alternative:** Treat Electroweb as an optional no-secondary-proc spread, or
+add Snarl with a no-drop branch. Both would invent outcomes the engine does
+not simulate.
+
+**Tradeoff:** Mixed imported builds, standalone sensitivity, item/ability
+interactions and later-turn Speed stages remain withheld. Electric
+immunities and Charge are refused rather than modeled, including on known
+eligible reserves that a hypothetical switch could expose. Reserve ability
+evidence is sticky for a side-scoped identity: an ever-known Electric
+conflict or an observed differing or uncertain ability change withholds
+Electroweb rather than treating the latest label as the return-state
+ability. Publicly unknown abilities stay a neutral assumption, not inferred
+identities. See [[Replay Decision Scenarios]].

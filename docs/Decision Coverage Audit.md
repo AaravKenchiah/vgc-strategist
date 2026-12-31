@@ -606,3 +606,29 @@ actual HTTP upload exercises Water versus Fire targets and confirms one
 offered/included physical turn with no raw-prefix mismatch; synthetic tests
 check metadata refusal, dual typing, critical ranges, switch routing and
 Helping Hand. No historical/holdout coverage or accuracy measurement was made.
+
+## Neutral Electroweb (synthetic only)
+
+[Champions Electroweb](https://www.smogon.com/dex/champions/moves/electroweb/)
+is Electric Special 55 BP, 95% accuracy, priority 0, all adjacent foes, and
+always lowers Speed by one stage on a connected hit. It is not a wind move.
+The closed label `electroweb` counts conditional, withheld/blocked and
+selected-profile inclusion per integrated physical turn. Synthetic actual
+HTTP/Node/parser/audit tests verify two offered and included turns, miss
+values before fixed Gravity and none afterward, Lightning Rod withholding,
+Competitive withholding, mixed-build and sensitivity exclusion, and
+raw-prefix equality. A synthetic producer regression also withholds
+Electroweb when a previously observed Lightning Rod, Motor Drive, Volt
+Absorb or Electromorphosis reserve can switch in, while a publicly unknown
+ability remains a neutral conditional scenario. Mirror-board tests keep
+allied Lightning Rod from contaminating an opposing Static Raichu reserve.
+An actual parser replay that reveals Lightning Rod mid-turn and then Volt
+Switches the Raichu out withholds turn-2 Electroweb against that reserve.
+A later parser replay that reveals Lightning Rod, then Skill Swap to Static,
+then Volt Switch, also withholds turn-2 Electroweb; the later Static label
+does not clear the earlier conflict. Public report serialization keeps
+ability-reveal events to slot and reveal type only.
+Separate Node tests compare pinned rolls, including Ground-type zero-damage
+immunity. Snarl remains outside the allowlist. Historical/private
+checkpoints were not accessed; historical paired coverage was not
+remeasured.

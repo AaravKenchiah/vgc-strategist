@@ -146,11 +146,22 @@ test("opponent-only spread move appears once for all targets; allied-target spre
   assert.ok(attacks.find(a=>a.move==="Rock Slide").reasons.some(x=>x.includes("no-secondary-effect")));
   assert.deepEqual(actor(r,"p1a").unsupported_moves.map(m=>m.move).sort(),["Surf"]);
 });
-test("guaranteed stat-drop spread moves stay outside the joint allowlist",()=>{
-  const ss={...sheets,p1:[{...sheets.p1[0],moves:["Snarl","Electroweb","Protect"]}]};
+test("guaranteed Sp. Atk drop spread moves stay outside the joint allowlist",()=>{
+  const ss={...sheets,p1:[{...sheets.p1[0],moves:["Snarl","Protect"]}]};
   const r=buildActionEvidence(turn(1,board),ss,new Map(),"p1");
   assert.equal(actions(r,"p1a","attack").length,0);
-  assert.deepEqual(actor(r,"p1a").unsupported_moves.map(m=>m.move).sort(),["Electroweb","Snarl"]);
+  assert.deepEqual(actor(r,"p1a").unsupported_moves.map(m=>m.move),["Snarl"]);
+});
+test("Electroweb is a neutral Speed-drop spread candidate and Snarl remains excluded",()=>{
+  const staged=Object.fromEntries(Object.entries(board).map(([slot,m])=>[slot,{...m,boosts:{...m.boosts,accuracy:0,evasion:0}}]));
+  const ss={...sheets,p1:[{...sheets.p1[0],moves:["Electroweb","Snarl","Protect"]}]};
+  const r=buildActionEvidence(turn(1,staged),ss,new Map(),"p1");
+  const web=actions(r,"p1a","attack").find(a=>a.move==="Electroweb");
+  assert.equal(web?.status,"conditional",web?.reasons?.join(","));
+  assert.equal(web.conditional_priority,0);
+  assert.deepEqual(web.target_slots,["p2a","p2b"]);
+  assert.ok(!web.reasons.some(x=>x.includes("no-secondary")));
+  assert.deepEqual(actor(r,"p1a").unsupported_moves.map(m=>m.move),["Snarl"]);
 });
 test("Aura Sphere is a fixed direct joint candidate without optional secondary branches",()=>{
   const ss={...sheets,p1:[{...sheets.p1[0],moves:["Aura Sphere","Protect"]}]};

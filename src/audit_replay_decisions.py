@@ -50,8 +50,12 @@ JOINT_REASONS = {
     "At least one living active Pokémon has no supported conditional attack, Protect, Helping Hand, Tailwind, Wide Guard, Quick Guard or verified reserve switch.": "actor_has_no_supported_action",
     "At least one living active Pokémon has no supported conditional attack, Protect, Helping Hand, Tailwind, Wide Guard, Quick Guard, Scary Face or verified reserve switch.": "actor_has_no_supported_action",
     "At least one living active Pokémon has no supported conditional attack, Protect, Helping Hand, Tailwind, Wide Guard, Quick Guard, Scary Face, Icy Wind or verified reserve switch.": "actor_has_no_supported_action",
+    "At least one living active Pokémon has no supported conditional attack, Protect, Helping Hand, Tailwind, Wide Guard, Quick Guard, Scary Face, Icy Wind, Electroweb or verified reserve switch.": "actor_has_no_supported_action",
     "Icy Wind exceeds the verified neutral Speed-stage cross-check range.": "unsupported_speed_stage_range",
+    "Electroweb exceeds the verified neutral Speed-stage cross-check range.": "unsupported_speed_stage_range",
+    "Neutral Speed-drop spread exceeds the verified neutral Speed-stage cross-check range.": "unsupported_speed_stage_range",
     "Icy Wind requires a per-recipient zero-damage miss branch without confirmed fixed Gravity.": "unsupported_spread_damage",
+    "Electroweb requires a per-recipient zero-damage miss branch without confirmed fixed Gravity.": "unsupported_spread_damage",
     "Scary Face exceeds the verified neutral Speed-stage cross-check range.": "unsupported_speed_stage_range",
     "Conditional scenario exceeded the replay transition cap; no partial result.": "scenario_budget",
     "Too many paired profiles; narrow the supplied choices.": "scenario_budget",
@@ -93,11 +97,17 @@ ACTOR_REASON_PREFIXES = {
     "Tailwind side/field context": "unsupported_recorded_effect_context",
     "Tailwind is already recorded active": "unmodeled_tailwind_refresh",
     "Neutral Icy Wind requires pinned spread damage": "uncertain_neutral_move_metadata_or_priority",
+    "Neutral Electroweb requires pinned spread damage": "uncertain_neutral_move_metadata_or_priority",
     "Icy Wind requires living actor": "unsupported_recorded_effect_context",
+    "Electroweb requires living actor": "unsupported_recorded_effect_context",
     "Icy Wind requires living targets": "unsupported_recorded_effect_context",
+    "Electroweb requires living targets": "unsupported_recorded_effect_context",
     "Icy Wind user secondary-effect suppression": "unsupported_recorded_effect_context",
+    "Electroweb user secondary-effect suppression": "unsupported_recorded_effect_context",
     "Known opposing Flower Veil may protect": "unsupported_recorded_effect_context",
     "Icy Wind target stat-drop prevention": "unsupported_recorded_effect_context",
+    "Electroweb target stat-drop prevention": "unsupported_recorded_effect_context",
+    "Electroweb known eligible reserve Electric immunity": "unsupported_recorded_effect_context",
     "Neutral Scary Face requires pinned status": "uncertain_support_priority",
     "Scary Face requires living actor": "unsupported_recorded_effect_context",
     "Scary Face requires living target": "unsupported_recorded_effect_context",
@@ -149,6 +159,7 @@ TRACKED_CAPABILITIES = {
     ("support", "Tailwind"): "tailwind",
     ("support", "Scary Face"): "scary_face",
     ("attack", "Icy Wind"): "icy_wind",
+    ("attack", "Electroweb"): "electroweb",
     ("support", "Helping Hand"): "helping_hand",
     ("support", "Wide Guard"): "wide_guard",
     ("support", "Quick Guard"): "quick_guard",
@@ -247,7 +258,7 @@ COMPARISON_DIRECT_MOVES = frozenset({
     "Aerial Ace","Aqua Jet","Aura Sphere","Bullet Punch","Dark Pulse","Dragon Claw","Dragon Pulse","Earth Power","Energy Ball","Extreme Speed","Fake Out","Feint","Fire Punch","Flamethrower","Flash Cannon","Focus Blast","Grassy Glide","High Horsepower","Hurricane","Hydro Pump","Ice Beam","Ice Punch","Ice Shard","Iron Head","Kowtow Cleave","Liquidation","Mach Punch","Moonblast","Play Rough","Poison Jab","Power Gem","Psychic","Quick Attack","Sacred Sword","Scald","Shadow Ball","Shadow Sneak","Sludge Bomb","Smart Strike","Stone Edge","Thunder","Thunder Punch","Thunderbolt","Vacuum Wave"
 })
 COMPARISON_NEUTRAL_MOVES = frozenset({"Body Press","Foul Play","Psyshock","Weather Ball","Freeze-Dry"})
-COMPARISON_SPREAD_MOVES = frozenset({"Air Cutter","Blizzard","Dazzling Gleam","Heat Wave","Hyper Voice","Icy Wind","Muddy Water","Rock Slide"})
+COMPARISON_SPREAD_MOVES = frozenset({"Air Cutter","Blizzard","Dazzling Gleam","Electroweb","Heat Wave","Hyper Voice","Icy Wind","Muddy Water","Rock Slide"})
 
 
 def comparison_id(value):
@@ -307,7 +318,7 @@ def comparison_profile_key(actions,side):
                     if not isinstance(vals,list) or len(vals) not in (1,2) or not all(enemy(v) for v in vals) or len(set(vals))!=len(vals):
                         return None
                     normal["target_slots"]=sorted(vals)
-                    if name=="Icy Wind":
+                    if name in ("Icy Wind","Electroweb"):
                         fields|={"conditional_speed_drop_on_positive_hit"}
                         if type(a.get("conditional_speed_drop_on_positive_hit")) is not int or a["conditional_speed_drop_on_positive_hit"]!=1 or priority!=0:
                             return None

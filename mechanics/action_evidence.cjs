@@ -16,7 +16,7 @@ const ASSUMPTIONS=Object.freeze([
   "No candidate is certified legal. Unknown PP, move locks, effects, trapping, random action failure and hidden battle state are not reconstructed.",
   "Unknown items and abilities are explicitly treated as absent or neutral in a hypothetical scenario, not as confirmed absent. Known and suspected restrictions are withheld.",
   "Previously revealed reserves require a prior observed entry and subsequent living switch-out with stable identity. Preview-only members are not assumed brought.",
-  "Only the fixed-hit single-target and opponent-only spread attack allowlists (optional secondary effects conditioned on not triggering) and Protect are enumerated, plus neutral Icy Wind with a guaranteed Speed drop on a positive surviving hit, neutral direct Feint, conditional Helping Hand for a living partner, ordinary-priority Scary Face and Tailwind and base-priority Wide Guard/Quick Guard for its own side, and Fake Out for a living opening actor or narrowly proven prior switch-in; other moves are not modeled. Switch evidence may support a separate neutral scenario, not a reconstructed legal action.",
+  "Only the fixed-hit single-target and opponent-only spread attack allowlists (optional secondary effects conditioned on not triggering) and Protect are enumerated, plus neutral Icy Wind and Electroweb with a guaranteed Speed drop on a positive surviving hit, neutral direct Feint, conditional Helping Hand for a living partner, ordinary-priority Scary Face and Tailwind and base-priority Wide Guard/Quick Guard for its own side, and Fake Out for a living opening actor or narrowly proven prior switch-in; other moves are not modeled. Switch evidence may support a separate neutral scenario, not a reconstructed legal action.",
   "The current turn's events, later turns and the completed battle outcome are not consulted."
 ]);
 const id=x=>typeof x==="string"?toID(x):"";
@@ -219,6 +219,59 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
     const flowerVeilMayProtect=target=>protectors.length>0&&
       (!Array.isArray(target.dex?.types)||target.dex.types.includes("Grass")||
        possibleGrassReserve&&protectors.some(p=>p.slot!==target.slot));
+    // Known Electric immunity/redirection/Charge on an eligible reserve can
+    // enter after a hypothetical switch. Do not infer unknown reserve abilities.
+    const ELECTROWEB_RESERVE_EFFECTS=new Set(["lightningrod","motordrive","voltabsorb","electromorphosis"]);
+    const reserveElectricEffect=species=>{
+      // Sticky observed evidence: a later label cannot clear an earlier known
+      // Electric conflict or certify the reserve's return-state ability.
+      let uncertain=false,changed=false;const known=new Set();
+      const remember=abilityName=>{
+        const ability=id(abilityName);
+        if(!ability||!gen.abilities.get(ability)){uncertain=true;return;}
+        if([...known].some(prev=>prev!==ability))changed=true;
+        known.add(ability);
+      };
+      const sheetAbility=gen.abilities.get(id(uniqueMember(sheets,other,species)?.ability))?.name;
+      if(sheetAbility)remember(sheetAbility);
+      for(const prior of priorTurns){
+        if(!Number.isInteger(prior?.turn)||prior.turn<1||prior.turn>=turn.turn)continue;
+        if(prior.start&&typeof prior.start==="object"){
+          for(const [slot,mon] of Object.entries(prior.start)){
+            if(!validSlot(slot)||!slot.startsWith(other)||id(mon?.species)!==id(species))continue;
+            if(mon.observed?.ability_uncertain)uncertain=true;
+            else if(mon.observed?.ability)remember(mon.observed.ability);
+          }
+        }
+        if(!Array.isArray(prior.events))continue;
+        for(const event of prior.events){
+          if(event?.kind==="form_change"&&validSlot(event.slot)&&event.slot.startsWith(other)&&
+            id(event.species)===id(species)){uncertain=true;continue;}
+          if(event?.kind==="ability_uncertain"){
+            if(event.ability_unresolved===true||validSlot(event.slot)&&event.slot.startsWith(other)&&
+              (!event.species||id(event.species)===id(species)))uncertain=true;
+            continue;
+          }
+          if(event?.kind!=="public_reveal"||event.reveal_type!=="ability")continue;
+          if(event.ability_unresolved===true||!validSlot(event.slot)||!event.slot.startsWith(other)||
+            !event.species||!event.ability){
+            if(!validSlot(event?.slot)||event.slot.startsWith(other))uncertain=true;
+            continue;
+          }
+          if(id(event.species)!==id(species))continue;
+          remember(event.ability);
+        }
+      }
+      return {uncertain:uncertain||changed,known};
+    };
+    const electrowebReserveBlocked=history.completePrefix&&opponentStableSeen<=4&&!history.unsafeSides.has(other)&&
+      [...history.roster].some(([rkey,r])=>{
+        if(!rkey.startsWith(other+":")||activeIds.has(rkey)||history.unstable.has(rkey)||
+          !r.benched||!knownLiving(r)||!gen.species.get(id(r.species))||
+          members(sheets,other).length&&!uniqueMember(sheets,other,r.species))return false;
+        const evidence=reserveElectricEffect(r.species);
+        return evidence.uncertain||[...evidence.known].some(ability=>ELECTROWEB_RESERVE_EFFECTS.has(ability));
+      });
     const seen=history.moves.get(key)||new Map(),record=history.roster.get(key);
     const ambiguous=history.unstable.has(key)||evidence.filter(x=>x.slot.startsWith(side)&&id(x.mon.species)===id(mon.species)).length!==1||
       members(sheets,side).filter(x=>id(x?.species)===id(mon.species)).length>1;
@@ -255,8 +308,9 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
     const offered=[...known.entries()].slice(0,LIMITS.moves_per_actor);
     for(const [mid,k] of offered){
       const md=gen.moves.get(mid),protect=mid==="protect",icy=NEUTRAL_SPEED_SPREAD.has(mid),spread=JOINT_SPREAD.has(mid)||icy,fakeOut=mid==="fakeout",feint=mid==="feint",helpingHand=mid==="helpinghand",tailwind=mid==="tailwind",scary=mid==="scaryface",wideGuard=mid==="wideguard",quickGuard=mid==="quickguard",sideGuard=wideGuard||quickGuard;
+      const speedDropName=icy?(md?.name||k.name):null;
       if(!protect&&!JOINT_DIRECT.has(mid)&&!NEUTRAL_DIRECT.has(mid)&&!spread&&!fakeOut&&!feint&&!helpingHand&&!tailwind&&!scary&&!sideGuard){
-        unsupported_moves.push({move:k.name,source:k.source,reason:"Outside the fixed-hit direct-attack/Protect/Feint/Helping Hand/Tailwind/Scary Face/Icy Wind/Wide Guard/Quick Guard allowlist."});continue;
+        unsupported_moves.push({move:k.name,source:k.source,reason:"Outside the fixed-hit direct-attack/Protect/Feint/Helping Hand/Tailwind/Scary Face/Icy Wind/Electroweb/Wide Guard/Quick Guard allowlist."});continue;
       }
       const allies=helpingHand?evidence.filter(x=>x.slot!==slot&&x.slot.startsWith(side)&&knownLiving(x.mon)):[];
       if(helpingHand&&(!knownLiving(mon)||allies.length!==1)){
@@ -284,10 +338,10 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
       if(feint&&(md?.breaksProtect!==true||detail.base!==2||detail.effective!==2))
         reasons.push("Neutral Feint requires verified protection-breaking priority +2.");
       if(icy&&(!verifiedNeutralSpeedSpread(md)||detail.base!==0||detail.effective!==0))
-        reasons.push("Neutral Icy Wind requires pinned spread damage metadata and ordinary priority.");
+        reasons.push("Neutral "+speedDropName+" requires pinned spread damage metadata and ordinary priority.");
       if(icy&&(!knownLiving(mon)||!Number.isInteger(mon.boosts?.spe)||Math.abs(mon.boosts.spe)>6||mon.boosts?.accuracy!==0))
-        reasons.push("Icy Wind requires living actor, known Speed stage and zero accuracy stage.");
-      if(icy&&ownAbility==="sheerforce")reasons.push("Icy Wind user secondary-effect suppression is not simulated.");
+        reasons.push(speedDropName+" requires living actor, known Speed stage and zero accuracy stage.");
+      if(icy&&ownAbility==="sheerforce")reasons.push(speedDropName+" user secondary-effect suppression is not simulated.");
       if(scary&&(!md||md.category!=="Status"||md.type!=="Normal"||md.basePower!==0||detail.base!==0||detail.effective!==0))
         reasons.push("Neutral Scary Face requires pinned status metadata and ordinary priority.");
       if(scary&&(!knownLiving(mon)||!Number.isInteger(mon.boosts?.spe)||Math.abs(mon.boosts.spe)>6||mon.boosts?.accuracy!==0))
@@ -328,13 +382,16 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
         if(md?.target!=="allAdjacentFoes")local.push("Pinned targeting differs from the opponent-only spread allowlist.");
         if(!contextIncomplete)for(const target of opposing){
           if(icy&&(!knownLiving(target.mon)||!Number.isInteger(target.mon.boosts?.spe)||Math.abs(target.mon.boosts.spe)>6||target.mon.boosts?.evasion!==0))
-            local.push("Icy Wind requires living targets, known Speed stages and zero evasion stages.");
+            local.push(speedDropName+" requires living targets, known Speed stages and zero evasion stages.");
           if(icy&&flowerVeilMayProtect(target))
             local.push("Known opposing Flower Veil may protect a Grass target or previously observed Grass switch recipient; Speed drop is withheld.");
           if(icy&&(target.state?.ability_source==="uncertain"||target.state?.item_source==="uncertain"||
-            ["clearbody","whitesmoke","fullmetalbody","mirrorarmor","contrary","simple","defiant","competitive","shielddust","windrider","windpower"].includes(id(target.state?.ability))||
+            ["clearbody","whitesmoke","fullmetalbody","mirrorarmor","contrary","simple","defiant","competitive","shielddust",
+              ...(mid==="icywind"?["windrider","windpower"]:["lightningrod","motordrive","voltabsorb","electromorphosis"])].includes(id(target.state?.ability))||
             ["clearamulet","whiteherb","ejectpack","covertcloak"].includes(id(target.state?.item))))
-            local.push("Icy Wind target stat-drop prevention, immunity, reflection or triggered effects are not simulated.");
+            local.push(speedDropName+" target stat-drop prevention, immunity, reflection or triggered effects are not simulated.");
+          if(mid==="electroweb"&&electrowebReserveBlocked)
+            local.push("Electroweb known eligible reserve Electric immunity, redirection, Charge or uncertain ability is not simulated.");
           const prevention=priorityPrevention(md,detail,a,target,context,evidence,true);
           if(prevention.status==="blocked"){definitelyBlocked=true;local.push(...prevention.reasons);}
           else if(prevention.status==="uncertain")local.push(...prevention.reasons);
@@ -343,7 +400,7 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
           ...(icy&&detail.effective===0?{conditional_priority:0}:{}),
           status:contextIncomplete?"unsupported":definitelyBlocked?"blocked":local.length?"unsupported":"conditional",
           reasons:local.concat(general,["Conditional opponent-only spread attack."],
-            icy?["Neutral Icy Wind: each positive hit on a surviving opposing recipient necessarily lowers Speed by one stage (minimum -6); miss/protection/no-damage outcomes do not drop Speed. No item/ability effect or branch odds are modeled."]:[],
+            icy?["Neutral "+speedDropName+": each positive hit on a surviving opposing recipient necessarily lowers Speed by one stage (minimum -6); miss/protection/no-damage outcomes do not drop Speed. No item/ability effect or branch odds are modeled."]:[],
             SPREAD_NO_SECONDARY.has(mid)?["Conditional no-secondary-effect branch; outcomes with a triggered effect are not evaluated."]:[])});
         continue;
       }

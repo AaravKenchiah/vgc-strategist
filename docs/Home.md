@@ -4,7 +4,7 @@ tags:
   - vgc
   - project
 status: in-progress
-updated: 2026-12-28
+updated: 2026-12-30
 ---
 
 # VGC Strategist
@@ -124,3 +124,13 @@ availability is 18/199, up from 11/199 before this work; sensitivity is
 86/199, and all 45 tested earlier prefixes match. The next major gaps
 are broader catalog support, dynamic imported-build mechanics, actual
 legal-action reconstruction and browser/device validation.
+
+**December 30 Electroweb:** Neutral Electroweb is now a Speed-drop spread
+candidate beside Icy Wind. Snarl remains excluded. Known Electric immunities
+on current targets or eligible opposing reserves are withheld, including
+mid-turn ability reveals that survive a later switch-out. An observed
+ability change on that reserve stays a conservative refusal; a later Static
+label does not clear an earlier Lightning Rod conflict. Allied abilities
+are not copied across sides. Publicly unknown abilities stay a neutral
+assumption. Historical coverage was not remeasured.
+See [[Replay Decision Scenarios]] and [[Decision Coverage Audit]].

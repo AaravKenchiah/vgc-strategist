@@ -725,3 +725,83 @@ updated: 2026-12-25
   actual synthetic browser navigation/playback, and narrow/landscape layout.
   Optional ML/Spark integration tests require absent XGBoost/PySpark packages;
   no model, mechanics, cloud or private asset changes. See [[UI Design]].
+
+## December 30 — neutral Electroweb Speed-drop spread
+
+- Added conservative replay-only Electroweb support beside Icy Wind: 55 BP
+  Electric Special spread, 95% accuracy, guaranteed Speed drop on a positive
+  surviving hit, Gravity miss handling, Ground immunity as zero damage, and
+  withholding of known Electric immunities/Charge. Snarl remains excluded
+  because a guaranteed Sp. Atk drop would change later damage. Mixed builds
+  and standalone sensitivity stay withheld. Hidden information stays
+  uncertain; no move is called best.
+- Synthetic Node, HTTP upload, closed audit and raw-prefix checks cover
+  calculator parity, suffix invariance, Competitive/Lightning Rod refusal
+  and prefix equality. Historical/private checkpoints, prospective holdout
+  data, private models, credentials and paid services were not accessed.
+- 319/319 JavaScript tests passed. Python with mechanics enabled: 253
+  discovered, 237 passed, 15 optional skips, and one pre-existing
+  `test_sprite_pack` symlink/changed-file failure that also fails on
+  `setup/replay-data`. Public repository index audit run after staging.
+  See [[Replay Decision Scenarios]] and [[Decision Coverage Audit]].
+
+## December 30 — Electroweb reserve immunity and unknown-ability wording
+
+- Independent review found that a previously observed Lightning Rod Raichu
+  could switch back in and take 15–36 Electroweb damage in the neutral
+  scenario, because eligibility checked only current targets. Electroweb now
+  withholds when a known eligible reserve has Lightning Rod, Motor Drive,
+  Volt Absorb or Electromorphosis, or an uncertain ability report. Unknown
+  abilities stay a neutral assumption and are not inferred.
+- Replay assumptions no longer claim that unknown target abilities are
+  withheld. Publicly unknown abilities are treated as absent under the
+  neutral no-item/no-ability model; that is not confirmed absence or legality.
+- The producer regression failed before the fix (`conditional` Electroweb
+  with a Raichu reserve) and passed after. HTTP upload and closed audit
+  prefix checks cover the reserve case. 320/320 JavaScript tests passed.
+  This workspace still sees the pre-existing sprite symlink test failure;
+  independent exact-head QA reported all five sprite tests passing.
+- Historical/private data, prospective holdout, private models, credentials
+  and paid services were not accessed. Mixed builds and sensitivity remain
+  withheld.
+
+## December 30 — Electroweb reserve identity and mid-turn ability reveals
+
+- Reserve ability lookup is now limited to opposing-side slots and stable
+  species identity. A mirror board with allied Lightning Rod Raichu no longer
+  withholds Electroweb against an opposing Static Raichu reserve.
+- Mechanics-only parsing now keeps verified mid-turn ability reveals, with
+  species and ability, on the earlier-turn prefix. After Lightning Rod is
+  revealed and Raichu Volt Switches out, turn-2 Electroweb against that
+  reserve is withheld. Unresolved reveals, `-endability`, and later form
+  changes stay uncertain rather than inferred.
+- Red-before: the mirror case incorrectly withheld Electroweb, and the
+  parser replay still offered conditional Electroweb with 15–36 reserve
+  damage. Green-after: both producer tests pass, including suffix invariance.
+- 321/321 JavaScript tests passed. Mechanics and decision-audit Python tests
+  passed. Historical/private data and prospective holdout were not accessed.
+
+## December 30 — Electroweb sticky reserve ability changes
+
+- Independent re-review found that a later Skill Swap label could clear an
+  earlier Lightning Rod reveal. After Raichu revealed Lightning Rod, swapped
+  to Static, and Volt Switched out, turn-2 Electroweb was still included and
+  the reserve took 15–36 damage.
+- Eligible opposing reserves now keep sticky observed ability evidence. An
+  ever-known Electric-conflicting ability, or an observed differing or
+  uncertain ability change, withholds Electroweb. Repeated reports of the
+  same non-conflicting ability, and a neutral unknown ability with no
+  observed change, remain allowed. Ability resets are not reconstructed.
+- Red-before: the producer and parser regressions kept Electroweb
+  `conditional` after Lightning Rod, Skill Swap to Static, and the pivot.
+  Green-after: both withhold, prior-start and mirror cases stay green, and
+  suffix invariance holds. Public report serialization still exposes only
+  slot and reveal type on ability-reveal events.
+- 322/322 JavaScript tests passed. Mechanics and decision-audit Python tests
+  passed. Full Python with mechanics enabled: 253 discovered, 237 passed,
+  15 optional skips, and this workspace still sees the pre-existing
+  `test_sprite_pack` symlink/changed-file failure. Public repository index
+  audit: 186 files, 0 flags.
+- Historical/private data, prospective holdout, private models, credentials
+  and paid services were not accessed. Mixed builds and sensitivity remain
+  withheld.
