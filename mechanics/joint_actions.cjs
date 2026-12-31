@@ -2,7 +2,7 @@
 // Explicit hypothetical paired-action scenarios; no replay-derived legality or win estimates.
 const {toID}=require("@smogon/calc");
 const {gen}=require("./review_catalog.cjs");
-const {JOINT_DIRECT,NEUTRAL_DIRECT,verifiedNeutralDirect,JOINT_SPREAD,NEUTRAL_SPEED_SPREAD,verifiedNeutralSpeedSpread}=require("./replay_moves.cjs");
+const {JOINT_DIRECT,NEUTRAL_DIRECT,verifiedNeutralDirect,JOINT_SPREAD,NEUTRAL_SPEED_SPREAD,verifiedNeutralSpeedSpread,NEUTRAL_SPEED_DIRECT,verifiedNeutralSpeedDirect}=require("./replay_moves.cjs");
 const {sameResponseComparisons}=require("./interval_comparison.cjs");
 const MODE="explicit-paired-actions-v1";
 // The pinned Champions calculator (generation 0) caps effective Speed at
@@ -17,7 +17,7 @@ const ASSUMPTIONS=Object.freeze([
   "Single-target attacks target the supplied opposing active slot after switches; a fainted target is not retargeted. Opponent-only spread attacks target all living opposing occupants. Damage outcomes are supplied separately for every possible recipient identity and, for spread, alive target count.",
   "Each supplied discrete damage outcome is possible; zero can represent a miss or other no-damage outcome. No odds, roll weights, or hit probabilities are inferred.",
   "Protect can succeed or fail as explicitly supplied; a successful Protect blocks supported direct attacks except verified neutral Feint. Neutral Feint at +2 bypasses target Protect and Quick Guard, and a positive hit removes target Protect and target-side Quick/Wide Guard for the turn. Zero damage due to immunity or prevention does not remove them. No consecutive-use odds are inferred. Neutral Wide Guard blocks supported spread attacks against its side after successful execution; it has no direct-attack protection and no stacking. Neutral Quick Guard separately blocks supported opposing attacks with positive effective priority after execution, except verified neutral Feint; ordinary attacks are unaffected.",
-  "Speed within each effective priority bracket is ordered by supplied intervals and Trick Room; either tie order is allowed. Tailwind setup in the neutral exact-speed case dynamically reorders remaining actions in the same priority bracket, with Trick Room respected; it does not stack. Neutral priority-0 Scary Face lowers a living unprotected opposing target’s Speed stage by two (floor -6) only with caller-confirmed neutral no-item/no-ability assumptions, exact raw speeds and zero accuracy/evasion stages; remaining order is recalculated including Tailwind and paralysis. Neutral Icy Wind or Electroweb at priority 0 independently uses each opposing recipient’s supplied hit/miss rolls; each positive hit on a surviving target drops Speed by one stage (floor -6). Speed changes apply before the next move, after the whole spread attack. Scheduled order includes skipped action placeholders. Fainted actors do not act. A caller-marked paralyzed actor has already-adjusted effective speed supplied and can fail to execute any attempted move or proceed; no odds. Switches are not prevented by paralysis.",
+  "Speed within each effective priority bracket is ordered by supplied intervals and Trick Room; either tie order is allowed. Tailwind setup in the neutral exact-speed case dynamically reorders remaining actions in the same priority bracket, with Trick Room respected; it does not stack. Neutral priority-0 Scary Face lowers a living unprotected opposing target’s Speed stage by two (floor -6) only with caller-confirmed neutral no-item/no-ability assumptions, exact raw speeds and zero accuracy/evasion stages; remaining order is recalculated including Tailwind and paralysis. Neutral Icy Wind or Electroweb at priority 0 independently uses each opposing recipient’s supplied hit/miss rolls; each positive hit on a surviving target drops Speed by one stage (floor -6). Neutral Rock Tomb at priority 0 uses the selected recipient’s supplied hit/miss rolls; a positive hit on a surviving target drops that recipient’s Speed by one stage (floor -6). Speed changes apply before the next move, after the whole spread attack. Scheduled order includes skipped action placeholders. Fainted actors do not act. A caller-marked paralyzed actor has already-adjusted effective speed supplied and can fail to execute any attempted move or proceed; no odds. Switches are not prevented by paralysis.",
   "Damage outcome sets stay fixed through a turn except selecting between supplied one-target and two-target spread rolls and Helping Hand boosted rolls. Helping Hand targets a living ally and boosts only its later attack in this turn. Attacks with optional secondary effects are conditioned on not triggering. No recoil, healing, allied-target spread, status, non-Speed stat changes, other dynamic effects, redirection, or end-of-turn mechanics. First-action-entry Fake Out flinches on positive damage under the explicitly neutral, no-flinch-immunity assumptions. Other flinch triggers are not modeled.",
   "Results are conditional HP/KO envelopes over the supplied profiles, not exhaustive game outcomes, win probabilities or move grades. Counts of distinct states are not frequencies. Same-response interval comparisons distinguish strict endpoint separation from overlap/touch for each raw exchange metric independently; omitted ambiguous profiles, independent outcome envelopes and response-specific gaps are not rankings, odds or paired random outcomes."
 ]);
@@ -32,8 +32,10 @@ const identifier=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,48}$/.test(x);
 // Speed stage first, then Tailwind and paralysis; both rounding points matter.
 const stageEffectiveSpeed=(raw,stage,tailwind,paralyzed)=>Math.max(1,Math.floor(Math.max(1,Math.floor(stage>=0?raw*(2+stage)/2:raw*2/(2-stage)))*(tailwind?2:1)/(paralyzed?2:1)));
 const speedDropSpreadMove=move=>move==="Icy Wind"||move==="Electroweb";
-const speedStageAction=a=>a.kind==="support"&&a.move==="Scary Face"||a.kind==="attack"&&speedDropSpreadMove(a.move);
-const gravityFlag=move=>move==="Electroweb"?"electroweb_gravity_confirmed":"icy_wind_gravity_confirmed";
+const speedDropDirectMove=move=>move==="Rock Tomb";
+const speedDropAttack=move=>speedDropSpreadMove(move)||speedDropDirectMove(move);
+const speedStageAction=a=>a.kind==="support"&&a.move==="Scary Face"||a.kind==="attack"&&speedDropAttack(a.move);
+const gravityFlag=move=>move==="Electroweb"?"electroweb_gravity_confirmed":move==="Rock Tomb"?"rock_tomb_gravity_confirmed":"icy_wind_gravity_confirmed";
 const sortNumbers=xs=>[...new Set(xs)].sort((a,b)=>a-b);
 function normalize(input){
   requireCondition(input?.mode===MODE,"Use explicit-paired-actions-v1 mode, not a replay.");
@@ -109,8 +111,8 @@ function normalize(input){
         }
         requireCondition(a.target_side==null&&a.entrant_id==null&&a.success_outcomes==null,"Attack cannot specify side, switch or Protect fields.");
         const id=typeof a.move==="string"?toID(a.move):"",m=gen.moves.get(id);
-        const icy=NEUTRAL_SPEED_SPREAD.has(id),spread=JOINT_SPREAD.has(id)||icy,fakeOut=id==="fakeout",feint=id==="feint",target_slots=[...active.keys()].filter(k=>!k.startsWith(s)).sort();
-        requireCondition(m&&(JOINT_DIRECT.has(id)||NEUTRAL_DIRECT.has(id)&&verifiedNeutralDirect(m)&&a.effective_priority===0||spread&&m.target==="allAdjacentFoes"&&(!icy||verifiedNeutralSpeedSpread(m)&&a.effective_priority===0)||fakeOut||feint&&m.breaksProtect===true&&m.priority===2&&a.effective_priority===2),"Attack outside the supported fixed-damage set.","unsupported_move");
+        const icy=NEUTRAL_SPEED_SPREAD.has(id),tomb=NEUTRAL_SPEED_DIRECT.has(id),spread=JOINT_SPREAD.has(id)||icy,fakeOut=id==="fakeout",feint=id==="feint",target_slots=[...active.keys()].filter(k=>!k.startsWith(s)).sort();
+        requireCondition(m&&(JOINT_DIRECT.has(id)||NEUTRAL_DIRECT.has(id)&&verifiedNeutralDirect(m)&&a.effective_priority===0||spread&&m.target==="allAdjacentFoes"&&(!icy||verifiedNeutralSpeedSpread(m)&&a.effective_priority===0)||tomb&&verifiedNeutralSpeedDirect(m)&&a.effective_priority===0||fakeOut||feint&&m.breaksProtect===true&&m.priority===2&&a.effective_priority===2),"Attack outside the supported fixed-damage set.","unsupported_move");
         const openingEntry=a.opening_entry_confirmed===true&&a.first_action_entry_confirmed==null&&a.entry_scope==null;
         const replacementEntry=a.opening_entry_confirmed==null&&a.first_action_entry_confirmed===true&&a.entry_scope==="recorded replacement";
         requireCondition(fakeOut?(openingEntry||replacementEntry)&&a.effective_priority===3:a.opening_entry_confirmed==null&&a.first_action_entry_confirmed==null&&a.entry_scope==null,
@@ -118,7 +120,7 @@ function normalize(input){
         if(spread){
           requireCondition(a.target_slot==null&&Array.isArray(a.target_slots)&&JSON.stringify([...a.target_slots].sort())===JSON.stringify(target_slots),"Spread must target every currently occupied opposing slot.");
         }else requireCondition(a.target_slots==null&&a.single_damage_by_target==null&&a.helped_single_damage_by_target==null&&slot(a.target_slot)&&active.has(a.target_slot)&&!a.target_slot.startsWith(s),"Attack must select a currently occupied enemy slot.");
-        if(icy){
+        if(icy||tomb){
           const flag=gravityFlag(m.name);
           requireCondition(input[flag]===undefined||typeof input[flag]==="boolean",
             m.name+" requires explicit boolean fixed-Gravity evidence or miss outcomes.","unsupported_move");
@@ -130,7 +132,7 @@ function normalize(input){
             const index=byId.get(recipient);
             requireCondition(index!==undefined&&actors[index].side!==s,"Damage recipient must be a known enemy roster member.");
             requireCondition(Array.isArray(rolls)&&rolls.length>=1&&rolls.length<=LIMITS.rolls&&rolls.every(x=>int(x,0,LIMITS.damage)),"Supply one to 128 nonnegative integer damage outcomes for each recipient.");
-            if(icy&&input[gravityFlag(m.name)]!==true)requireCondition(rolls.includes(0),
+            if((icy||tomb)&&input[gravityFlag(m.name)]!==true)requireCondition(rolls.includes(0),
               m.name+" requires a per-recipient zero-damage miss branch without confirmed fixed Gravity.","missing_damage");
             damage.set(index,sortNumbers(rolls));
           }
@@ -138,7 +140,7 @@ function normalize(input){
           return damage;
         };
         requireCondition(a.helped_single_damage_by_target==null||a.helped_damage_by_target!=null,"Helping Hand spread rolls must be complete.");
-        return {kind:"attack",slot:a.slot,actor,move:m.name,priority:a.effective_priority,flinch:fakeOut,feint,icy,
+        return {kind:"attack",slot:a.slot,actor,move:m.name,priority:a.effective_priority,flinch:fakeOut,feint,icy,tomb,
           ...(fakeOut?{entry_scope:openingEntry?"opening":"recorded replacement"}:{}),
           ...(a.helped_damage_by_target!=null?{helped:readDamage(a.helped_damage_by_target)}:{}),
           ...(a.helped_single_damage_by_target!=null?{helped_single:readDamage(a.helped_single_damage_by_target)}:{}),
@@ -152,9 +154,9 @@ function normalize(input){
   requireCondition(own.length*opp.length<=LIMITS.profile_pairs,"Too many paired profiles; narrow the supplied choices.","limit");
   const dynamic=[...own,...opp].some(c=>c.actions.some(a=>a.kind==="support"&&a.move==="Tailwind"));
   const speedStages=[...own,...opp].some(c=>c.actions.some(speedStageAction));
-  const speedDropMoves=[...own,...opp].flatMap(c=>c.actions.filter(a=>a.kind==="attack"&&speedDropSpreadMove(a.move)).map(a=>a.move));
+  const speedDropMoves=[...own,...opp].flatMap(c=>c.actions.filter(a=>a.kind==="attack"&&speedDropAttack(a.move)).map(a=>a.move));
   const uniqueSpeedDrops=[...new Set(speedDropMoves)];
-  const stageName=uniqueSpeedDrops.length===1?uniqueSpeedDrops[0]:uniqueSpeedDrops.length>1?"Neutral Speed-drop spread":"Scary Face";
+  const stageName=uniqueSpeedDrops.length===1?uniqueSpeedDrops[0]:uniqueSpeedDrops.length>1?"Neutral Speed-drop attack":"Scary Face";
   let initialTailwind=0;
   if(dynamic||speedStages){
     // The interval-order solver cannot safely infer correlated dynamic order.
@@ -201,7 +203,7 @@ function merge(e,source){extend(e,source.min);extend(e,source.max);}
 function publicAction(a,actors){
   if(a.kind==="switch")return {kind:a.kind,slot:a.slot,actor_id:actors[a.actor].id,entrant_id:actors[a.entrant].id};
   return {kind:a.kind,slot:a.slot,actor_id:actors[a.actor].id,move:a.move,effective_priority:a.priority,
-    ...(a.kind==="support"?(a.target_side?{target_side:a.target_side}:{target_slot:a.target_slot}):a.kind==="attack"?(a.target_slots?{target_slots:a.target_slots,...(a.icy?{conditional_speed_drop_on_positive_hit:1}:{})}:{target_slot:a.target_slot,...(a.flinch?{conditional_flinch:true,entry_scope:a.entry_scope}:{}),...(a.feint?{conditional_protection_break:true}:{})}):{success_outcomes:a.success})};
+    ...(a.kind==="support"?(a.target_side?{target_side:a.target_side}:{target_slot:a.target_slot}):a.kind==="attack"?(a.target_slots?{target_slots:a.target_slots,...(a.icy?{conditional_speed_drop_on_positive_hit:1}:{})}:{target_slot:a.target_slot,...(a.tomb?{conditional_speed_drop_on_positive_hit:1}:{}),...(a.flinch?{conditional_flinch:true,entry_scope:a.entry_scope}:{}),...(a.feint?{conditional_protection_break:true}:{})}):{success_outcomes:a.success})};
 }
 function profile(own,opp,scenario,budget){
   const {actors,perspective,trick_room}=scenario;
@@ -330,8 +332,12 @@ function profile(own,opp,scenario,budget){
           // intact. Only this recipient's Protect, and its side-wide guards,
           // are removed; a partner's personal Protect is not affected.
           const hit=remaining<s.hp[a.target],breaks=a.feint&&hit,sideBit=bit(actors[a.target].side);
+          let nextStages=s.stages;
+          if(a.tomb&&remaining>0&&hit){
+            nextStages=[...s.stages];nextStages[a.target]=Math.max(-6,nextStages[a.target]-1);
+          }
           add(hp,breaks?s.guard&~(1<<a.target):s.guard,a.flinch&&hit?s.flinch|(1<<a.target):s.flinch,s.help,s.tailwind,
-            breaks?s.sideGuards&~(sideBit|(sideBit<<2)):s.sideGuards);
+            breaks?s.sideGuards&~(sideBit|(sideBit<<2)):s.sideGuards,nextStages);
         }
       }
       states=next;
@@ -366,7 +372,7 @@ function profile(own,opp,scenario,budget){
       ...(t.helped?{damage_outcomes_with_helping_hand:sortNumbers(a.targets.length===1?t.helped_single:[...t.helped,...t.helped_single]),
         helped_damage_outcomes_by_living_target_count:a.targets.length===1?{1:t.helped_single}:{1:t.helped_single,2:t.helped}}:{}),
       damage_outcomes_by_living_target_count:a.targets.length===1?{1:t.single}:{1:t.single,2:t.rolls}
-    })):[{slot:a.slot,target_slot:a.target_slot,recipient_id:actors[a.target].id,damage_outcomes:a.helpedRolls?sortNumbers([...a.rolls,...a.helpedRolls]):a.rolls,...(a.helpedRolls?{damage_outcomes_with_helping_hand:a.helpedRolls}:{}),...(a.flinch?{flinch_on_positive_hit:true}:{}),...(a.feint?{protection_break_on_positive_hit:true}:{})}]),
+    })):[{slot:a.slot,target_slot:a.target_slot,recipient_id:actors[a.target].id,damage_outcomes:a.helpedRolls?sortNumbers([...a.rolls,...a.helpedRolls]):a.rolls,...(a.helpedRolls?{damage_outcomes_with_helping_hand:a.helpedRolls}:{}),...(a.tomb?{speed_stage_drop_on_positive_hit:1}:{}),...(a.flinch?{flinch_on_positive_hit:true}:{}),...(a.feint?{protection_break_on_positive_hit:true}:{})}]),
     ...(resolved.some(a=>a.kind==="support")?{resolved_support:resolved.filter(a=>a.kind==="support").map(a=>a.target_side?{slot:a.slot,target_side:a.target_side,move:a.move}:{slot:a.slot,target_slot:a.target_slot,recipient_id:actors[a.target].id,move:a.move})}:{}),
     remaining_hp:remaining,by_side:total,
     hp_exchange,ko_exchange,distinct_hp_outcomes:outcomes.size};

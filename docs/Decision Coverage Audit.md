@@ -632,3 +632,26 @@ Separate Node tests compare pinned rolls, including Ground-type zero-damage
 immunity. Snarl remains outside the allowlist. Historical/private
 checkpoints were not accessed; historical paired coverage was not
 remeasured.
+
+## Neutral Rock Tomb (synthetic only)
+
+[Champions Rock Tomb](https://www.smogon.com/dex/champions/moves/rock-tomb/)
+is Rock Physical 60 BP, 95% accuracy, priority 0, selected target, and
+always lowers Speed by one stage on a connected hit. The closed label
+`rock_tomb` counts conditional, withheld/blocked and selected-profile
+inclusion per integrated physical turn. Synthetic actual HTTP/Node/parser/audit
+tests verify two offered and included turns, miss values before fixed
+Gravity and none afterward, Competitive withholding, mixed-build and
+sensitivity exclusion, high-Speed refusal, and raw-prefix equality. A
+target-specific Shield Dust, Covert Cloak or evasion conflict withholds
+only that recipient. Independent QA found that OTS-known Weak Armor
+Armarouge still admitted Rock Tomb, including after that identity became
+an eligible reserve; Clear Body, Competitive+White Herb and Mirror Armor
+reserves were also unchecked. Rock Tomb now withholds those known
+conflicts on the current target or a side-scoped eligible reserve, while
+unknown abilities remain a neutral assumption and opposite-side mirrors
+are not copied. Synthetic parser/HTTP fixtures cover surviving active
+Weak Armor, reserve return plus partner physical targeting, known reserve
+blockers, unknown abilities and suffix invariance. Snarl and Low Sweep
+remain outside the allowlist. Historical/private checkpoints were not
+accessed; historical paired coverage was not remeasured.

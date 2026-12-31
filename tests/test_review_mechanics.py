@@ -789,6 +789,213 @@ class MechanicsTests(unittest.TestCase):
             thread.join()
 
     @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
+    def test_http_rock_tomb_direct_stage_miss_and_closed_audit(self):
+        from collections import Counter
+        from src.audit_replay_decisions import audit_one
+        first = [("Tyranitar", "sandstream", "rocktomb,protect"), ("Rillaboom", "grassysurge", "protect"),
+                 ("Garchomp", "roughskin", "dragonclaw"), ("Rotom-Wash", "levitate", "hydropump"),
+                 ("Gardevoir", "trace", "moonblast"), ("Talonflame", "flamebody", "protect")]
+        second = [("Arcanine", "intimidate", "flamethrower"), ("Milotic", "marvelscale", "protect"),
+                  ("Gengar", "cursedbody", "shadowball"), ("Scizor", "technician", "bulletpunch"),
+                  ("Dragonite", "innerfocus", "dragonclaw"), ("Umbreon", "synchronize", "foulplay")]
+        def sheet(members):
+            return "]".join("|".join((species, "", "", ability, move, "", "", "", "", "", "50", ""))
+                            for species, ability, move in members)
+        log = LOG.split("|turn|1\n")[0].replace("Incineroar", "Tyranitar").replace("|100/100\n", "|10/100\n").replace(
+            "|start\n", "|showteam|p1|" + sheet(first) + "\n|showteam|p2|" + sheet(second) + "\n|start\n")
+        log += """|turn|1
+|move|p1b: Rillaboom|Protect|p1b: Rillaboom
+|-singleturn|p1b: Rillaboom|Protect
+|move|p2b: Milotic|Protect|p2b: Milotic
+|-singleturn|p2b: Milotic|Protect
+|move|p1a: Tyranitar|Rock Tomb|p2a: Arcanine
+|-damage|p2a: Arcanine|5/100
+|-unboost|p2a: Arcanine|spe|1
+|move|p2a: Arcanine|Flamethrower|p1b: Rillaboom
+|-activate|p1b: Rillaboom|move: Protect
+|-fieldstart|move: Gravity
+|turn|2
+|move|p1a: Tyranitar|Rock Tomb|p2a: Arcanine
+|win|Example One
+"""
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler(None, mechanics=True))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        c = HTTPConnection("127.0.0.1", server.server_port, timeout=15)
+        try:
+            c.request("POST", "/api/review", json.dumps({"format": "log", "content": log, "side": "p1"}),
+                      {"Content-Type": "application/json"})
+            response = c.getresponse()
+            self.assertEqual(response.status, 200)
+            result = json.loads(response.read())
+            for index, turn in enumerate(result["turns"]):
+                joint = turn["mechanics"]["joint_scenarios"]
+                self.assertTrue(joint["available"], joint.get("reason"))
+                self.assertTrue(joint["enumeration"]["rock_tomb_included"])
+                roster = {a["slot"]: a for a in joint["roster"]}
+                self.assertEqual(roster["p2a"]["speed_stage"], -1 if index else 0)
+                self.assertEqual(roster["p2b"]["speed_stage"], 0)
+                tomb = next(choice for choice in joint["choices"] if any(a["move"] == "Rock Tomb" and a["target_slot"] == "p2a" for a in choice["your_actions"]))
+                action = next(a for a in tomb["your_actions"] if a["move"] == "Rock Tomb")
+                self.assertEqual(action["conditional_speed_drop_on_positive_hit"], 1)
+                self.assertEqual(action["effective_priority"], 0)
+                for response_row in tomb["responses"]:
+                    self.assertTrue(response_row["dynamic_order"])
+                    row = next(a for a in response_row["resolved_attacks"] if a["slot"] == "p1a")
+                    self.assertEqual(row["speed_stage_drop_on_positive_hit"], 1)
+                    self.assertEqual(0 in row["damage_outcomes"], index == 0)
+            counts = Counter()
+            audit_one(log, counts)
+            self.assertEqual(counts["integrated_turns"], 2)
+            self.assertEqual(counts["tracked_conditional_turns:rock_tomb"], 2)
+            self.assertEqual(counts["tracked_joint_included_turns:rock_tomb"], 2)
+            self.assertEqual(counts["recorded_gravity_turns"], 1)
+            self.assertEqual(counts["prefix_checks_mismatch"], 0)
+            refused = Counter()
+            audit_one(log.replace("Arcanine|||intimidate", "Arcanine|||competitive").replace(
+                "Milotic|||marvelscale", "Milotic|||competitive"), refused)
+            self.assertEqual(refused["tracked_conditional_turns:rock_tomb"], 0)
+            self.assertEqual(refused["tracked_unsupported_turns:rock_tomb"], 2)
+            self.assertEqual(refused["tracked_joint_included_turns:rock_tomb"], 0)
+            too_fast = Counter()
+            audit_one(log.replace("Arcanine", "Talonflame").replace(
+                "Talonflame|||intimidate", "Talonflame|||flamebody").replace(
+                "|-unboost|p2a: Talonflame|spe|1", "|-boost|p2a: Talonflame|spe|6"), too_fast)
+            self.assertEqual(too_fast["tracked_conditional_turns:rock_tomb"], 2)
+            self.assertEqual(too_fast["tracked_joint_included_turns:rock_tomb"], 1)
+            self.assertEqual(too_fast["joint_unavailable:unsupported_speed_stage_range"], 1)
+        finally:
+            c.close()
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
+    def test_http_rock_tomb_weak_armor_and_reserve_conflicts(self):
+        from collections import Counter
+        from src.audit_replay_decisions import audit_one
+        first = [("Aerodactyl", "rockhead", "rocktomb,protect"), ("Incineroar", "blaze", "dragonclaw,protect"),
+                 ("Garchomp", "roughskin", "dragonclaw"), ("Rotom-Wash", "levitate", "hydropump"),
+                 ("Gardevoir", "trace", "moonblast"), ("Talonflame", "flamebody", "protect")]
+        second = [("Armarouge", "weakarmor", "protect"), ("Gengar", "cursedbody", "shadowball"),
+                  ("Pelipper", "drizzle", "hydropump"), ("Scizor", "technician", "bulletpunch"),
+                  ("Dragonite", "innerfocus", "dragonclaw"), ("Umbreon", "synchronize", "foulplay")]
+        def sheet(members):
+            return "]".join("|".join((species, "", "", ability, move, "", "", "", "", "", "50", ""))
+                            for species, ability, move in members)
+        header = LOG.split("|turn|1\n")[0].replace("|poke|p2|Gengar, L50", "|poke|p2|Pelipper, L50").replace(
+            "Incineroar", "Aerodactyl").replace("Rillaboom", "Incineroar").replace(
+            "Arcanine", "Armarouge").replace("Milotic", "Gengar").replace(
+            "|start\n", "|showteam|p1|" + sheet(first) + "\n|showteam|p2|" + sheet(second) + "\n|start\n")
+        log = header + """|turn|1
+|move|p2b: Gengar|Shadow Ball|p1b: Incineroar
+|-damage|p1b: Incineroar|70/100
+|move|p1b: Incineroar|Dragon Claw|p2b: Gengar
+|-damage|p2b: Gengar|0 fnt
+|faint|p2b: Gengar
+|move|p1a: Aerodactyl|Rock Tomb|p2a: Armarouge
+|-damage|p2a: Armarouge|88/100
+|-unboost|p2a: Armarouge|def|1
+|-boost|p2a: Armarouge|spe|2
+|turn|2
+|move|p1a: Aerodactyl|Rock Tomb|p2a: Armarouge
+|win|Example One
+"""
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler(None, mechanics=True))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        c = HTTPConnection("127.0.0.1", server.server_port, timeout=15)
+        try:
+            c.request("POST", "/api/review", json.dumps({"format": "log", "content": log, "side": "p1"}),
+                      {"Content-Type": "application/json"})
+            response = c.getresponse()
+            self.assertEqual(response.status, 200)
+            result = json.loads(response.read())
+            turn2 = result["turns"][1]["mechanics"]
+            offered = next(a for a in turn2["action_evidence"]["actors"][0]["actions"] if a["move"] == "Rock Tomb")
+            self.assertNotEqual(offered["status"], "conditional")
+            self.assertNotIn("rock_tomb_included", turn2["joint_scenarios"].get("enumeration") or {})
+            self.assertFalse(any(a.get("move") == "Rock Tomb" for choice in turn2["joint_scenarios"].get("choices") or []
+                                 for a in choice.get("your_actions") or []))
+            counts = Counter()
+            audit_one(log, counts)
+            self.assertGreaterEqual(counts["tracked_unsupported_turns:rock_tomb"], 1)
+            self.assertEqual(counts["tracked_joint_included_turns:rock_tomb"], 0)
+            self.assertEqual(counts["prefix_checks_mismatch"], 0)
+            changed = log.replace("|move|p1a: Aerodactyl|Rock Tomb|p2a: Armarouge\n|win|Example One\n",
+                                  "|move|p1a: Aerodactyl|Protect|p1a: Aerodactyl\n|win|Example One\n")
+            from src.replay_review import review
+            from src.review_mechanics import attach_mechanics
+            parsed = review(changed, "p1")
+            attach_mechanics(parsed, changed)
+            self.assertEqual(parsed["turns"][1]["mechanics"]["action_evidence"], turn2["action_evidence"])
+            self.assertEqual(parsed["turns"][1]["mechanics"]["joint_scenarios"], turn2["joint_scenarios"])
+
+            reserve_second = [("Armarouge", "weakarmor", "protect"), ("Milotic", "marvelscale", "protect"),
+                              ("Gengar", "cursedbody", "shadowball"), ("Scizor", "technician", "bulletpunch"),
+                              ("Dragonite", "innerfocus", "dragonclaw"), ("Umbreon", "synchronize", "foulplay")]
+            reserve_header = LOG.split("|turn|1\n")[0].replace("Incineroar", "Aerodactyl").replace("Rillaboom", "Incineroar").replace(
+                "Arcanine", "Armarouge").replace(
+                "|start\n", "|showteam|p1|" + sheet(first) + "\n|showteam|p2|" + sheet(reserve_second) + "\n|start\n")
+            reserve_log = reserve_header + """|turn|1
+|switch|p2a: Gengar|Gengar, L50|100/100
+|move|p1b: Incineroar|Protect|p1b: Incineroar
+|-singleturn|p1b: Incineroar|Protect
+|move|p2b: Milotic|Protect|p2b: Milotic
+|-singleturn|p2b: Milotic|Protect
+|move|p1a: Aerodactyl|Rock Tomb|p2a: Gengar
+|-damage|p2a: Gengar|70/100
+|-unboost|p2a: Gengar|spe|1
+|turn|2
+|move|p1a: Aerodactyl|Rock Tomb|p2a: Gengar
+|win|Example One
+"""
+            c.request("POST", "/api/review", json.dumps({"format": "log", "content": reserve_log, "side": "p1"}),
+                      {"Content-Type": "application/json"})
+            reserve_response = c.getresponse()
+            self.assertEqual(reserve_response.status, 200)
+            reserve_result = json.loads(reserve_response.read())
+            reserve_turn = reserve_result["turns"][1]["mechanics"]
+            reserve_tombs = [a for a in reserve_turn["action_evidence"]["actors"][0]["actions"] if a["move"] == "Rock Tomb"]
+            self.assertTrue(reserve_tombs)
+            self.assertTrue(all(a["status"] != "conditional" for a in reserve_tombs))
+            self.assertNotIn("rock_tomb_included", reserve_turn["joint_scenarios"].get("enumeration") or {})
+            reserve_counts = Counter()
+            audit_one(reserve_log, reserve_counts)
+            self.assertGreaterEqual(reserve_counts["tracked_unsupported_turns:rock_tomb"], 1)
+            self.assertEqual(reserve_counts["prefix_checks_mismatch"], 0)
+            self.assertFalse(any(a.get("move") == "Rock Tomb" for choice in reserve_turn["joint_scenarios"].get("choices") or []
+                                 for a in choice.get("your_actions") or []))
+
+            unknown_second = [("Armarouge", "", "protect"), ("Gengar", "cursedbody", "shadowball"),
+                              ("Pelipper", "drizzle", "hydropump"), ("Scizor", "technician", "bulletpunch"),
+                              ("Dragonite", "innerfocus", "dragonclaw"), ("Umbreon", "synchronize", "foulplay")]
+            unknown_header = LOG.split("|turn|1\n")[0].replace("|poke|p2|Gengar, L50", "|poke|p2|Pelipper, L50").replace(
+                "Incineroar", "Aerodactyl").replace("Rillaboom", "Incineroar").replace(
+                "Arcanine", "Armarouge").replace("Milotic", "Gengar").replace(
+                "|start\n", "|showteam|p1|" + sheet(first) + "\n|showteam|p2|" + sheet(unknown_second) + "\n|start\n")
+            unknown_log = unknown_header + """|turn|1
+|move|p2b: Gengar|Shadow Ball|p1b: Incineroar
+|-damage|p1b: Incineroar|70/100
+|move|p1b: Incineroar|Dragon Claw|p2b: Gengar
+|-damage|p2b: Gengar|0 fnt
+|faint|p2b: Gengar
+|move|p1a: Aerodactyl|Rock Tomb|p2a: Armarouge
+|-damage|p2a: Armarouge|40/100
+|turn|2
+|move|p1a: Aerodactyl|Rock Tomb|p2a: Armarouge
+|win|Example One
+"""
+            unknown_counts = Counter()
+            audit_one(unknown_log, unknown_counts)
+            self.assertGreaterEqual(unknown_counts["tracked_conditional_turns:rock_tomb"], 1)
+        finally:
+            c.close()
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
     def test_http_same_response_interval_evidence_is_additive_and_prefix_invariant(self):
         from collections import Counter
         from src.audit_replay_decisions import audit_one, validate_response_comparisons

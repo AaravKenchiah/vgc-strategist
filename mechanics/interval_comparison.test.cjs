@@ -112,11 +112,11 @@ test("browser exact public-action validator stays in parity with every pinned ad
   const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
   const {profileKey}=require("./interval_comparison.cjs");
   const {gen}=require("./review_catalog.cjs");
-  const {JOINT_DIRECT,NEUTRAL_DIRECT,JOINT_SPREAD,NEUTRAL_SPEED_SPREAD}=require("./replay_moves.cjs");
+  const {JOINT_DIRECT,NEUTRAL_DIRECT,JOINT_SPREAD,NEUTRAL_SPEED_SPREAD,NEUTRAL_SPEED_DIRECT}=require("./replay_moves.cjs");
   const src=fs.readFileSync(path.join(__dirname,"..","web","app.js"),"utf8");
   const block=src.split("// BEGIN comparison annotation contract (pure browser mirror).")[1].split("// END comparison annotation contract.")[0];
   const browser=vm.runInNewContext(block+"\nintervalComparisonContract;");
-  const direct=[...JOINT_DIRECT,"fakeout","feint"],neutral=[...NEUTRAL_DIRECT],spread=[...JOINT_SPREAD,...NEUTRAL_SPEED_SPREAD];
+  const direct=[...JOINT_DIRECT,"fakeout","feint"],neutral=[...NEUTRAL_DIRECT,...NEUTRAL_SPEED_DIRECT],spread=[...JOINT_SPREAD,...NEUTRAL_SPEED_SPREAD];
   const names=ids=>ids.map(id=>gen.moves.get(id).name).sort();
   assert.deepEqual([...browser.directNames].sort(),names(direct));
   assert.deepEqual([...browser.neutralNames].sort(),names(neutral));
@@ -125,7 +125,7 @@ test("browser exact public-action validator stays in parity with every pinned ad
     const actor=side+"a",opp=side==="p1"?"p2a":"p1a",partner=side+"b",enemyB=opp.slice(0,2)+"b";
     const valid=[...direct.map(id=>({...atk(actor,gen.moves.get(id).name,opp,gen.moves.get(id).priority??0),
       ...(id==="fakeout"?{conditional_flinch:true,entry_scope:"opening"}:{}),...(id==="feint"?{conditional_protection_break:true}:{})})),
-      ...neutral.map(id=>atk(actor,gen.moves.get(id).name,opp)),
+      ...neutral.map(id=>({...atk(actor,gen.moves.get(id).name,opp),...(id==="rocktomb"?{conditional_speed_drop_on_positive_hit:1}:{})})),
       ...spread.map(id=>({kind:"attack",slot:actor,actor_id:actor,move:gen.moves.get(id).name,effective_priority:0,
         target_slots:[opp,enemyB],...(["icywind","electroweb"].includes(id)?{conditional_speed_drop_on_positive_hit:1}:{})})),
       protect(actor),{kind:"switch",slot:actor,actor_id:actor,entrant_id:"reserve"},

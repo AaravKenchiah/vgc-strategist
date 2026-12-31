@@ -32,7 +32,8 @@ Opponent-only spreads with **guaranteed** Sp. Atk drops on successful hits
 (for example Snarl) remain excluded; optional secondaries
 are still conditioned on not triggering for allowlisted spreads.
 Neutral Icy Wind and Electroweb are separate Speed-drop spread candidates,
-not members of the optional no-secondary-proc allowlist.
+and neutral Rock Tomb is a separate single-target Speed-drop attack.
+None of these are members of the optional no-secondary-proc allowlist.
 The damage reference uses a doubles field throughout, with the reduced
 spread damage when two opposing occupants are alive at execution and
 single-target power when only one remains. Protect does not reduce the
@@ -199,4 +200,40 @@ Zero damage from immunity, miss or protection does not drop Speed.
 Imported-build pairs and standalone opponent sensitivity remain excluded.
 Snarl remains unsupported because a guaranteed Sp. Atk drop would change
 later damage. This is not reconstructed move legality, a ranking or a
+probability.
+
+## Neutral Rock Tomb Speed-drop direct alternative (synthetic only)
+
+[Champions Rock Tomb](https://www.smogon.com/dex/champions/moves/rock-tomb/)
+is Rock-type Physical damage (60 BP, priority 0), 95% base accuracy,
+selected-target, and a guaranteed one-stage Speed decrease on a connected
+hit. The pinned Champions calculator confirms the damage and targeting;
+published Champions references establish accuracy and the guaranteed Speed
+drop. It is not a contact or wind move.
+
+The separate neutral-only Speed-direct allowlist admits Rock Tomb with
+verified pre-turn ordinary priority, living opponents, known Speed stages
+and zero accuracy/evasion stages. Known Sheer Force, Shield Dust, Covert
+Cloak, Flower Veil, Clear Body-style prevention, Contrary, Defiant,
+Competitive, Weak Armor, Stamina and related items withhold the affected
+candidate. A known conflict on one opposing target does not by itself
+withhold Rock Tomb against a different current recipient. Known eligible
+opposing reserves are checked with side-scoped stable identity and
+prefix-only sticky ability/item evidence: an ever-known conflicting
+ability or item, or an observed differing or uncertain change, withholds
+Rock Tomb because that reserve can switch onto the evaluated board. A
+later non-conflicting label does not clear an earlier conflict. Allied
+abilities are never copied across sides. Publicly unknown abilities and
+items stay a neutral assumption and are not inferred. The explicit paired engine requires
+caller-confirmed neutral Speed stages and a zero-damage miss branch unless
+fixed Gravity is confirmed. Zero damage, successful Protect and a KO do
+not decrease Speed. Recipient-specific normal/critical and Helping Hand
+rolls, including a hypothetical earlier-observed switch recipient, use the
+pinned calculator. Remaining order is recomputed with the existing exact
+Speed, Tailwind, paralysis, priority and Trick Room model, including the
+conservative 999 cross-check bound.
+
+Imported-build pairs and standalone opponent sensitivity remain excluded.
+Snarl, Low Sweep and other guaranteed Speed-drop attacks are not added by
+this change. This is not reconstructed move legality, a ranking or a
 probability.

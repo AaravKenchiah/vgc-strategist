@@ -805,3 +805,41 @@ updated: 2026-12-25
 - Historical/private data, prospective holdout, private models, credentials
   and paid services were not accessed. Mixed builds and sensitivity remain
   withheld.
+
+## December 31 — neutral Rock Tomb Speed-drop direct attack
+
+- Added conservative replay-only Rock Tomb support: 60 BP Rock Physical
+  single-target, 95% accuracy, guaranteed Speed drop on a positive surviving
+  hit, Gravity miss handling, and withholding of known Sheer Force, Shield
+  Dust, Covert Cloak, Flower Veil and related prevention effects. Snarl and
+  Low Sweep remain excluded. Mixed builds and standalone sensitivity stay
+  withheld. Hidden information stays uncertain; no move is called best.
+- Red-before: the focused replay-joint test found no Rock Tomb candidate
+  (`undefined` instead of `conditional`). Green-after: pinned calculator
+  rolls, miss/Gravity branches, Speed-drop reordering, mixed/sensitivity
+  exclusion, suffix invariance, closed audit and HTTP prefix checks pass.
+- 328/328 JavaScript tests passed. Python with mechanics enabled: 254
+  discovered, 238 passed, 15 optional skips, and this workspace still sees
+  the pre-existing `test_sprite_pack` symlink/changed-file failure.
+- Historical/private data, prospective holdout, private models, credentials
+  and paid services were not accessed. Historical coverage was not
+  remeasured. See [[Replay Decision Scenarios]] and [[Decision Coverage Audit]].
+
+## December 31 — Rock Tomb Weak Armor and reserve conflict refusal
+
+- Independent QA showed OTS-known Weak Armor Armarouge still admitted
+  Rock Tomb: 72–128 damage into 160 HP, with later Speed and Defense wrong
+  after a surviving physical hit. Eligible Clear Body, Competitive+White
+  Herb and Mirror Armor reserves were also unchecked.
+- Rock Tomb now withholds known Weak Armor, Stamina and the existing
+  prevention/item conflicts on the current target or a side-scoped
+  eligible reserve. Sticky prefix-only ability/item evidence is used;
+  unknown abilities stay a neutral assumption, and opposite-side mirrors
+  are not copied.
+- Red-before: the producer fixture kept Weak Armor Rock Tomb
+  `conditional`. Green-after: active Weak Armor, reserve return, known
+  reserve blockers, unknown-ability and mirror cases pass, with suffix
+  invariance and closed audit/HTTP checks.
+- 329/329 JavaScript tests passed. Python with mechanics enabled: 255
+  discovered, 240 passed, 15 optional skips. Historical/private data and
+  prospective holdout were not accessed.
