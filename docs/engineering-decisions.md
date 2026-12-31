@@ -642,3 +642,11 @@ accepted; accepting clones would keep the fail-open path.
 **Tradeoff:** Callers must keep the original generated table. Diagnostic
 stale comparison and caller-marked prefix snapshots remain synthetic
 helpers, not replay evidence. See [[Stage Special Damage]].
+
+## Pin Dragon Pulse in the isolated stage table
+
+The builder checks each exact move name against its own Champions ID,
+type and power before calculating any cells. A general Special category
+filter could admit secondary effects or alternate defensive stats.
+Dragon Pulse shares Aura Sphere's neutral assumptions and table format.
+The replay allowlist stays separate. See [[Stage Special Damage]].

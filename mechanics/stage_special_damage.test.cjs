@@ -12,7 +12,8 @@ const {
 }=require("./stage_special_damage.cjs");
 
 const ZERO={hp:0,atk:0,def:0,spa:0,spd:0,spe:0};
-const STAGES=[-6,-2,-1,0,1,2,6];
+const MOVE_CASES=[["Aura Sphere","Gengar"],["Dragon Pulse","Sylveon"]];
+const STAGES=Array.from({length:13},(_,i)=>i-6);
 const emptyField={weather:null,field_effects:[],side_effects:{p1:[],p2:[]}};
 const input=(extra={})=>({
   mode:MODE,neutral_confirmed:true,fixed_field_confirmed:true,
@@ -58,15 +59,18 @@ test("supported Aura Sphere table is a finite 13 by 13 exact-roll grid",()=>{
   assert.ok(table.assumptions.every(x=>!/best move|probability|odds/i.test(x)));
 });
 
-test("exact current stages match the pinned calculator across representative SpA and SpD rows",()=>{
-  const table=built();
+for(const [move] of MOVE_CASES)
+test(`${move} all stage pairs match the pinned calculator`,()=>{
+  const table=built({move});
+  assert.equal(table.move,move);
+  assert.ok(Object.isFrozen(table.cells[0][0].rolls));
   for(const spa of STAGES)for(const spd of STAGES){
     const row=lookupStageSpecialDamage(table,spa,spd);
     assert.equal(row.available,true,row.reason);
     assert.equal(row.attacker_spa,spa);
     assert.equal(row.recipient_spd,spd);
     assert.equal(row.interpolated,false);
-    assert.deepEqual(row.rolls,oracleRolls("Lucario","Garchomp","Aura Sphere",spa,spd));
+    assert.deepEqual(row.rolls,oracleRolls("Lucario","Garchomp",move,spa,spd));
   }
 });
 
@@ -85,14 +89,15 @@ test("lookup uses the exact stage row and does not interpolate neighboring damag
   assert.equal(lookupStageSpecialDamage(table,0,-7).available,false);
 });
 
-test("Ghost immunity is an exact zero-damage row at every stage",()=>{
-  const table=built({defender:{species:"Gengar"}});
-  for(const spa of STAGES)for(const spd of [-6,0,6]){
+for(const [move,immune] of MOVE_CASES)
+test(`${move} type immunity against ${immune} at every stage`,()=>{
+  const table=built({move,defender:{species:immune}});
+  for(const spa of STAGES)for(const spd of STAGES){
     const row=lookupStageSpecialDamage(table,spa,spd);
     assert.equal(row.available,true,row.reason);
     assert.deepEqual(row.rolls,[0]);
     assert.equal(row.immune,true);
-    assert.deepEqual(row.rolls,oracleRolls("Lucario","Gengar","Aura Sphere",spa,spd));
+    assert.deepEqual(row.rolls,oracleRolls("Lucario",immune,move,spa,spd));
   }
 });
 
@@ -110,12 +115,13 @@ test("remaining HP uses exact integer floor after each verified roll",()=>{
   assert.equal(remainingHpOutcomes(hp,[1.5]).available,false);
 });
 
-test("stale pre-change SpA rolls differ from current-stage lookup after a one-stage drop",()=>{
-  const table=built();
+for(const [move] of MOVE_CASES)
+test(`${move} stale and current rolls differ after a SpA drop`,()=>{
+  const table=built({move});
   const comparison=compareStaleAndCurrent(table,{attacker_spa:0,recipient_spd:0},{attacker_spa:-1,recipient_spd:0});
   assert.equal(comparison.available,true,comparison.reason);
-  assert.deepEqual(comparison.stale.rolls,oracleRolls("Lucario","Garchomp","Aura Sphere",0,0));
-  assert.deepEqual(comparison.current.rolls,oracleRolls("Lucario","Garchomp","Aura Sphere",-1,0));
+  assert.deepEqual(comparison.stale.rolls,oracleRolls("Lucario","Garchomp",move,0,0));
+  assert.deepEqual(comparison.current.rolls,oracleRolls("Lucario","Garchomp",move,-1,0));
   assert.notDeepEqual(comparison.stale.rolls,comparison.current.rolls);
   assert.equal(comparison.stale_matches_current,false);
   const same=compareStaleAndCurrent(table,{attacker_spa:0,recipient_spd:0},{attacker_spa:0,recipient_spd:0});
@@ -152,7 +158,9 @@ test("unsupported or invalid context is rejected before calculation",()=>{
     input({neutral_confirmed:false}),
     input({fixed_field_confirmed:false}),
     input({move:"Snarl"}),
-    input({move:"Dragon Pulse"}),
+    input({move:"Dragon Breath"}),
+    input({move:"dragonpulse"}),
+    input({move:"Dragon Pulse "}),
     input({move:"Psyshock"}),
     input({move:"Mud Shot"}),
     input({attacker:{species:"Lucario",item:"Choice Specs"}}),
@@ -204,6 +212,7 @@ test("remaining HP rejects sparse, oversized or non-dense roll arrays",()=>{
   const table=built();
   const rolls=lookupStageSpecialDamage(table,0,0).rolls;
   assert.equal(remainingHpOutcomes(100,rolls).available,true);
+  assert.equal(remainingHpOutcomes(100,require("node:vm").runInNewContext("[1]")).available,false);
   const sparse=remainingHpOutcomes(100,Array(2));
   assert.equal(sparse.available,false);
   assert.equal(sparse.remaining_hp,undefined);

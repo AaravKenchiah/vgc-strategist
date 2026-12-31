@@ -1,7 +1,7 @@
 # Stage-indexed neutral special damage
 
-`mechanics/stage_special_damage.cjs` is an isolated internal table for one
-verified ordinary Special attack. It exists so later work can look up exact
+`mechanics/stage_special_damage.cjs` is an isolated internal table for two
+verified ordinary Special attacks. It exists so later work can look up exact
 current attacker Sp. Atk and recipient Sp. Def stages instead of reusing
 stale pre-turn rolls. It is **not** wired into the replay decision path,
 joint-action engine, mixed imported builds, Snarl, or public ranking.
@@ -12,9 +12,10 @@ coverage is not improved by this adapter.
 
 - Mode `stage-indexed-neutral-special-v1`.
 - Neutral confirmation and a fixed empty doubles field are required.
-- Supported move: pinned Champions **Aura Sphere** (Fighting Special, 80 BP,
-  ordinary priority, no secondary). Other moves, including Snarl, Dragon
-  Pulse, Psyshock and Mud Shot, are rejected.
+- Only **Aura Sphere** (Fighting, 80 BP) and **Dragon Pulse** (Dragon,
+  85 BP) are accepted by exact name. Both pinned Champions entries are
+  direct Special attacks with ordinary priority and no secondary.
+  Snarl, Dragon Breath, Psyshock and Mud Shot remain excluded.
 - Builds are catalog species only: level 50, Serious, zero Stat Points, no
   item or ability. Mixed builds, items, abilities, weather, terrain and
   screens are rejected before calculation. Build input, nested context and
@@ -51,8 +52,9 @@ independent pinned-calculator oracle.
 node --test mechanics/stage_special_damage.test.cjs
 ```
 
-Synthetic tests compare representative −6, −2, −1, 0, +1, +2 and +6 stages
-against the pinned calculator, including recipient Sp. Def, immunity,
+Synthetic tests compare all 169 stage pairs per move against the pinned
+calculator for Garchomp and each immune target (Gengar for Aura Sphere,
+Sylveon for Dragon Pulse). Additional checks cover stale rolls,
 integer HP floor, invalid context, prefix controls, forged-table refusal
 and the unchanged Snarl refusal. This is not live Champions validation, a
 coverage claim, a probability, or a best-move result.
