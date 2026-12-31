@@ -1119,3 +1119,92 @@ test("one opening keeps separate tables for both moves against the same recipien
   const calls=lookup.mock.calls.filter(c=>c.arguments[3].defender.slot==="p2a");
   assert.deepEqual(new Set(calls.map(c=>c.arguments[0].move)),new Set(["Aura Sphere","Dragon Pulse"]));
 });
+
+function seedOpening(){
+  const replay=specialOpening("Seed Bomb","Arcanine");
+  const board=replay.turns[0].start;
+  for(const [slot,species,move] of [
+    ["p1a","Venusaur","seedbomb"],["p1b","Rillaboom","Protect"],
+    ["p2a","Arcanine","Flamethrower"],["p2b","Milotic","Protect"]
+  ]){
+    board[slot].species=species;
+    board[slot].hp_fraction=1;
+    replay.sheets[slot.slice(0,2)][slot.endsWith("a")?0:1]={species,moves:[move]};
+  }
+  return replay;
+}
+
+test("Seed Bomb opens two conditional targets with exact neutral rolls, order and Protect",()=>{
+  const {Pokemon,Move,Field,calculate}=require("@smogon/calc");
+  const {gen}=require("./review_catalog.cjs");
+  const {verifiedNeutralDirect}=require("./replay_moves.cjs");
+  const md=gen.moves.get("seedbomb");
+  assert.ok(verifiedNeutralDirect(md));
+  for(const changes of [{flags:{}},{priority:1},{secondaries:true},{basePower:90},{target:"allAdjacentFoes"}])
+    assert.equal(verifiedNeutralDirect({...md,...changes}),false);
+  const replay=seedOpening();
+  const result=analyze(replay)[0],joint=result.joint_scenarios;
+  assert.ok(joint.available,joint.reason);
+  assert.equal(joint.choices.length,2);
+  const neutral=species=>new Pokemon(gen,species,{level:50,nature:"Serious",item:"",ability:"No Ability",
+    evs:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0}});
+  for(const choice of joint.choices){
+    const action=choice.your_actions[0];
+    assert.equal(action.move,"Seed Bomb");
+    assert.equal(action.effective_priority,0);
+    const slot=action.target_slot,species=replay.turns[0].start[slot].species;
+    const rolls=[false,true].flatMap(isCrit=>calculate(gen,neutral("Venusaur"),neutral(species),
+      new Move(gen,"Seed Bomb",{isCrit}),new Field({gameType:"Doubles"})).damage);
+    assert.ok(rolls.every(d=>d>0));
+    for(const response of choice.responses){
+      const attack=response.resolved_attacks.find(a=>a.slot==="p1a");
+      assert.equal(attack.recipient_id,slot);
+      assert.deepEqual(attack.damage_outcomes,[...new Set(rolls)].sort((a,b)=>a-b));
+      assert.ok(response.feasible_move_orders.every(o=>o.indexOf("p2a")<o.indexOf("p1a")));
+      if(slot==="p2b"){
+        const target=response.remaining_hp.find(a=>a.id===slot);
+        assert.equal(target.hp.max,target.max_hp);
+        assert.equal(target.hp.min,Math.max(0,target.max_hp-Math.max(...rolls)));
+      }
+    }
+  }
+  assert.ok(result.opponent_build_sensitivity.comparisons.every(c=>c.move!=="Seed Bomb"));
+  const ko=seedOpening();
+  ko.turns[0].start.p1a.hp_fraction=.01;
+  const killed=analyze(ko)[0].joint_scenarios;
+  assert.ok(killed.available,killed.reason);
+  for(const choice of killed.choices){
+    const response=choice.responses.find(r=>r.opponent_actions[0].target_slot==="p1a");
+    const target=response.remaining_hp.find(a=>a.id===choice.your_actions[0].target_slot);
+    assert.equal(target.hp.min,target.max_hp,"KO before Seed Bomb skips execution");
+  }
+});
+
+test("Seed Bomb refuses replacement, unknown stages, build conflicts and unbound input",()=>{
+  for(const change of [
+    r=>r.turns[0].turn=2,
+    r=>delete r.turns[0].start_context.uninterrupted_opening,
+    r=>r.turns[0].start.p2a.observed.entry_turn=null,
+    r=>r.turns[0].start.p2a.boosts.evasion=1,
+    r=>r.turns[0].start.p1a.boosts.atk=null,
+    r=>r.turns[0].start.p1a.boosts.accuracy=-1,
+    r=>r.turns[0].start.p2a.observed.ability_uncertain=true,
+    r=>r.turns[0].start.p2a.observed.item_uncertain=true,
+    r=>r.sheets.p2[0].ability="Bulletproof",
+    r=>r.sheets.p2[1].ability="Sap Sipper",
+    r=>r.sheets.p1[0].item="Life Orb",
+    r=>r.turns[0].start_context.weather="RainDance"
+  ]){
+    const replay=seedOpening();
+    change(replay);
+    const row=analyze(replay)[0];
+    assert.ok(!row.action_evidence.actors[0].actions.some(a=>a.move==="Seed Bomb"&&a.status==="conditional"),String(change));
+    assert.equal(row.joint_scenarios.available,false);
+  }
+  const replay=seedOpening(),turn=replay.turns[0];
+  const {buildActionEvidence}=require("./action_evidence.cjs");
+  const {buildReplayJoint}=require("./replay_joint.cjs");
+  const proof=buildActionEvidence(turn,replay.sheets,new Map(),"p1");
+  assert.equal(buildReplayJoint(turn,structuredClone(proof),"p1").available,false);
+  assert.equal(buildReplayJoint(turn,proof,"p1",{mixed:true,imported:new Map()}).available,false);
+});

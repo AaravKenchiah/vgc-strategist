@@ -180,7 +180,12 @@ function normalize(input){
         "Dynamic Tailwind requires consistent exact current and doubled neutral speed (before paralysis rounding).","unsupported_dynamic_order");
     }
   }
-  const opening=require("./neutral_opening.cjs").normalizeOpening(actors,input);
+  const {normalizeOpening,isCleanOpening}=require("./neutral_opening.cjs");
+  const opening=normalizeOpening(actors,input);
+  const actions=[...own,...opp].flatMap(choice=>choice.actions);
+  if(actions.some(a=>a.move==="Seed Bomb"))
+    requireCondition(isCleanOpening(opening)&&!actions.some(a=>a.kind==="switch"),
+      "Seed Bomb needs verified neutral opening occupants without switches.","unsupported_move");
   return {opening,actors,active,own,opp,perspective:input.perspective,trick_room:input.trick_room,initialTailwind};
 }
 function* permutations(xs,prefix=[]){

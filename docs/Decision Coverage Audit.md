@@ -688,3 +688,12 @@ fixed historical sample was **not** rerun. Synthetic Node tests verify
 the unwired Aura Sphere stage table against the pinned calculator,
 including stale-versus-current Sp. Atk rows and Snarl refusal.
 **Historical paired coverage was not measured** for this change.
+
+## Seed Bomb opening check
+
+The synthetic packed-sheet fixture in `test_seed_bomb_opening_from_packed_preview`
+previously declined because Venusaur had no supported action. Its two
+opposing targets now produce paired choices. The closed label `seed_bomb`
+tracks conditional, withheld and included turns. A pre-turn ability reveal
+instead produces `seed_bomb_opening_unverified` and no included Seed Bomb.
+The raw-prefix joint check matches. No historical checkpoint was rerun.

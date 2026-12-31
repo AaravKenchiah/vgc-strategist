@@ -290,3 +290,24 @@ Sphere or Dragon Pulse can consume the exact Sp. Atk and Sp. Def row. A mismatch
 the independent pre-turn calculation withholds the comparison. Later
 actions retain the existing rolls. Snarl remains unsupported.
 See [[Stage Special Damage]] for the full conditions.
+
+## Opening Seed Bomb
+
+A team-sheet Seed Bomb can target either living opponent on an uninterrupted
+four-slot turn-one board. The pinned Champions catalog marks it as an 80 BP
+physical Grass bullet. The [Champions AttackDex](https://www.serebii.net/attackdex-champions/seedbomb.shtml)
+confirms selected targeting, ordinary priority, 100 accuracy, no contact,
+no secondary effect and Protect interaction.
+
+This uses the neutral empty-field opening checks in [[Stage Special Damage]]
+and ordinary direct damage, without a Special-stage table. Require exact
+canonical preview matches, no status, zero Attack, Defense, Speed, accuracy
+and evasion stages and no known or uncertain item or ability effects across
+the board. Unknown builds are explicitly modeled without items or abilities.
+Actual Bulletproof or Sap Sipper immunity cannot be inferred. Reported
+abilities, including either immunity, withhold the move.
+
+Use both ordinary and critical outcomes. Protect success prevents damage,
+Protect failure allows the hit and an earlier KO skips the action. No
+reserve, switch, later turn, mixed build or opponent sensitivity variant is
+supported. The scenario makes no assertion about PP or move legality.

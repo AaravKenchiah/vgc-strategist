@@ -1105,3 +1105,18 @@ updated: 2026-12-31
   coaching. Static public demo checks passed at 1280×900 and 390×844.
   The CI browser bundle was absent. Physical phones, Safari, assistive
   technology and remote CI remain unverified.
+
+## Neutral Seed Bomb against either opening opponent
+
+- On `c3be9cd`, the synthetic packed Venusaur sheet left a living actor
+  with no supported action. The same replay now compares Seed Bomb into
+  Arcanine or Milotic alongside Rillaboom's Protect. Its raw prefix
+  matches the completed replay. A pre-turn ability reveal withholds it.
+- Verified target-specific ordinary and critical rolls with the pinned
+  calculator, Protect branches, earlier KO, item and ability uncertainty,
+  opening identity, cloned evidence and mixed refusal. The stricter audit
+  assertions also passed separately after the full run.
+- 371 JS passes and 245 Python passes with 15 optional skips. Chromium
+  displayed Seed Bomb in paired choices at 390×844 and 1440×900 without
+  horizontal page overflow. No historical or live evaluation. See
+  [[Replay Decision Scenarios]]. Independent review pending.

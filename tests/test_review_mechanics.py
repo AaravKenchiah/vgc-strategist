@@ -16,6 +16,42 @@ LOG = (Path(__file__).resolve().parents[1] / "web/demo.log").read_text()
 
 
 class MechanicsTests(unittest.TestCase):
+    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
+    def test_seed_bomb_opening_from_packed_preview(self):
+        from collections import Counter
+        from src.audit_replay_decisions import audit_one
+        prefix = LOG.split("|turn|1\n")[0].replace("Incineroar", "Venusaur")
+        packed = []
+        for side, moves in (("p1", ["seedbomb", "Protect"]), ("p2", ["Flamethrower", "Protect"])):
+            names = [line.split("|")[3].split(",")[0] for line in prefix.splitlines()
+                     if line.startswith("|poke|" + side + "|")]
+            entries = ["|".join([name, "", "", "", move, "", "", "", "", "", "50", ""])
+                       for name, move in zip(names, moves + ["Protect"] * 4, strict=True)]
+            packed.append("|showteam|" + side + "|" + "]".join(entries))
+        prefix = prefix.replace("|start\n", "\n".join(packed) + "\n|start\n") + "|turn|1\n"
+        log = prefix + "|win|Example One\n"
+
+        def opening(content):
+            result = analyze({"format": "log", "content": content, "side": "p1"}, None, mechanics=True)
+            return result["turns"][0]["mechanics"]["joint_scenarios"]
+
+        joint = opening(log)
+        self.assertTrue(joint["available"], joint.get("reason"))
+        self.assertEqual({choice["your_actions"][0]["target_slot"] for choice in joint["choices"]},
+                         {"p2a", "p2b"})
+        self.assertEqual(joint, opening(prefix + "|move|p1a: Venusaur|Seed Bomb|p2b: Milotic\n"
+                                       "|turn|2\n|win|Example Two\n"))
+        counts = Counter()
+        audit_one(log, counts)
+        self.assertEqual(counts["tracked_joint_included_turns:seed_bomb"], 1)
+        self.assertEqual(counts["prefix_checks_joint_available"], 1)
+        blocked = Counter()
+        audit_one(log.replace("|turn|1", "|-ability|p2b: Milotic|Sap Sipper\n|turn|1"), blocked)
+        self.assertEqual(blocked["tracked_withheld_turns:seed_bomb"], 1)
+        self.assertGreater(blocked["withheld_action_reason:seed_bomb_opening_unverified"], 0)
+        self.assertEqual(blocked["tracked_joint_included_turns:seed_bomb"], 0)
+        self.assertEqual(counts["prefix_checks_mismatch"], 0)
+
     def test_missing_node_preserves_review(self):
         payload = {"format": "log", "content": LOG, "side": "p1"}
         with patch("src.review_mechanics.subprocess.run", side_effect=FileNotFoundError):

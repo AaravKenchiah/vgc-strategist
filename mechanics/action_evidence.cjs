@@ -201,7 +201,11 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
     state:setEvidence(mon,slot.slice(0,2),sheets,imported,perspective)})).sort(actorOrder);
   const activeIds=new Set(Object.entries(turn.start).filter(([s,m])=>validSlot(s)&&id(m?.species))
     .map(([s,m])=>identity(s.slice(0,2),m.species)));
-  const actors=[];
+  const actors=[],result={available:false,mode:MODE,assumptions:ASSUMPTIONS,actors};
+  const {captureOpening,cleanOpening}=require("./neutral_opening.cjs");
+  const opening=captureOpening(turn,result,sheets);
+  const seedBombOpening=opening&&evidence.length===4&&cleanOpening(turn,evidence.map(a=>a.state))&&
+    evidence.every(a=>knownLiving(a.mon)&&!a.state.set&&a.state.sheet?.ability==null&&a.state.sheet?.item==null);
   for(const a of evidence){
     const {slot,mon,state}=a,side=slot.slice(0,2),key=identity(side,mon.species),opposing=evidence.filter(x=>!x.slot.startsWith(side));
     // Flower Veil protects its side's Grass targets against stat drops, not
@@ -438,6 +442,8 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
       if(NEUTRAL_DIRECT.has(mid)&&(!verifiedNeutralDirect(md)||detail.base!==0||detail.effective!==0))
         reasons.push("Neutral "+k.name+" requires the pinned move metadata and ordinary priority.");
       const weatherBall=mid==="weatherball"?neutralWeatherBall(context.weather):null;
+      if(mid==="seedbomb"&&!seedBombOpening)
+        reasons.push("Seed Bomb requires an uninterrupted neutral opening with no indicated ability or item effects.");
       if(mid==="weatherball"&&!weatherBall)reasons.push("Weather Ball requires a verified pre-turn ordinary Champions weather state.");
       if(feint&&(md?.breaksProtect!==true||detail.base!==2||detail.effective!==2))
         reasons.push("Neutral Feint requires verified protection-breaking priority +2.");
@@ -548,7 +554,7 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
           else if(prevention.status==="uncertain")local.push(...prevention.reasons);
         }
         actions.push({kind:protect?"protect":helpingHand||scary?"support":"attack",move:md?.name||k.name,target_slot:target.slot,source:k.source,
-          ...((mid==="grassyglide"&&[0,1].includes(detail.effective)||scary&&detail.effective===0||speedDirect&&detail.effective===0)?{conditional_priority:detail.effective}:{}),
+          ...((mid==="grassyglide"&&[0,1].includes(detail.effective)||scary&&detail.effective===0||(speedDirect||mid==="seedbomb")&&detail.effective===0)?{conditional_priority:detail.effective}:{}),
           ...(firstEntry?{first_action_entry:true,entry_evidence:firstEntry,entry_turn:turn.turn,conditional_flinch:true,
             ...(firstEntry==="opening"?{opening_entry:true}:{})}:{}),
           status:contextIncomplete?"unsupported":definitelyBlocked?"blocked":local.length?"unsupported":"conditional",
@@ -559,6 +565,7 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
             shot?["Neutral Mud Shot: 55 BP Ground Special, 95% accuracy, ordinary priority 0. A positive hit on a surviving unprotected recipient necessarily lowers Speed by one stage (minimum -6); miss/protection/immunity/no-damage outcomes do not drop Speed. No item/ability effect or branch odds are modeled."]:[],
             helpingHand?["Neutral Helping Hand: conditional 1.5× ally attack-power modifier only if it executes before that ally's supported attack; no boost if ally switches, protects or uses support. Ability effects are not simulated."]:[],
             NO_SECONDARY.has(mid)?["Conditional no-secondary-effect branch; outcomes with a triggered effect are not evaluated."]:[],
+            mid==="seedbomb"?["Neutral Seed Bomb: one opposing target, physical Grass, 80 BP, priority 0, 100% accuracy at zero stages. Protect applies. Assumes no items or abilities, including Bulletproof and Sap Sipper."]:[],
             mid==="freezedry"?["Neutral Freeze-Dry: 70 BP Ice Special, super effective against Water typing rather than resisted; other typing combines normally. No freeze secondary in Champions. Imported builds and standalone opponent sensitivity are withheld."]:[],
             weatherBall?["Neutral Weather Ball: "+weatherBall.type+" / "+weatherBall.power+" base power under fixed pre-turn weather, with no items, abilities or weather changes. Imported builds and separate opponent sensitivity are withheld."]:[],
             mid==="psyshock"?["Neutral Psyshock: a Special attack using the recipient's hypothetical Defense stat and recorded Defense stage, not Special Defense. Light Screen (not Reflect) applies; no physical burn modifier. Imported builds and separate opponent sensitivity are withheld."]:[],
@@ -594,10 +601,8 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
       item_source:state.item_source,ability_source:state.ability_source,
       ...(reserve_evidence.length?{}:{reserve_reason:"No previously entered, observed living, identity-stable reserve can be established."})});
   }
-  const available=actors.some(a=>a.actions.some(x=>x.status==="conditional"));
-  const result={available,mode:MODE,assumptions:ASSUMPTIONS,actors,
-    ...(!available?{reason:"No bounded conditional candidates are supported by the available pre-turn evidence."}:{})};
-  if(available)require("./neutral_opening.cjs").captureOpening(turn,result,sheets);
+  result.available=actors.some(a=>a.actions.some(x=>x.status==="conditional"));
+  if(!result.available)result.reason="No bounded conditional candidates are supported by the available pre-turn evidence.";
   return result;
 }
 module.exports={buildActionEvidence,MODE};

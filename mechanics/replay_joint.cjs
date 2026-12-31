@@ -40,7 +40,7 @@ const ASSUMPTIONS=Object.freeze([
 const MIXED_ASSUMPTIONS=Object.freeze([
   "Conditional mixed-build scenario: matched complete imported active player builds with supported static item/ability effects and pre-turn observations; opponents use hypothetical neutral Serious level-50 zero-SP builds with no held item or ability. Opponent real sets are not inferred.",
   ASSUMPTIONS[1],
-  "Supported attacks and Protect are from conditional pre-turn evidence. New Mega Evolution, Body Press, Foul Play, Psyshock, Freeze-Dry, Weather Ball, Icy Wind, Electroweb, Rock Tomb, Mud Shot, Feint, Fake Out, Helping Hand, Scary Face, Tailwind, Wide Guard, Quick Guard, Grassy Glide, own reserve switches, Gravity, and unknown/unverified effects are not simulated. Opponent reserve switch recipients, when supported, use neutral builds.",
+  "Supported attacks and Protect are from conditional pre-turn evidence. New Mega Evolution, Body Press, Foul Play, Psyshock, Freeze-Dry, Seed Bomb, Weather Ball, Icy Wind, Electroweb, Rock Tomb, Mud Shot, Feint, Fake Out, Helping Hand, Scary Face, Tailwind, Wide Guard, Quick Guard, Grassy Glide, own reserve switches, Gravity, and unknown/unverified effects are not simulated. Opponent reserve switch recipients, when supported, use neutral builds.",
   "Uses observed stat stages, ordinary weather, one recorded terrain, supported screens, Tailwind and Trick Room. Unsupported persistent context, active builds and dynamic effects withhold the mixed variant.",
   ASSUMPTIONS[4], "Blizzard has no accuracy miss branch in recorded snow/hail; Thunder and Hurricane have none in rain.",ASSUMPTIONS[6],ASSUMPTIONS[7],
   "No recoil, healing, redirection, retargeting, forced replacement, dynamic item/ability triggers, or end-of-turn effects. Supported static build effects are fixed for this hypothetical turn.",
@@ -266,6 +266,7 @@ function buildReplayJoint(turn,actionEvidence,perspective,options={}){
         const openingFake=turn.turn===1&&e.source!=="earlier observed"&&e.opening_entry===true;
         const replacementFake=turn.turn>1&&e.first_action_entry===true&&e.entry_evidence==="recorded replacement"&&e.entry_turn===turn.turn;
         if(fakeOut&&(mixed||!openingFake&&!replacementFake))continue;
+        if(mid==="seedbomb"&&(e.conditional_priority!==0||e.source!=="team sheet"||turn.turn!==1))continue;
         if(NEUTRAL_DIRECT.has(mid)&&(mixed||!verifiedNeutralDirect(m)))continue;
         if(icy&&(mixed||e.conditional_priority!==0||!verifiedNeutralSpeedSpread(m)))continue;
         if(tomb&&(mixed||e.conditional_priority!==0||!verifiedNeutralSpeedDirect(m)))continue;

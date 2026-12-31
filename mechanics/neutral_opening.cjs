@@ -29,6 +29,7 @@ function captureOpening(turn,evidence,sheets){
     snapshot[slot]=Object.freeze({slot,preview_index,species,spa,spd});
   }
   bindings.set(evidence,{turn,occupants,snapshot:Object.freeze(snapshot)});
+  return true;
 }
 
 // Only the replay adapter hands off an opening. A JSON scenario cannot
@@ -55,20 +56,24 @@ function normalizeOpening(actors,input){
       !actors.some(x=>x.id===slot&&x.slot===slot&&x.side===slot.slice(0,2))||
       !evidence.actors.some(x=>x.slot===slot&&x.species===a.species))return null;
   }
+  if(cleanOpening(turn,evidence.actors))openingTables.set(binding.snapshot,new Map());
+  return binding.snapshot;
+}
+
+function cleanOpening(turn,actors){
   // Restrict execution to the neutral adapter's empty-field, no-status
   // hypothesis. Never interpret an unknown item or ability as a reveal.
   const c=turn.start_context;
-  if(c.weather===null&&Array.isArray(c.field_effects)&&c.field_effects.length===0&&
-    Array.isArray(c.mechanics_context_gaps)&&c.mechanics_context_gaps.length===0&&Object.keys(c.side_effects).length===2&&
-    ["p1","p2"].every(side=>c.side_effects[side].length===0)&&
-    evidence.actors.every(a=>a.item_source==="unknown"&&a.ability_source==="unknown")&&
+  return c.weather===null&&Array.isArray(c.field_effects)&&c.field_effects.length===0&&
+    Array.isArray(c.mechanics_context_gaps)&&c.mechanics_context_gaps.length===0&&Object.keys(c.side_effects??{}).length===2&&
+    ["p1","p2"].every(side=>Array.isArray(c.side_effects[side])&&c.side_effects[side].length===0)&&
+    actors.every(a=>a.item_source==="unknown"&&a.ability_source==="unknown")&&
     slots.every(slot=>{
       const m=turn.start[slot];
       return m.status===null&&m.observed.item===null&&m.observed.ability===null&&
-        m.observed.ability_uncertain===false&&m.observed.item_lost_this_entry===false&&
+        m.observed.ability_uncertain===false&&!m.observed.item_uncertain&&m.observed.item_lost_this_entry===false&&
         ["atk","def","spe","accuracy","evasion"].every(k=>m.boosts[k]===0);
-    }))openingTables.set(binding.snapshot,new Map());
-  return binding.snapshot;
+    });
 }
 
 // Undefined means this opening is outside the consumer's scope. Null
@@ -88,4 +93,4 @@ function firstSpecialRolls(opening,actors,action){
   const row=stage.lookupStageSpecialDamage(tables.get(key),a.spa,d.spd,expected);
   return row.available?row.rolls:null;
 }
-module.exports={captureOpening,bindOpening,normalizeOpening,firstSpecialRolls};
+module.exports={cleanOpening,isCleanOpening:opening=>openingTables.has(opening),captureOpening,bindOpening,normalizeOpening,firstSpecialRolls};
