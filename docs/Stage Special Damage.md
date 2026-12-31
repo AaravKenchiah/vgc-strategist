@@ -70,7 +70,7 @@ turn, occupants, evidence and scenario. A copied scenario cannot carry it.
 The Python producer is trusted to supply the timeline. The JSON marker
 alone cannot authenticate an external log.
 
-## First scheduled Aura Sphere or Dragon Pulse
+## Opening Aura Sphere or Dragon Pulse
 
 Only the neutral joint adapter can supply a verified opening. It requires
 empty weather, field and side effects, no context gaps, no status, and
@@ -79,10 +79,15 @@ unknown for all four actors, with no observed item loss or ability
 uncertainty. The neutral scenario explicitly assumes no items or abilities.
 This does not establish the actual hidden builds.
 
-After resolving slots, the engine checks that neither side switched and
-Aura Sphere or Dragon Pulse is the first scheduled move at priority zero,
-without Helping Hand. A Speed tie qualifies only in orders where the move
-goes first. Even an earlier failed move rules out this path. Existing checks
+Both moves require priority zero, no switches and no Helping Hand. Either
+can use the first scheduled position. Only Aura Sphere can use the second,
+and only after a different occupant executed Protect. Each feasible order
+starts with one state. Without paralysis, the only successors of that
+first Protect differ by the guard bit. Neither changes occupants, stages
+or field. A successful guard blocks damage to its user before lookup.
+Failure exposes the user and either outcome leaves its partner exposed.
+The execution marker belongs to one order, so a tied attacker moving ahead
+of Aura Sphere excludes that order from this path. Existing checks
 for fainting and protection run before damage. The action uses preview
 indices scoped to this opening, exact slots and canonical forms. The engine
 builds at most one table per move and ordered slot pair within the opening.
@@ -96,7 +101,7 @@ to Dragon Pulse leave HP unchanged.
 
 Other actions and unverified openings keep the existing scenario path.
 No miss, Protect, mixed-build or move eligibility rules changed. Post-switch
-and later-action stage lookup still require live occupant and effect tracking.
+and other later-action stage lookup still require live occupant and effect tracking.
 
 ## Stale versus current example
 

@@ -1148,3 +1148,13 @@ each comparison. A synthetic Sap Sipper reveal withholds the comparison
 (`seed_bomb_opening_unverified`). Changing the current move, later turn
 and winner leaves both opening reports unchanged. These are conditional
 regression expectations only. No ranking or historical coverage was measured.
+
+## Second Aura Sphere after Protect
+
+The synthetic parser fixture produced one lookup against Arcanine at
+−2 SpA and +2 SpD and two against Milotic at −2 and 0, unchanged after
+adding current and future events. Successful Protect shields Arcanine
+before lookup. The integration test independently checks normal and
+critical rolls, tied orders and whole-comparison refusal on mismatch.
+Other earlier actions, switches, mixed builds and second Dragon Pulse
+remain outside this extension. See [[Stage Special Damage]].

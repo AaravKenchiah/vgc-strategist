@@ -1081,7 +1081,10 @@ test(`prior actions and nonempty or uncertain context bypass opening ${move}`,t=
   const lookup=t.mock.method(require("./stage_special_damage.cjs"),"lookupStageSpecialDamage");
   for(const change of [
     r=>r.sheets.p1[1].moves=["Extreme Speed"],
-    r=>r.sheets.p2[0].moves=["Protect"],
+    r=>{
+      r.sheets.p2[0].moves=["Protect"];
+      if(move==="Aura Sphere")r.sheets.p2[1].moves=["Protect"];
+    },
     r=>r.turns[0].start_context.weather="RainDance",
     r=>r.turns[0].start_context.side_effects={p1:[],p2:["Light Screen"]},
     r=>r.turns[0].start.p1a.status="par",
@@ -1109,6 +1112,60 @@ test(`opening ${move} keeps ${immune} immunity and clips overkill at current HP`
     assert.deepEqual(response.remaining_hp.find(x=>x.id==="p2b").hp,{min:0,max:0});
 });
 }
+
+test("second Aura Sphere verifies only exposed branches after one executed Protect",t=>{
+  const stage=require("./stage_special_damage.cjs");
+  const lookup=t.mock.method(stage,"lookupStageSpecialDamage");
+  const replay=specialOpening("Aura Sphere");
+  replay.sheets.p2[0].moves=["Protect"];
+  const result=analyze(replay)[0].joint_scenarios;
+  assert.ok(result.available,result.reason);
+  const calls=lookup.mock.calls;
+  const hits=slot=>calls.filter(c=>c.arguments[3].defender.slot===slot);
+  // Only failure exposes the Protect user. Both branches expose its partner.
+  for(const slot of ["p2a","p2b"]){
+    const responses=result.choices.filter(c=>c.your_actions[0].target_slot===slot).flatMap(c=>c.responses);
+    assert.ok(responses.length);
+    assert.equal(hits(slot).length,responses.length*(slot==="p2a"?1:2));
+  }
+  const [hit]=hits("p2a");
+  assert.deepEqual(hit.arguments.slice(1,3),[-2,2]);
+  const {Pokemon,Move,Field,calculate}=require("@smogon/calc");
+  const {gen}=require("./review_catalog.cjs");
+  const mon=(name,boosts)=>new Pokemon(gen,name,{level:50,nature:"Serious",ability:"No Ability",boosts});
+  const rolls=[false,true].flatMap(isCrit=>calculate(gen,mon("Lucario",{spa:-2}),
+    mon("Tyranitar",{spd:2}),new Move(gen,"Aura Sphere",{isCrit}),new Field({gameType:"Doubles"})).damage);
+  assert.deepEqual(hit.result.rolls,[...new Set(rolls)].sort((a,b)=>a-b));
+  // A replacement invalidates the uninterrupted deployment, even in the same slot.
+  const replaced=structuredClone(replay);
+  delete replaced.turns[0].start_context.uninterrupted_opening;
+  replaced.turns[0].start.p2a.observed.entry_turn=0;
+  const prior=lookup.mock.callCount();
+  assert.ok(analyze(replaced)[0].joint_scenarios.available);
+  assert.equal(lookup.mock.callCount(),prior);
+
+  // Tie Lucario with the other attacker. Only orders with Lucario second qualify.
+  const tie=structuredClone(replay);
+  tie.turns[0].start.p2b.species=tie.sheets.p2[1].species="Arcanine-Hisui";
+  const before=lookup.mock.callCount();
+  const tied=analyze(tie)[0].joint_scenarios;
+  assert.ok(tied.available,tied.reason);
+  let expected=0,skipped=0;
+  for(const c of tied.choices){
+    if(c.your_actions[0].move!=="Aura Sphere")continue;
+    for(const r of c.responses)for(const order of r.feasible_move_orders){
+      assert.equal(order[0],"p2a");
+      if(order[1]==="p1a")expected+=c.your_actions[0].target_slot==="p2a"?1:2;
+      else skipped++;
+    }
+  }
+  assert.ok(expected&&skipped);
+  assert.equal(lookup.mock.callCount()-before,expected);
+  lookup.mock.mockImplementation(()=>({available:true,rolls:[9999]}));
+  const refused=analyze(replay)[0].joint_scenarios;
+  assert.equal(refused.reason,"Opening Aura Sphere rolls could not be verified.");
+  assert.deepEqual(refused.choices,[]);
+});
 
 test("one opening keeps separate tables for both moves against the same recipient",t=>{
   const lookup=t.mock.method(require("./stage_special_damage.cjs"),"lookupStageSpecialDamage");

@@ -16,19 +16,49 @@ LOG = (Path(__file__).resolve().parents[1] / "web/demo.log").read_text()
 
 
 class MechanicsTests(unittest.TestCase):
-    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
-    def test_seed_bomb_opening_from_packed_preview(self):
-        from collections import Counter
-        from src.audit_replay_decisions import audit_one
-        prefix = LOG.split("|turn|1\n")[0].replace("Incineroar", "Venusaur")
+    def packed_opening(self, prefix, own, opposing):
         packed = []
-        for side, moves in (("p1", ["seedbomb", "Protect"]), ("p2", ["Flamethrower", "Protect"])):
+        for side, moves in (("p1", own), ("p2", opposing)):
             names = [line.split("|")[3].split(",")[0] for line in prefix.splitlines()
                      if line.startswith("|poke|" + side + "|")]
             entries = ["|".join([name, "", "", "", move, "", "", "", "", "", "50", ""])
                        for name, move in zip(names, moves + ["Protect"] * 4, strict=True)]
             packed.append("|showteam|" + side + "|" + "]".join(entries))
-        prefix = prefix.replace("|start\n", "\n".join(packed) + "\n|start\n") + "|turn|1\n"
+        return prefix.replace("|start\n", "\n".join(packed) + "\n|start\n") + "|turn|1\n"
+
+    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
+    def test_aura_sphere_after_protect(self):
+        prefix = LOG.split("|turn|1\n")[0].replace("Incineroar", "Lucario")
+        prefix = self.packed_opening(prefix, ["aurasphere", "Seed Bomb"], ["Protect", "Ice Beam"])
+        prefix = prefix.replace("|turn|1", "|-unboost|p1a: Lucario|spa|2\n|-boost|p2a: Arcanine|spd|2\n|turn|1")
+
+        def opening(suffix):
+            payload = {"format": "log", "content": prefix + suffix, "side": "p1"}
+            return analyze(payload, None, mechanics=True)["turns"][0]["mechanics"]["joint_scenarios"]
+
+        joint = opening("|win|Example One\n")
+        self.assertTrue(joint["available"], joint.get("reason"))
+        self.assertEqual(joint, opening("|move|p2a: Arcanine|Protect|p2a: Arcanine\n|turn|2\n|win|Example Two\n"))
+        expected = {
+            "p2a": [16, 18, 19, 93, 94, 96, 97, 99, 100, 102, 103, 105, 106, 108, 109],
+            "p2b": [22, 24, 25, 27, 64, 66, 67, 69, 70, 72, 73, 75, 76],
+        }
+        self.assertEqual({c["your_actions"][0]["target_slot"] for c in joint["choices"]}, set(expected))
+        for choice in joint["choices"]:
+            self.assertEqual(choice["your_actions"][0]["move"], "Aura Sphere")
+            for response in choice["responses"]:
+                self.assertEqual(response["opponent_actions"][0]["move"], "Protect")
+                hit = next(a for a in response["resolved_attacks"] if a["slot"] == "p1a")
+                self.assertEqual(hit["damage_outcomes"], expected[choice["your_actions"][0]["target_slot"]])
+                for order in response["feasible_move_orders"]:
+                    self.assertEqual(order[:2], ["p2a", "p1a"])
+
+    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
+    def test_seed_bomb_opening_from_packed_preview(self):
+        from collections import Counter
+        from src.audit_replay_decisions import audit_one
+        prefix = LOG.split("|turn|1\n")[0].replace("Incineroar", "Venusaur")
+        prefix = self.packed_opening(prefix, ["seedbomb", "Protect"], ["Flamethrower", "Protect"])
         log = prefix + "|win|Example One\n"
 
         def opening(content):
