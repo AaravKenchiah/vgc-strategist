@@ -893,3 +893,30 @@ updated: 2026-12-31
 - Historical/private data, prospective holdout, private models, credentials
   and paid services were not accessed. Historical coverage was not
   remeasured. See [[Replay Decision Scenarios]] and [[Decision Coverage Audit]].
+
+## December 31 — Mud Shot reserve Air Balloon reveal
+
+- Independent QA found that a mid-turn `|-item|` Air Balloon reveal,
+  followed by a same-turn switch-out, left the reserve eligible. Turn-2
+  Mud Shot then modeled 64–114 damage and a Speed drop against
+  `p2-reserve-arcanine`. Prior-start snapshots omitted the revealed item,
+  and item `public_reveal` events lacked owner and item identity.
+- Mechanics timeline events now keep exact earlier item owner and item
+  identity, analogous to ability enrichment. Reserve evidence consumes
+  those strict earlier events. Unbound, lost, changed or ambiguous item
+  reports withhold Mud Shot. Public report serialization still exposes
+  only slot and reveal type. Allied item reveals and a known non-conflict
+  Leftovers reserve remain allowed. Later-turn events do not change the
+  earlier prefix.
+- Red-before: the parser-to-Node fixture kept turn-2 Mud Shot
+  `conditional` after the Air Balloon reveal and switch. Green-after:
+  that fixture withholds turn-2 Mud Shot, Leftovers and allied controls
+  stay conditional, lost/changed item reports withhold, and suffix
+  invariance holds.
+- 338/338 JavaScript tests passed. Python with mechanics enabled: 258
+  discovered, 242 passed, 15 optional skips. The reviewer reported the
+  sprite symlink test passing at this base and head in an isolated
+  harness; this workspace still sees that pre-existing failure and
+  sprites were left unchanged.
+- Historical/private data, prospective holdout, private models, credentials
+  and paid services were not accessed.

@@ -820,6 +820,57 @@ test("Mud Shot withholds Ground immunity and known reserve conflicts without inf
   assert.equal(mirrored.action_evidence.actors.find(a=>a.slot==="p1b").actions.find(a=>a.move==="Mud Shot"&&a.target_slot==="p2a")?.status,"conditional");
 });
 
+test("Mud Shot withholds a reserve after an earlier Air Balloon item reveal and ignores later events",()=>{
+  const turn=(n,start,events=[])=>({turn:n,start,start_context:context,events});
+  const low=m=>({...m,hp_fraction:.1});
+  const reveal1={p1a:low(mon("Glimmora","Toxic Debris")),p1b:low(mon("Incineroar","Blaze")),
+    p2a:{...low(mon("Arcanine","Intimidate")),observed:{ability:"Intimidate",item:null,item_lost_this_entry:false,ability_uncertain:false,entry_turn:1}},
+    p2b:low(mon("Milotic","Marvel Scale"))};
+  const reveal2={...reveal1,p2a:low(mon("Gengar","Cursed Body"))};
+  const revealSheets={
+    p1:[{species:"Glimmora",ability:"Toxic Debris",item:"",moves:["Mud Shot","Protect"]},
+      {species:"Incineroar",ability:"Blaze",item:"",moves:["Protect"]}],
+    p2:[{species:"Arcanine",ability:"Intimidate",item:"",moves:["Flamethrower"]},
+      {species:"Gengar",ability:"Cursed Body",item:"",moves:["Shadow Ball"]},
+      {species:"Milotic",ability:"Marvel Scale",item:"",moves:["Protect"]}]
+  };
+  const revealEvents=[
+    {kind:"public_reveal",slot:"p2a",species:"Arcanine",reveal_type:"item",item:"Air Balloon"},
+    {kind:"entry",slot:"p2a",species:"Gengar",hp_fraction:.1,forced_drag:false}
+  ];
+  const revealPrefix=analyze({perspective:"p1",sheets:revealSheets,turns:[turn(1,reveal1,revealEvents),turn(2,reveal2)]});
+  const revealSuffix=analyze({perspective:"p1",sheets:revealSheets,turns:[turn(1,reveal1,revealEvents),
+    turn(2,reveal2,[move("p2a","Gengar","Shadow Ball","p1a")]),turn(3,reveal2)]});
+  const revealShot=revealPrefix[1].action_evidence.actors.find(a=>a.slot==="p1a").actions.find(a=>a.move==="Mud Shot");
+  assert.ok(revealShot);assert.notEqual(revealShot.status,"conditional",revealShot.reasons?.join(","));
+  assert.equal(revealPrefix[1].joint_scenarios.enumeration?.mud_shot_included,undefined);
+  if(revealPrefix[1].joint_scenarios.available){
+    for(const choice of revealPrefix[1].joint_scenarios.choices){
+      if(!choice.your_actions.some(a=>a.move==="Mud Shot"))continue;
+      for(const resp of choice.responses)
+        for(const row of resp.resolved_attacks.filter(a=>String(a.recipient_id).includes("arcanine")))
+          assert.fail("Air Balloon reserve must not receive modeled Mud Shot damage");
+    }
+  }
+  for(const key of ["action_evidence","joint_scenarios","opponent_build_sensitivity"])
+    assert.deepEqual(revealPrefix[1][key],revealSuffix[1][key]);
+  const unresolved=analyze({perspective:"p1",sheets:revealSheets,turns:[
+    turn(1,reveal1,[{kind:"public_reveal",slot:"p2a",reveal_type:"item"},
+      {kind:"entry",slot:"p2a",species:"Gengar",hp_fraction:.1,forced_drag:false}]),
+    turn(2,reveal2)]})[1];
+  assert.notEqual(unresolved.action_evidence.actors.find(a=>a.slot==="p1a").actions.find(a=>a.move==="Mud Shot")?.status,"conditional");
+  const leftovers=analyze({perspective:"p1",sheets:revealSheets,turns:[
+    turn(1,reveal1,[{kind:"public_reveal",slot:"p2a",species:"Arcanine",reveal_type:"item",item:"Leftovers"},
+      {kind:"entry",slot:"p2a",species:"Gengar",hp_fraction:.1,forced_drag:false}]),
+    turn(2,reveal2)]})[1];
+  assert.equal(leftovers.action_evidence.actors.find(a=>a.slot==="p1a").actions.find(a=>a.move==="Mud Shot")?.status,"conditional");
+  const allied=analyze({perspective:"p1",sheets:revealSheets,turns:[
+    turn(1,reveal1,[{kind:"public_reveal",slot:"p1b",species:"Incineroar",reveal_type:"item",item:"Air Balloon"},
+      {kind:"entry",slot:"p2a",species:"Gengar",hp_fraction:.1,forced_drag:false}]),
+    turn(2,reveal2)]})[1];
+  assert.equal(allied.action_evidence.actors.find(a=>a.slot==="p1a").actions.find(a=>a.move==="Mud Shot")?.status,"conditional");
+});
+
 test("Freeze-Dry enters from earlier move evidence only and preserves independent sensitivity boundary",()=>{
   const board={p1a:mon("Ninetales-Alola","Snow Warning"),p2a:mon("Pelipper","Drizzle")};
   const known={p1:[{species:"Ninetales-Alola",moves:["Protect"]}],p2:[{species:"Pelipper",moves:["Protect"]}]};

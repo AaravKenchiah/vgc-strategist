@@ -318,6 +318,22 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
               (!event.species||id(event.species)===id(species)))uncertain=true;
             continue;
           }
+          if(event?.kind==="item_uncertain"){
+            if(event.item_unresolved===true||validSlot(event.slot)&&event.slot.startsWith(other)&&
+              (!event.species||id(event.species)===id(species)))uncertain=true;
+            continue;
+          }
+          if(event?.kind==="public_reveal"&&(event.reveal_type==="item"||event.reveal_type==="enditem")){
+            if(event.item_unresolved===true||!validSlot(event.slot)||!event.slot.startsWith(other)||
+              !event.species||event.reveal_type==="item"&&!event.item){
+              if(!validSlot(event?.slot)||event.slot.startsWith(other))uncertain=true;
+              continue;
+            }
+            if(id(event.species)!==id(species))continue;
+            if(event.reveal_type==="enditem"||event.item_lost===true||!event.item){uncertain=true;changed=true;continue;}
+            rememberItem(event.item);
+            continue;
+          }
           if(event?.kind!=="public_reveal"||event.reveal_type!=="ability")continue;
           if(event.ability_unresolved===true||!validSlot(event.slot)||!event.slot.startsWith(other)||
             !event.species||!event.ability){

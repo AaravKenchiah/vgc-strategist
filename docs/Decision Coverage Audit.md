@@ -670,6 +670,10 @@ withholding, mixed-build and sensitivity exclusion, Earth Eater reserve
 refusal, unknown-ability allowance and raw-prefix equality. A
 target-specific Shield Dust, Covert Cloak, Air Balloon, Assault Vest or
 evasion conflict withholds only that recipient. Weak Armor does not by
-itself withhold Mud Shot. Snarl and Low Sweep remain outside the
+itself withhold Mud Shot. A parser replay that reveals Air Balloon on
+Arcanine and then switches that identity out withholds turn-2 Mud Shot
+against the reserve; a known Leftovers reveal and an allied Air Balloon
+reveal remain allowed. Lost or changed reserve item reports fail closed.
+Snarl and Low Sweep remain outside the
 allowlist. Historical/private checkpoints were not accessed; historical
 paired coverage was not remeasured.

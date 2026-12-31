@@ -1203,6 +1203,119 @@ class MechanicsTests(unittest.TestCase):
             thread.join()
 
     @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
+    def test_http_mud_shot_reserve_air_balloon_reveal_before_switch(self):
+        from collections import Counter
+        from src.audit_replay_decisions import audit_one
+        from src.replay_review import review
+        from src.review_mechanics import attach_mechanics
+        first = [("Glimmora", "toxicdebris", "mudshot,protect"), ("Incineroar", "blaze", "protect"),
+                 ("Garchomp", "roughskin", "dragonclaw"), ("Rotom-Wash", "levitate", "hydropump"),
+                 ("Gardevoir", "trace", "moonblast"), ("Talonflame", "flamebody", "protect")]
+        second = [("Arcanine", "intimidate", "flamethrower"), ("Milotic", "marvelscale", "protect"),
+                  ("Gengar", "cursedbody", "shadowball"), ("Scizor", "technician", "bulletpunch"),
+                  ("Dragonite", "innerfocus", "dragonclaw"), ("Umbreon", "synchronize", "foulplay")]
+        def sheet(members):
+            return "]".join("|".join((species, "", "", ability, move, "", "", "", "", "", "50", ""))
+                            for species, ability, move in members)
+        header = LOG.split("|turn|1\n")[0].replace("Incineroar", "Glimmora").replace("Rillaboom", "Incineroar").replace(
+            "|start\n", "|showteam|p1|" + sheet(first) + "\n|showteam|p2|" + sheet(second) + "\n|start\n")
+        log = header + """|turn|1
+|-item|p2a: Arcanine|Air Balloon
+|switch|p2a: Gengar|Gengar, L50|10/100
+|move|p1a: Glimmora|Mud Shot|p2a: Gengar
+|-damage|p2a: Gengar|5/100
+|-unboost|p2a: Gengar|spe|1
+|move|p1b: Incineroar|Protect|p1b: Incineroar
+|-singleturn|p1b: Incineroar|Protect
+|move|p2b: Milotic|Protect|p2b: Milotic
+|-singleturn|p2b: Milotic|Protect
+|turn|2
+|move|p1a: Glimmora|Mud Shot|p2a: Gengar
+|win|Example One
+"""
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler(None, mechanics=True))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        c = HTTPConnection("127.0.0.1", server.server_port, timeout=15)
+        try:
+            c.request("POST", "/api/review", json.dumps({"format": "log", "content": log, "side": "p1"}),
+                      {"Content-Type": "application/json"})
+            response = c.getresponse()
+            self.assertEqual(response.status, 200)
+            result = json.loads(response.read())
+            for turn in result["turns"]:
+                for event in turn["events"]:
+                    if event.get("kind") == "public_reveal" and event.get("reveal_type") in ("item", "enditem"):
+                        self.assertEqual(set(event), {"kind", "slot", "reveal_type"})
+                        self.assertNotIn("item", event)
+            turn1 = result["turns"][0]["mechanics"]
+            self.assertTrue(turn1["joint_scenarios"].get("enumeration", {}).get("mud_shot_included"))
+            turn2 = result["turns"][1]["mechanics"]
+            shots = [a for a in turn2["action_evidence"]["actors"][0]["actions"] if a["move"] == "Mud Shot"]
+            self.assertTrue(shots)
+            self.assertTrue(all(a["status"] != "conditional" for a in shots))
+            self.assertNotIn("mud_shot_included", turn2["joint_scenarios"].get("enumeration") or {})
+            self.assertFalse(any(a.get("move") == "Mud Shot" for choice in turn2["joint_scenarios"].get("choices") or []
+                                 for a in choice.get("your_actions") or []))
+            if turn2["joint_scenarios"].get("available"):
+                for choice in turn2["joint_scenarios"]["choices"]:
+                    for resp in choice.get("responses") or []:
+                        for row in resp.get("resolved_attacks") or []:
+                            if "arcanine" in str(row.get("recipient_id", "")).lower():
+                                self.fail("Air Balloon reserve must not receive modeled Mud Shot damage")
+            counts = Counter()
+            audit_one(log, counts)
+            self.assertGreaterEqual(counts["tracked_unsupported_turns:mud_shot"], 1)
+            self.assertEqual(counts["tracked_joint_included_turns:mud_shot"], 1)
+            self.assertEqual(counts["prefix_checks_mismatch"], 0)
+            changed = log.replace("|move|p1a: Glimmora|Mud Shot|p2a: Gengar\n|win|Example One\n",
+                                  "|move|p1a: Glimmora|Protect|p1a: Glimmora\n|win|Example One\n")
+            parsed = review(changed, "p1")
+            attach_mechanics(parsed, changed)
+            self.assertEqual(parsed["turns"][1]["mechanics"]["action_evidence"], turn2["action_evidence"])
+            self.assertEqual(parsed["turns"][1]["mechanics"]["joint_scenarios"], turn2["joint_scenarios"])
+
+            leftovers = log.replace("|-item|p2a: Arcanine|Air Balloon", "|-item|p2a: Arcanine|Leftovers")
+            leftover_parsed = review(leftovers, "p1")
+            attach_mechanics(leftover_parsed, leftovers)
+            leftover_turn = leftover_parsed["turns"][1]["mechanics"]
+            leftover_shot = next(a for a in leftover_turn["action_evidence"]["actors"][0]["actions"] if a["move"] == "Mud Shot")
+            self.assertEqual(leftover_shot["status"], "conditional", leftover_shot.get("reasons"))
+            self.assertTrue(leftover_turn["joint_scenarios"].get("enumeration", {}).get("mud_shot_included"))
+
+            allied = log.replace("|-item|p2a: Arcanine|Air Balloon", "|-item|p1b: Incineroar|Air Balloon")
+            allied_parsed = review(allied, "p1")
+            attach_mechanics(allied_parsed, allied)
+            allied_turn = allied_parsed["turns"][1]["mechanics"]
+            allied_shot = next(a for a in allied_turn["action_evidence"]["actors"][0]["actions"] if a["move"] == "Mud Shot")
+            self.assertEqual(allied_shot["status"], "conditional", allied_shot.get("reasons"))
+            self.assertTrue(allied_turn["joint_scenarios"].get("enumeration", {}).get("mud_shot_included"))
+
+            lost = log.replace("|switch|p2a: Gengar|Gengar, L50|10/100\n",
+                               "|-enditem|p2a: Arcanine|Air Balloon\n|switch|p2a: Gengar|Gengar, L50|10/100\n")
+            lost_parsed = review(lost, "p1")
+            attach_mechanics(lost_parsed, lost)
+            lost_turn = lost_parsed["turns"][1]["mechanics"]
+            lost_shots = [a for a in lost_turn["action_evidence"]["actors"][0]["actions"] if a["move"] == "Mud Shot"]
+            self.assertTrue(lost_shots)
+            self.assertTrue(all(a["status"] != "conditional" for a in lost_shots))
+            self.assertNotIn("mud_shot_included", lost_turn["joint_scenarios"].get("enumeration") or {})
+
+            changed_item = log.replace("|switch|p2a: Gengar|Gengar, L50|10/100\n",
+                                       "|-item|p2a: Arcanine|Leftovers\n|switch|p2a: Gengar|Gengar, L50|10/100\n")
+            changed_parsed = review(changed_item, "p1")
+            attach_mechanics(changed_parsed, changed_item)
+            changed_turn = changed_parsed["turns"][1]["mechanics"]
+            changed_shots = [a for a in changed_turn["action_evidence"]["actors"][0]["actions"] if a["move"] == "Mud Shot"]
+            self.assertTrue(all(a["status"] != "conditional" for a in changed_shots))
+            self.assertNotIn("mud_shot_included", changed_turn["joint_scenarios"].get("enumeration") or {})
+        finally:
+            c.close()
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
     def test_http_same_response_interval_evidence_is_additive_and_prefix_invariant(self):
         from collections import Counter
         from src.audit_replay_decisions import audit_one, validate_response_comparisons

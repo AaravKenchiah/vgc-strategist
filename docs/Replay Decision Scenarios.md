@@ -262,7 +262,11 @@ stable identity and prefix-only sticky ability/item evidence: an ever-known
 conflicting ability or item, or an observed differing or uncertain change,
 withholds Mud Shot because that reserve can switch onto the evaluated
 board. A later non-conflicting label does not clear an earlier conflict.
-Allied abilities are never copied across sides. Publicly unknown abilities
+A mid-turn item reveal on that identity is retained from the strict
+earlier event prefix even if the holder later switches out. Unbound,
+lost, changed or ambiguous reserve item reports withhold Mud Shot rather
+than inferring that the item is absent. Allied abilities are never copied
+across sides. Publicly unknown abilities
 and items stay a neutral assumption and are not inferred. The explicit
 paired engine requires caller-confirmed neutral Speed stages and a
 zero-damage miss branch unless fixed Gravity is confirmed. Zero damage,

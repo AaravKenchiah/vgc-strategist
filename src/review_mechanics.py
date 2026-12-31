@@ -93,6 +93,21 @@ class MechanicsTimeline(Timeline):
                     last["slot"] = position
                 except (IndexError, ParseError, KeyError, TypeError):
                     last["ability_unresolved"] = True
+        elif kind in ("-item", "-enditem") and self.turn is not None and self.turn["events"]:
+            last = self.turn["events"][-1]
+            expected = "item" if kind == "-item" else "enditem"
+            if last.get("kind") == "public_reveal" and last.get("reveal_type") == expected:
+                try:
+                    position, mon = self.actor(args[0])
+                    last["species"] = mon.species
+                    last["slot"] = position
+                    if kind == "-item":
+                        last["item"] = label(args[1])
+                    else:
+                        last["item"] = ""
+                        last["item_lost"] = True
+                except (IndexError, ParseError, KeyError, TypeError):
+                    last["item_unresolved"] = True
         elif kind == "-endability" and self.turn is not None:
             try:
                 position, mon = self.actor(args[0])

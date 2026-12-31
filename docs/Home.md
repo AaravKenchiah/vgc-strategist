@@ -153,7 +153,9 @@ Earth Eater, Air Balloon, Assault Vest, Stamina, Friend Guard and related
 Ground, special-damage or prevention effects are withheld on the current
 target or a known eligible reserve. Mixed builds and standalone
 sensitivity stay excluded. Snarl and Low Sweep remain unsupported.
-Historical coverage was not remeasured.
+A mid-turn Air Balloon reveal that later switches out stays sticky
+reserve evidence and withholds Mud Shot. Historical coverage was not
+remeasured.
 See [[Replay Decision Scenarios]] and [[Decision Coverage Audit]].
 
 **December 31 playback stability:** Recorded switch-ins during synthetic

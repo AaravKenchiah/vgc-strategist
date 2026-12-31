@@ -575,8 +575,11 @@ reserve conflicts, including Levitate, Earth Eater, Air Balloon, Assault
 Vest and Stamina, use side-scoped sticky evidence and withhold Mud Shot
 rather than modeling Ground immunity, special-damage reduction or mid-turn
 Defense triggers. Weak Armor is physical-only and is not treated as a Mud
-Shot conflict. Publicly unknown abilities stay a neutral assumption, not
-inferred identities. See [[Replay Decision Scenarios]].
+Shot conflict. Mid-turn item reveals are retained from the strict earlier
+event prefix, including after the holder switches out; unbound, lost,
+changed or ambiguous reserve item reports withhold Mud Shot rather than
+inferring hidden item absence. Publicly unknown abilities stay a neutral
+assumption, not inferred identities. See [[Replay Decision Scenarios]].
 
 ## December 31 — playback keeps catalog HUD after a recorded switch
 
