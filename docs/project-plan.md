@@ -119,6 +119,7 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [x] Add neutral Electroweb as a Speed-drop spread beside Icy Wind; keep Snarl excluded.
 - [x] Add neutral Rock Tomb as a single-target Speed-drop attack; keep Snarl and Low Sweep excluded.
 - [x] Add neutral Mud Shot as a single-target Speed-drop attack; keep Snarl and Low Sweep excluded.
+- [x] Add an isolated stage-indexed neutral Aura Sphere damage table; keep it unwired and keep Snarl excluded.
 - [ ] Model other status/interruptions, dynamic imported-build modifiers and independently validated opponent build ranges.
 - [ ] Generate replay-validated legal paired moves, switches, targets and plausible opponent responses; separate bad luck from strategic mistakes in coaching.
 

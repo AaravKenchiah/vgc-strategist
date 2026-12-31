@@ -940,3 +940,65 @@ updated: 2026-12-31
   discovered, 242 passed, 15 optional skips. Sprites were left unchanged.
 - Historical/private data, prospective holdout, private models, credentials
   and paid services were not accessed.
+
+## December 31 — isolated stage-indexed neutral special damage
+
+- Added `mechanics/stage_special_damage.cjs`: a pure 13×13 table for
+  verified neutral Aura Sphere, indexed by exact attacker Sp. Atk and
+  recipient Sp. Def stages. Lookup selects the current row and does not
+  interpolate. Mixed builds, items, abilities, field changes, Snarl and
+  other moves are rejected before calculation. The adapter is not wired
+  into the replay decision path, so existing neutral and mixed scenarios
+  stay unchanged and Snarl remains withheld.
+- Red-before: `stage_special_damage.test.cjs` failed with
+  `Cannot find module './stage_special_damage.cjs'`. Green-after: 9/9
+  focused tests passed, including pinned-oracle parity at −6, −2, −1, 0,
+  +1, +2 and +6, Ghost immunity, integer HP floor, stale-versus-current
+  Sp. Atk −1 rolls, and prior/current/future prefix controls.
+- Table shape check: 169 cells, 4,092 stored roll values, 0 non-integer
+  rolls. Five Lucario/Garchomp builds on this 4-core host had median
+  16.72 ms (range 14.77–36.05 ms). This is a finite bounded-shape check,
+  not a speedup claim.
+- 347/347 JavaScript tests passed. Python with mechanics enabled: 258
+  discovered, 242 passed, 15 optional skips, and this workspace still
+  sees the pre-existing `test_sprite_pack` symlink/changed-file failure.
+- Historical/private data, prospective holdout, private models, credentials
+  and paid services were not accessed. Historical coverage was not
+  remeasured. See [[Stage Special Damage]].
+
+## December 31 — stage-table brand and fail-closed input contract
+
+- Independent review confirmed arithmetic parity, then found fail-open
+  lookup of cloned tables, sparse HP arrays, extra build keys, unknown
+  `p3` sides and non-boolean completeness. The adapter now brands
+  generated tables in a private WeakSet, requires exact own-key
+  allowlists, and accepts only 1–32 dense nonnegative integer rolls.
+  `compareStaleAndCurrent` is labeled diagnostic; the prefix helper
+  validates a caller-marked snapshot only.
+- Red-before: cloned `cells[6][6].rolls=[-999]` still returned
+  `available=true`, `remainingHpOutcomes(100, Array(2))` returned
+  `undefined` HP, and extra `{item:'Choice Specs'}` built a table.
+  Green-after: those probes are refused; branded lookup and oracle
+  parity remain available. 13/13 focused tests passed.
+- 351/351 JavaScript tests passed. Python with mechanics enabled: 258
+  discovered, 242 passed, 15 optional skips, and this workspace still
+  sees the pre-existing `test_sprite_pack` symlink/changed-file failure.
+- Replay joint, Snarl refusal and mixed scenarios were left unchanged.
+  Historical coverage was not remeasured. See [[Stage Special Damage]].
+
+## PR #55 — remaining HP array validation
+
+- At `65b8701`, the new regression failed because a subclass with a
+  negative roll could override validation and return invented HP. Run
+  `node --test --test-name-pattern=spoofed mechanics/stage_special_damage.test.cjs`.
+  Requiring the local array prototype alongside the existing own-key
+  checks blocks inherited overrides. Frozen dense arrays still work.
+- 14/14 focused and 352/352 total JavaScript tests passed. A separate
+  synthetic check compared Lucario's Aura Sphere against Garchomp,
+  Gengar, Lucario, Dragonite and Pikachu across all stage pairs with
+  @smogon/calc 0.12.0. All 845 cells and 3380 outcomes at 1, 50, 100
+  and 1000 HP matched. Replay wiring and move support are unchanged.
+- `VGC_TEST_MECHANICS=1 python -m unittest discover -s tests -v`
+  passed 243 of 258 with 15 optional skips (PostgreSQL, ML, boto3
+  and pyarrow, Spark). The sprite symlink test passed in this checkout.
+  Next step is independent review of the correction on PR #55.

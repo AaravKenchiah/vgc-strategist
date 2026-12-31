@@ -602,3 +602,43 @@ the existing report.
 **Tradeoff:** Catalog facts remain species/form records, not hidden battle
 information. If the report never observed that exact form, the slot still
 shows no types or base-stat button. See [[UI Design]].
+
+## December 31 — isolated stage-indexed neutral special damage
+
+**Decision:** Add a separate internal 13×13 Aura Sphere damage table keyed
+by exact current attacker Sp. Atk and recipient Sp. Def stages. Do not
+wire it into replay decisions, joint scenarios, mixed builds, Snarl or
+public ranking.
+
+**Why:** The joint engine still reuses pre-turn damage rolls. A later
+Sp. Atk or Sp. Def change would make those rolls stale. An exact
+stage-indexed lookup is the bounded prerequisite for any future
+same-turn special-damage update. Interpolating neighboring rows would
+not be verified calculator math.
+
+**Alternative:** Enable Snarl now, or recompute every joint-engine attack
+from live stages. Both would change existing scenarios and widen scope
+before the isolated table is verified.
+
+**Tradeoff:** Only neutral Aura Sphere on an empty field is supported.
+The adapter is synthetic-only and does not improve historical coverage.
+Snarl and other guaranteed stat-changing moves remain excluded. See
+[[Stage Special Damage]].
+
+## December 31 — brand generated stage tables and reject forged inputs
+
+**Decision:** Brand builder-generated Aura Sphere tables in a private
+WeakSet, require exact own-key allowlists, and accept only dense bounded
+roll arrays. Keep the adapter unwired.
+
+**Why:** Independent probes cloned a table, mutated rolls, accepted
+sparse HP arrays, extra build keys and a non-boolean completeness flag.
+Those fail-open paths would treat forged damage as verified math.
+
+**Alternative:** Re-scan every cell on each lookup, or leave cloned
+tables usable. A full scan is unnecessary once only branded tables are
+accepted; accepting clones would keep the fail-open path.
+
+**Tradeoff:** Callers must keep the original generated table. Diagnostic
+stale comparison and caller-marked prefix snapshots remain synthetic
+helpers, not replay evidence. See [[Stage Special Damage]].
