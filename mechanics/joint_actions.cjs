@@ -335,7 +335,7 @@ function profile(own,opp,scenario,budget){
         // once per input state, so the replay adapter's distinct-clipped branch
         // bound is conservative; the damage-outcome evidence remains unchanged.
         let rolls=helped?a.helpedRolls:a.rolls;
-        const afterProtect=index===1&&openingProtector!==null&&openingProtector!==a.actor&&a.move==="Aura Sphere";
+        const afterProtect=index===1&&openingProtector!==null&&openingProtector!==a.actor;
         if(scenario.opening&&!swaps.length&&(index===0||afterProtect)&&!helped&&a.priority===0&&
           (a.move==="Aura Sphere"||a.move==="Dragon Pulse")){
           const verified=require("./neutral_opening.cjs").firstSpecialRolls(scenario.opening,actors,a);

@@ -1083,7 +1083,7 @@ test(`prior actions and nonempty or uncertain context bypass opening ${move}`,t=
     r=>r.sheets.p1[1].moves=["Extreme Speed"],
     r=>{
       r.sheets.p2[0].moves=["Protect"];
-      if(move==="Aura Sphere")r.sheets.p2[1].moves=["Protect"];
+      r.sheets.p2[1].moves=["Protect"];
     },
     r=>r.turns[0].start_context.weather="RainDance",
     r=>r.turns[0].start_context.side_effects={p1:[],p2:["Light Screen"]},
@@ -1113,10 +1113,11 @@ test(`opening ${move} keeps ${immune} immunity and clips overkill at current HP`
 });
 }
 
-test("second Aura Sphere verifies only exposed branches after one executed Protect",t=>{
+for(const move of ["Aura Sphere","Dragon Pulse"])
+test(`second ${move} verifies only exposed branches after one executed Protect`,t=>{
   const stage=require("./stage_special_damage.cjs");
   const lookup=t.mock.method(stage,"lookupStageSpecialDamage");
-  const replay=specialOpening("Aura Sphere");
+  const replay=specialOpening(move);
   replay.sheets.p2[0].moves=["Protect"];
   const result=analyze(replay)[0].joint_scenarios;
   assert.ok(result.available,result.reason);
@@ -1134,7 +1135,7 @@ test("second Aura Sphere verifies only exposed branches after one executed Prote
   const {gen}=require("./review_catalog.cjs");
   const mon=(name,boosts)=>new Pokemon(gen,name,{level:50,nature:"Serious",ability:"No Ability",boosts});
   const rolls=[false,true].flatMap(isCrit=>calculate(gen,mon("Lucario",{spa:-2}),
-    mon("Tyranitar",{spd:2}),new Move(gen,"Aura Sphere",{isCrit}),new Field({gameType:"Doubles"})).damage);
+    mon("Tyranitar",{spd:2}),new Move(gen,move,{isCrit}),new Field({gameType:"Doubles"})).damage);
   assert.deepEqual(hit.result.rolls,[...new Set(rolls)].sort((a,b)=>a-b));
   // A replacement invalidates the uninterrupted deployment, even in the same slot.
   const replaced=structuredClone(replay);
@@ -1152,7 +1153,7 @@ test("second Aura Sphere verifies only exposed branches after one executed Prote
   assert.ok(tied.available,tied.reason);
   let expected=0,skipped=0;
   for(const c of tied.choices){
-    if(c.your_actions[0].move!=="Aura Sphere")continue;
+    if(c.your_actions[0].move!==move)continue;
     for(const r of c.responses)for(const order of r.feasible_move_orders){
       assert.equal(order[0],"p2a");
       if(order[1]==="p1a")expected+=c.your_actions[0].target_slot==="p2a"?1:2;
@@ -1161,9 +1162,23 @@ test("second Aura Sphere verifies only exposed branches after one executed Prote
   }
   assert.ok(expected&&skipped);
   assert.equal(lookup.mock.callCount()-before,expected);
+  if(move==="Dragon Pulse"){
+    const fairy=specialOpening(move,"Clefable");
+    fairy.sheets.p2[0].moves=["Protect"];
+    const start=lookup.mock.callCount();
+    const immune=analyze(fairy)[0].joint_scenarios;
+    assert.ok(immune.available,immune.reason);
+    const exposed=lookup.mock.calls.slice(start).filter(c=>c.arguments[3].defender.slot==="p2a");
+    assert.ok(exposed.length);
+    for(const c of exposed){
+      assert.equal(c.arguments[3].move,move);
+      assert.equal(c.arguments[3].defender.species,"Clefable");
+      assert.deepEqual(c.result.rolls,[0]);
+    }
+  }
   lookup.mock.mockImplementation(()=>({available:true,rolls:[9999]}));
   const refused=analyze(replay)[0].joint_scenarios;
-  assert.equal(refused.reason,"Opening Aura Sphere rolls could not be verified.");
+  assert.equal(refused.reason,`Opening ${move} rolls could not be verified.`);
   assert.deepEqual(refused.choices,[]);
 });
 
