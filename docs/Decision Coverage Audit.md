@@ -356,3 +356,23 @@ one/two target spread calculations, Psychic Terrain prevention, grounded
 Grassy Glide priority evidence, missing stages/unsupported field refusal,
 prefix invariance, and a synthetic HTTP upload with recorded Gravity start
 and end. Historical paired coverage was not remeasured.
+
+## December 31 neutral Weather Ball (synthetic only)
+
+The [Champions Weather Ball reference](https://www.smogon.com/dex/champions/moves/weather-ball/)
+establishes a 50-base-power Normal Special attack at ordinary priority and
+100% accuracy in clear weather. Under ordinary Sun, Rain, Sandstorm, and
+Snow the attack becomes Fire, Water, Rock, and Ice respectively, at 100
+base power. The pinned calculator's Champions path supplies the effective
+type and power; the adapter also checks the reported type and the power
+for positive rolls against the verified fixed weather mapping before
+accepting the candidate. Only the neutral no-item/no-ability paired
+scenario is enabled. Weather changes during a hypothetical turn, weather
+suppression or other ability/item effects, Hail/extreme/unknown weather,
+mixed-build pairs and standalone opponent sensitivity remain unsupported
+for Weather Ball. Existing recipient-specific switch/Helping Hand paths
+use the same recorded weather. Synthetic tests compare pinned normal and
+critical rolls, clear-weather Ghost immunity versus rain damage, protected
+targets, recipient-specific switch calculations, Helping Hand ordering,
+earlier-only evidence and a synthetic loopback HTTP replay with recorded
+weather onset and end. Historical paired coverage was not remeasured.

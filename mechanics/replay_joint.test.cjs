@@ -852,3 +852,88 @@ test("Gravity respects Psychic Terrain, neutral grounding for Grassy Glide, and 
   assert.deepEqual(choice.responses[0].resolved_attacks[0].damage_outcomes,[...new Set(expected)].sort((a,b)=>a-b));
   e.actors[0].actions[0].conditional_priority=0;assert.equal(buildReplayJoint(t,e,"p1").available,false);
 });
+test("neutral Weather Ball uses fixed pre-turn weather type and power, not an assumed Normal hit",()=>{
+  const t=base();t.start={p1a:mon("Pelipper"),p2a:mon("Gengar")};
+  const e=evidence([actor("p1a","Pelipper",[attack("Weather Ball","p2a"),protect("p1a")]),actor("p2a","Gengar",[protect("p2a")])]);
+  const md=new Move(gen,"Weather Ball");assert.equal(md.bp,50);assert.equal(md.type,"Normal");assert.equal(md.category,"Special");
+  for(const [weather,calcWeather,type,power] of [[null,undefined,"Normal",50],["SunnyDay","Sun","Fire",100],
+      ["RainDance","Rain","Water",100],["Sandstorm","Sand","Rock",100],["Snowscape","Snow","Ice",100]]){
+    t.start_context.weather=weather;
+    const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+    const choice=r.choices.find(c=>c.your_actions[0].move==="Weather Ball");
+    const rolls=choice.responses[0].resolved_attacks[0].damage_outcomes;
+    const expected=[false,true].flatMap(isCrit=>{
+      const result=calculate(gen,neutral("Pelipper"),neutral("Gengar"),new Move(gen,"Weather Ball",{isCrit}),new Field({gameType:"Doubles",weather:calcWeather}));
+      assert.equal(result.rawDesc.moveType,type);
+      if(weather!==null)assert.equal(result.rawDesc.moveBP,power);
+      return result.damage;
+    });
+    assert.deepEqual(rolls,[...new Set(expected)].sort((a,b)=>a-b));
+    if(weather===null)assert.deepEqual(rolls,[0]);else assert.ok(rolls.every(n=>n>0));
+    const hp=choice.responses[0].remaining_hp.find(x=>x.id==="p2a");
+    assert.equal(hp.hp.max,hp.max_hp); // successful Protect still blocks
+    if(weather!==null)assert.ok(hp.hp.min<hp.max_hp);
+  }
+  for(const weather of ["Hail","DeltaStream","DesolateLand","unknown"]){
+    t.start_context.weather=weather;assert.equal(buildReplayJoint(t,e,"p1").available,false);
+  }
+});
+test("Weather Ball still uses 50 BP in clear weather and refuses mixed/sensitivity expansion",()=>{
+  const t=base();t.start={p1a:mon("Pelipper"),p2a:mon("Rillaboom")};
+  const e=evidence([actor("p1a","Pelipper",[attack("Weather Ball","p2a"),attack("Hurricane","p2a"),protect("p1a")]),actor("p2a","Rillaboom",[protect("p2a")])]);
+  const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+  const rolls=r.choices.find(c=>c.your_actions[0].move==="Weather Ball").responses[0].resolved_attacks[0].damage_outcomes;
+  const expected=[false,true].flatMap(isCrit=>{
+    const result=calculate(gen,neutral("Pelipper"),neutral("Rillaboom"),new Move(gen,"Weather Ball",{isCrit}),new Field({gameType:"Doubles"}));
+    assert.equal(result.rawDesc.moveType,"Normal");assert.equal(result.rawDesc.moveBP,50);return result.damage;
+  });
+  assert.deepEqual(rolls,[...new Set(expected)].sort((a,b)=>a-b));assert.ok(rolls.every(n=>n>0));
+  const imported=new Map([["pelipper",{species:"Pelipper",level:50,nature:"Modest",sp:{hp:32,atk:0,def:2,spa:32,spd:0,spe:0},item:"",ability:"Drizzle"}]]);
+  t.start_context.weather="RainDance";
+  const m=buildReplayJoint(t,e,"p1",{mixed:true,imported});assert.equal(m.available,true,m.reason);
+  assert.ok(m.choices.some(c=>c.your_actions[0].move==="Hurricane"));
+  assert.ok(m.choices.every(c=>c.your_actions[0].move!=="Weather Ball"));
+  assert.ok(m.assumptions.some(a=>a.includes("Weather Ball")&&a.includes("not simulated")));
+  const s=require("./opponent_sensitivity.cjs").buildOpponentSensitivity(t,e,"p1",imported);
+  assert.ok(s.comparisons.some(c=>c.move==="Hurricane"));assert.ok(s.comparisons.every(c=>c.move!=="Weather Ball"));
+});
+test("rain Weather Ball recalculates reserve recipient damage and Helping Hand roll order",()=>{
+  const t=base();t.start={p1a:mon("Pelipper"),p1b:mon("Indeedee"),p2a:mon("Garchomp")};
+  t.start_context.weather="RainDance";
+  const help={kind:"support",move:"Helping Hand",target_slot:"p1a",source:"team sheet",status:"conditional"};
+  const defender=actor("p2a","Garchomp",[protect("p2a"),{kind:"switch",entrant_species:"Arcanine",source:"earlier observed reserve",status:"conditional"}]);
+  defender.reserve_evidence=[{species:"Arcanine",hp_fraction:1,last_seen_turn:1,switched_out_turn:1,last_known_status:null,source:"earlier observed reserve"}];
+  const e=evidence([actor("p1a","Pelipper",[attack("Weather Ball","p2a")]),actor("p1b","Indeedee",[help,protect("p1b")]),defender]);
+  const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+  const choice=r.choices.find(c=>c.your_actions.some(a=>a.move==="Helping Hand"));
+  const sw=choice.responses.find(q=>q.opponent_actions[0].kind==="switch"),entrant=sw.active_slots.find(a=>a.slot==="p2a").recipient_id;
+  const expected=[...new Set([false,true].flatMap(isCrit=>calculate(gen,neutral("Pelipper"),neutral("Arcanine"),new Move(gen,"Weather Ball",{isCrit}),new Field({gameType:"Doubles",weather:"Rain",attackerSide:{isHelpingHand:true}})).damage))].sort((a,b)=>a-b);
+  const row=sw.resolved_attacks.find(a=>a.slot==="p1a");
+  assert.equal(row.recipient_id,entrant);assert.deepEqual(row.damage_outcomes_with_helping_hand,expected);
+  const p=sw.remaining_hp.find(a=>a.id===entrant);
+  assert.deepEqual(p.hp,{min:Math.max(0,p.max_hp-Math.max(...expected)),max:Math.max(0,p.max_hp-Math.min(...expected))});
+  assert.ok(sw.feasible_move_orders.every(o=>o.indexOf("p1b")<o.indexOf("p1a")));
+  t.start_context.mechanics_context_complete=false;assert.equal(buildReplayJoint(t,e,"p1").available,false);
+});
+test("Weather Ball matches equivalent fixed-power Special attacks across elemental matchups",()=>{
+  // Roserade has no STAB in these four weather types, so this checks ordinary
+  // type multipliers and weather modifiers independently of Weather Ball's
+  // own calculator switch against the equivalent supplied direct attack.
+  for(const [weather,calcWeather,type] of [["SunnyDay","Sun","Fire"],["RainDance","Rain","Water"],
+      ["Sandstorm","Sand","Rock"],["Snowscape","Snow","Ice"]]){
+    for(const defender of ["Garchomp","Arcanine","Milotic","Tyranitar","Glaceon"]){
+      const t=base();t.start={p1a:mon("Roserade"),p2a:mon(defender)};
+      t.start_context.weather=weather;
+      const e=evidence([actor("p1a","Roserade",[attack("Weather Ball","p2a"),protect("p1a")]),actor("p2a",defender,[protect("p2a")])]);
+      const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+      const choice=r.choices.find(c=>c.your_actions[0].move==="Weather Ball");
+      assert.equal(choice.your_actions[0].effective_priority,0);
+      const actual=choice.responses[0].resolved_attacks[0].damage_outcomes;
+      const expected=[false,true].flatMap(isCrit=>calculate(gen,neutral("Roserade"),neutral(defender),
+        new Move(gen,"Shadow Ball",{isCrit,overrides:{basePower:100,type,category:"Special",target:"any"}}),
+        new Field({gameType:"Doubles",weather:calcWeather})).damage);
+      assert.deepEqual(actual,[...new Set(expected)].sort((a,b)=>a-b),weather+" / "+defender);
+      assert.ok(actual.every(n=>n>0));
+    }
+  }
+});

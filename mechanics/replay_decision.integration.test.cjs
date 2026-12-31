@@ -220,3 +220,24 @@ test("already-recorded Gravity is derived solely from the pre-turn context",()=>
   assert.deepEqual(damage(suffix[2]),[0]);
   assert.equal(prefix[1].opponent_build_sensitivity.available,false);
 });
+test("Weather Ball needs earlier known move and uses only pre-turn weather",()=>{
+  const board={p1a:mon("Pelipper","Drizzle"),p2a:mon("Gengar","Cursed Body")};
+  const known={p1:[{species:"Pelipper",moves:["Protect"]}],p2:[{species:"Gengar",moves:["Protect"]}]};
+  const turn=(n,weather,events=[])=>({turn:n,start:board,start_context:{...context,weather},events});
+  const earlier=turn(1,null,[move("p1a","Pelipper","Weather Ball","p2a"),{kind:"weather",weather:"RainDance"}]);
+  const prefix=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,"RainDance")]});
+  const suffix=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,"RainDance",[{kind:"weather",weather:"SunnyDay"}]),turn(3,"SunnyDay")]});
+  assert.ok(!prefix[0].action_evidence.actors[0].actions.some(a=>a.move==="Weather Ball"));
+  const c=prefix[1].action_evidence.actors[0].actions.find(a=>a.move==="Weather Ball");
+  assert.equal(c?.source,"earlier observed");assert.equal(c.status,"conditional");
+  assert.ok(c.reasons.some(a=>a.includes("Water / 100")));
+  assert.ok(c.reasons.some(a=>a.includes("Imported builds and separate opponent sensitivity are withheld")));
+  const observedOption=prefix[1].choices[0].options.find(o=>o.name==="Weather Ball");
+  assert.equal(observedOption.category,"Special");assert.equal(observedOption.priority,0);
+  assert.ok(observedOption.targets.every(a=>a.damage===null));
+  assert.equal(prefix[1].joint_scenarios.available,true,prefix[1].joint_scenarios.reason);
+  for(const key of ["action_evidence","joint_scenarios","opponent_build_sensitivity"])assert.deepEqual(prefix[1][key],suffix[1][key]);
+  assert.ok(suffix[2].action_evidence.actors[0].actions.find(a=>a.move==="Weather Ball").reasons.some(a=>a.includes("Fire / 100")));
+  const unknown=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,"Hail")]})[1];
+  assert.equal(unknown.joint_scenarios.available,false);
+});
