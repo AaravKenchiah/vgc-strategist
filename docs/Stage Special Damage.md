@@ -17,16 +17,25 @@ coverage is not improved by this adapter.
   Pulse, Psyshock and Mud Shot, are rejected.
 - Builds are catalog species only: level 50, Serious, zero Stat Points, no
   item or ability. Mixed builds, items, abilities, weather, terrain and
-  screens are rejected before calculation.
+  screens are rejected before calculation. Build input, nested context and
+  `side_effects` use exact own-key allowlists. Optional
+  `mechanics_context_complete` is accepted only as boolean `true`.
 - The table is 13 attacker Sp. Atk stages by 13 recipient Sp. Def stages
   (−6 through +6), 169 cells. Each cell stores the exact distinct pinned
   calculator rolls for ordinary and critical hits. Lookup selects that row.
   Non-integer or out-of-range stages are refused; neighboring rows are not
   interpolated.
-- Ghost immunity is the exact zero-damage row. Remaining HP is
-  `max(0, current HP − roll)` for each verified integer roll.
-- Current-prefix lookup uses only a `scope: "current"` snapshot. Prior
+- Lookup accepts only a builder-generated table held in a private WeakSet.
+  Cloned, forged, sparse or malformed tables are refused. Returned cells
+  and roll arrays are frozen.
+- Ghost immunity is the exact zero-damage row with boolean `immune`.
+  Remaining HP is `max(0, current HP − roll)` for 1 to 32 dense
+  nonnegative integer rolls within the documented damage cap. Sparse
+  arrays such as `Array(2)` are refused.
+- Current-prefix lookup uses only a caller-marked `scope: "current"`
+  snapshot. That helper is not proof of an observed replay prefix. Prior
   prefixes, later-turn fields and current-turn events are refused.
+  `compareStaleAndCurrent` is a diagnostic roll comparison, not a ranking.
 
 ## Stale versus current example
 
@@ -43,9 +52,9 @@ node --test mechanics/stage_special_damage.test.cjs
 
 Synthetic tests compare representative −6, −2, −1, 0, +1, +2 and +6 stages
 against the pinned calculator, including recipient Sp. Def, immunity,
-integer HP floor, invalid context, prefix controls and the unchanged Snarl
-refusal. This is not live Champions validation, a coverage claim, a
-probability, or a best-move result.
+integer HP floor, invalid context, prefix controls, forged-table refusal
+and the unchanged Snarl refusal. This is not live Champions validation, a
+coverage claim, a probability, or a best-move result.
 
 See [[Joint Action Scenarios]], [[Replay Decision Scenarios]] and
 [[engineering-decisions]].

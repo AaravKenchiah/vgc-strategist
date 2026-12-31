@@ -167,7 +167,8 @@ play-control jump after both player slots were replaced. This is a layout
 check, not an FPS claim. See [[UI Design]] and [[Browser Smoke]].
 
 **December 31 stage-indexed special damage:** An isolated neutral Aura
-Sphere table can look up exact current Sp. Atk and Sp. Def stages instead
-of stale pre-turn rolls. It is not wired into replay decisions, mixed
-builds or public ranking. Snarl remains unsupported. Historical coverage
-was not remeasured. See [[Stage Special Damage]].
+Sphere table can look up exact current Sp. Atk and Sp. Def stages.
+Lookup accepts only builder-generated branded tables. Replay decisions,
+mixed builds and public ranking still use the existing pre-turn rolls.
+Snarl remains unsupported. Historical coverage was not remeasured.
+See [[Stage Special Damage]].

@@ -965,3 +965,23 @@ updated: 2026-12-31
 - Historical/private data, prospective holdout, private models, credentials
   and paid services were not accessed. Historical coverage was not
   remeasured. See [[Stage Special Damage]].
+
+## December 31 — stage-table brand and fail-closed input contract
+
+- Independent review confirmed arithmetic parity, then found fail-open
+  lookup of cloned tables, sparse HP arrays, extra build keys, unknown
+  `p3` sides and non-boolean completeness. The adapter now brands
+  generated tables in a private WeakSet, requires exact own-key
+  allowlists, and accepts only 1–32 dense nonnegative integer rolls.
+  `compareStaleAndCurrent` is labeled diagnostic; the prefix helper
+  validates a caller-marked snapshot only.
+- Red-before: cloned `cells[6][6].rolls=[-999]` still returned
+  `available=true`, `remainingHpOutcomes(100, Array(2))` returned
+  `undefined` HP, and extra `{item:'Choice Specs'}` built a table.
+  Green-after: those probes are refused; branded lookup and oracle
+  parity remain available. 13/13 focused tests passed.
+- 351/351 JavaScript tests passed. Python with mechanics enabled: 258
+  discovered, 242 passed, 15 optional skips, and this workspace still
+  sees the pre-existing `test_sprite_pack` symlink/changed-file failure.
+- Replay joint, Snarl refusal and mixed scenarios were left unchanged.
+  Historical coverage was not remeasured. See [[Stage Special Damage]].

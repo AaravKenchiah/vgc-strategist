@@ -174,6 +174,76 @@ test("unsupported or invalid context is rejected before calculation",()=>{
   }
 });
 
+test("forged, cloned or malformed tables are refused without trusting mutated rolls",()=>{
+  const table=built();
+  assert.equal(lookupStageSpecialDamage(table,0,0).available,true);
+  const clone=JSON.parse(JSON.stringify(table));
+  clone.cells[6][6].rolls=[-999];
+  assert.equal(lookupStageSpecialDamage(clone,0,0).available,false);
+  const deleted=JSON.parse(JSON.stringify(table));
+  delete deleted.cells[6][6].rolls;
+  assert.equal(lookupStageSpecialDamage(deleted,0,0).available,false);
+  const immune=JSON.parse(JSON.stringify(table));
+  immune.cells[6][6].immune="false";
+  assert.equal(lookupStageSpecialDamage(immune,0,0).available,false);
+  const nullRow=JSON.parse(JSON.stringify(table));
+  nullRow.cells[6]=null;
+  assert.equal(lookupStageSpecialDamage(nullRow,-1,0).available,false);
+  const longRow=JSON.parse(JSON.stringify(table));
+  longRow.cells[6]=Array(33).fill(longRow.cells[6][6]);
+  assert.equal(lookupStageSpecialDamage(longRow,0,0).available,false);
+  const sparse=JSON.parse(JSON.stringify(table));
+  sparse.cells[6]=[];
+  sparse.cells[6][6]=table.cells[6][6];
+  assert.equal(lookupStageSpecialDamage(sparse,0,0).available,false);
+  const forged={available:true,mode:MODE,cells:table.cells};
+  assert.equal(lookupStageSpecialDamage(forged,0,0).available,false);
+});
+
+test("remaining HP rejects sparse, oversized or non-dense roll arrays",()=>{
+  const table=built();
+  const rolls=lookupStageSpecialDamage(table,0,0).rolls;
+  assert.equal(remainingHpOutcomes(100,rolls).available,true);
+  const sparse=remainingHpOutcomes(100,Array(2));
+  assert.equal(sparse.available,false);
+  assert.equal(sparse.remaining_hp,undefined);
+  assert.equal(remainingHpOutcomes(100,Array.from({length:33},(_,i)=>i)).available,false);
+  assert.equal(remainingHpOutcomes(100,[-1]).available,false);
+  assert.equal(remainingHpOutcomes(100,[1.5]).available,false);
+  const holey=[10,20];
+  delete holey[0];
+  assert.equal(remainingHpOutcomes(100,holey).available,false);
+});
+
+test("build rejects extra own keys, unknown sides and non-boolean completeness",()=>{
+  const extras=[
+    input({item:"Choice Specs",future:{weather:"Rain"}}),
+    input({context:{...emptyField,side_effects:{p1:[],p2:[],p3:["Light Screen"]}}}),
+    input({context:{...emptyField,mechanics_context_complete:"false"}}),
+    input({context:{...emptyField,mechanics_context_complete:false}}),
+    input({context:{weather:null,field_effects:[],side_effects:{p1:[],p2:[]},weather_note:"clear"}})
+  ];
+  for(const bad of extras){
+    const table=buildStageSpecialDamageTable(bad);
+    assert.equal(table.available,false,JSON.stringify(bad));
+    assert.equal(table.cells,undefined);
+  }
+  const complete=buildStageSpecialDamageTable(input({context:{...emptyField,mechanics_context_complete:true}}));
+  assert.equal(complete.available,true,complete.reason);
+  assert.deepEqual(lookupStageSpecialDamage(complete,0,0).rolls,oracleRolls("Lucario","Garchomp","Aura Sphere",0,0));
+});
+
+test("stale comparison is diagnostic and prefix helper is a caller-marked snapshot only",()=>{
+  const table=built();
+  const comparison=compareStaleAndCurrent(table,{attacker_spa:0,recipient_spd:0},{attacker_spa:-1,recipient_spd:0});
+  assert.equal(comparison.available,true,comparison.reason);
+  assert.equal(comparison.diagnostic,true);
+  const selected=currentStagesFromPrefix({scope:"current",turn:3,attacker_spa:-1,recipient_spd:2});
+  assert.equal(selected.available,true,selected.reason);
+  assert.equal(selected.caller_marked_snapshot,true);
+  assert.equal(selected.observed_replay_prefix,false);
+});
+
 test("existing replay joint path stays unwired and still withholds Snarl",()=>{
   const joint=fs.readFileSync(path.join(__dirname,"replay_joint.cjs"),"utf8");
   const engine=fs.readFileSync(path.join(__dirname,"joint_actions.cjs"),"utf8");

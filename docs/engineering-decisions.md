@@ -624,3 +624,21 @@ before the isolated table is verified.
 The adapter is synthetic-only and does not improve historical coverage.
 Snarl and other guaranteed stat-changing moves remain excluded. See
 [[Stage Special Damage]].
+
+## December 31 — brand generated stage tables and reject forged inputs
+
+**Decision:** Brand builder-generated Aura Sphere tables in a private
+WeakSet, require exact own-key allowlists, and accept only dense bounded
+roll arrays. Keep the adapter unwired.
+
+**Why:** Independent probes cloned a table, mutated rolls, accepted
+sparse HP arrays, extra build keys and a non-boolean completeness flag.
+Those fail-open paths would treat forged damage as verified math.
+
+**Alternative:** Re-scan every cell on each lookup, or leave cloned
+tables usable. A full scan is unnecessary once only branded tables are
+accepted; accepting clones would keep the fail-open path.
+
+**Tradeoff:** Callers must keep the original generated table. Diagnostic
+stale comparison and caller-marked prefix snapshots remain synthetic
+helpers, not replay evidence. See [[Stage Special Damage]].
