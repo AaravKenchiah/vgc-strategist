@@ -1158,3 +1158,12 @@ before lookup. The integration test independently checks normal and
 critical rolls, tied orders and whole-comparison refusal on mismatch.
 Other earlier actions, switches, mixed builds and second Dragon Pulse
 remain outside this extension. See [[Stage Special Damage]].
+
+## Second Dragon Pulse after Protect
+
+Dragon Pulse now uses its own verified stage row under the same second
+position conditions as Aura Sphere. The synthetic Lucario replay produced
+one lookup against Arcanine (−2 SpA, +2 SpD) after Protect failed and
+two against Clefable (−2 SpA, 0 SpD), both immune. Changing the current
+and future events preserved those lookups and the comparison. Tied orders
+where another attack intervenes remain excluded. See [[Stage Special Damage]].

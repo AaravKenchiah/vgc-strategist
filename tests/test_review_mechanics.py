@@ -28,8 +28,23 @@ class MechanicsTests(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
     def test_aura_sphere_after_protect(self):
+        expected = {
+            "p2a": [16, 18, 19, 93, 94, 96, 97, 99, 100, 102, 103, 105, 106, 108, 109],
+            "p2b": [22, 24, 25, 27, 64, 66, 67, 69, 70, 72, 73, 75, 76],
+        }
+        self.check_after_protect("Aura Sphere", "Milotic", expected)
+
+    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
+    def test_dragon_pulse_after_protect(self):
+        self.check_after_protect("Dragon Pulse", "Clefable", {
+            "p2a": [11, 12, 13, 14, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78],
+            "p2b": [0],
+        })
+
+    def check_after_protect(self, move, partner, expected):
         prefix = LOG.split("|turn|1\n")[0].replace("Incineroar", "Lucario")
-        prefix = self.packed_opening(prefix, ["aurasphere", "Seed Bomb"], ["Protect", "Ice Beam"])
+        prefix = prefix.replace("Milotic", partner)
+        prefix = self.packed_opening(prefix, [move.lower().replace(" ", ""), "Seed Bomb"], ["Protect", "Ice Beam"])
         prefix = prefix.replace("|turn|1", "|-unboost|p1a: Lucario|spa|2\n|-boost|p2a: Arcanine|spd|2\n|turn|1")
 
         def opening(suffix):
@@ -39,13 +54,9 @@ class MechanicsTests(unittest.TestCase):
         joint = opening("|win|Example One\n")
         self.assertTrue(joint["available"], joint.get("reason"))
         self.assertEqual(joint, opening("|move|p2a: Arcanine|Protect|p2a: Arcanine\n|turn|2\n|win|Example Two\n"))
-        expected = {
-            "p2a": [16, 18, 19, 93, 94, 96, 97, 99, 100, 102, 103, 105, 106, 108, 109],
-            "p2b": [22, 24, 25, 27, 64, 66, 67, 69, 70, 72, 73, 75, 76],
-        }
         self.assertEqual({c["your_actions"][0]["target_slot"] for c in joint["choices"]}, set(expected))
         for choice in joint["choices"]:
-            self.assertEqual(choice["your_actions"][0]["move"], "Aura Sphere")
+            self.assertEqual(choice["your_actions"][0]["move"], move)
             for response in choice["responses"]:
                 self.assertEqual(response["opponent_actions"][0]["move"], "Protect")
                 hit = next(a for a in response["resolved_attacks"] if a["slot"] == "p1a")

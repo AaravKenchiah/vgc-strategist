@@ -80,14 +80,14 @@ uncertainty. The neutral scenario explicitly assumes no items or abilities.
 This does not establish the actual hidden builds.
 
 Both moves require priority zero, no switches and no Helping Hand. Either
-can use the first scheduled position. Only Aura Sphere can use the second,
+can use the first scheduled position. Both can use the second,
 and only after a different occupant executed Protect. Each feasible order
 starts with one state. Without paralysis, the only successors of that
 first Protect differ by the guard bit. Neither changes occupants, stages
 or field. A successful guard blocks damage to its user before lookup.
 Failure exposes the user and either outcome leaves its partner exposed.
 The execution marker belongs to one order, so a tied attacker moving ahead
-of Aura Sphere excludes that order from this path. Existing checks
+of the selected move excludes that order from this path. Existing checks
 for fainting and protection run before damage. The action uses preview
 indices scoped to this opening, exact slots and canonical forms. The engine
 builds at most one table per move and ordered slot pair within the opening.
