@@ -262,6 +262,7 @@ function profile(own,opp,scenario,budget){
   const hp0=actors.map(a=>a.hp),outcomes=new Map();
   const tick=()=>requireCondition(++budget.transitions<=LIMITS.transitions,"Scenario exceeded transition budget; no partial results.","limit");
   for(const order of orders){
+    let openingProtector=null;
     const initialTailwind=dynamic?scenario.initialTailwind:0;
     // Benched entrants start at zero stages; irrelevant supplied reserve
     // fields are excluded, including malformed values.
@@ -277,6 +278,9 @@ function profile(own,opp,scenario,budget){
         // the alternate proceeding branch. No probabilities are assigned.
         if(actors[a.actor].paralyzed)add(s.hp,s.guard,s.flinch,s.help);
         if(a.kind==="protect"){
+          // One initial state. With no paralysis both successors come only
+          // from this executed Protect and differ solely in the guard bit.
+          if(index===0&&!actors[a.actor].paralyzed)openingProtector=a.actor;
           for(const success of a.success)add(s.hp,success?s.guard|(1<<a.actor):s.guard,s.flinch,s.help);
           continue;
         }
@@ -331,9 +335,9 @@ function profile(own,opp,scenario,budget){
         // once per input state, so the replay adapter's distinct-clipped branch
         // bound is conservative; the damage-outcome evidence remains unchanged.
         let rolls=helped?a.helpedRolls:a.rolls;
-        // Switches resolve before the scheduled moves. Only index zero
-        // can consume opening stages, even if an earlier action failed.
-        if(scenario.opening&&!swaps.length&&index===0&&!helped&&a.priority===0&&(a.move==="Aura Sphere"||a.move==="Dragon Pulse")){
+        const afterProtect=index===1&&openingProtector!==null&&openingProtector!==a.actor&&a.move==="Aura Sphere";
+        if(scenario.opening&&!swaps.length&&(index===0||afterProtect)&&!helped&&a.priority===0&&
+          (a.move==="Aura Sphere"||a.move==="Dragon Pulse")){
           const verified=require("./neutral_opening.cjs").firstSpecialRolls(scenario.opening,actors,a);
           if(verified!==undefined){
             requireCondition(verified&&verified.length===rolls.length&&verified.every((v,i)=>v===rolls[i]),

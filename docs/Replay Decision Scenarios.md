@@ -287,7 +287,8 @@ probability.
 
 On verified neutral openings without switches, a first scheduled Aura
 Sphere or Dragon Pulse can consume the exact Sp. Atk and Sp. Def row. A mismatch with
-the independent pre-turn calculation withholds the comparison. Later
+the independent pre-turn calculation withholds the comparison. Aura Sphere
+also qualifies second after another occupant executes Protect. Other later
 actions retain the existing rolls. Snarl remains unsupported.
 See [[Stage Special Damage]] for the full conditions.
 
