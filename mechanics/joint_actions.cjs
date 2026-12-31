@@ -3,6 +3,7 @@
 const {toID}=require("@smogon/calc");
 const {gen}=require("./review_catalog.cjs");
 const {JOINT_DIRECT,NEUTRAL_DIRECT,verifiedNeutralDirect,JOINT_SPREAD,NEUTRAL_SPEED_SPREAD,verifiedNeutralSpeedSpread}=require("./replay_moves.cjs");
+const {sameResponseComparisons}=require("./interval_comparison.cjs");
 const MODE="explicit-paired-actions-v1";
 // The pinned Champions calculator (generation 0) caps effective Speed at
 // 999; a Champions in-game cap has not been independently established.
@@ -18,7 +19,7 @@ const ASSUMPTIONS=Object.freeze([
   "Protect can succeed or fail as explicitly supplied; a successful Protect blocks supported direct attacks except verified neutral Feint. Neutral Feint at +2 bypasses target Protect and Quick Guard, and a positive hit removes target Protect and target-side Quick/Wide Guard for the turn. Zero damage due to immunity or prevention does not remove them. No consecutive-use odds are inferred. Neutral Wide Guard blocks supported spread attacks against its side after successful execution; it has no direct-attack protection and no stacking. Neutral Quick Guard separately blocks supported opposing attacks with positive effective priority after execution, except verified neutral Feint; ordinary attacks are unaffected.",
   "Speed within each effective priority bracket is ordered by supplied intervals and Trick Room; either tie order is allowed. Tailwind setup in the neutral exact-speed case dynamically reorders remaining actions in the same priority bracket, with Trick Room respected; it does not stack. Neutral priority-0 Scary Face lowers a living unprotected opposing target’s Speed stage by two (floor -6) only with caller-confirmed neutral no-item/no-ability assumptions, exact raw speeds and zero accuracy/evasion stages; remaining order is recalculated including Tailwind and paralysis. Neutral Icy Wind at priority 0 independently uses each opposing recipient’s supplied hit/miss rolls; each positive hit on a surviving target drops Speed by one stage (floor -6). Speed changes apply before the next move, after the whole spread attack. Scheduled order includes skipped action placeholders. Fainted actors do not act. A caller-marked paralyzed actor has already-adjusted effective speed supplied and can fail to execute any attempted move or proceed; no odds. Switches are not prevented by paralysis.",
   "Damage outcome sets stay fixed through a turn except selecting between supplied one-target and two-target spread rolls and Helping Hand boosted rolls. Helping Hand targets a living ally and boosts only its later attack in this turn. Attacks with optional secondary effects are conditioned on not triggering. No recoil, healing, allied-target spread, status, non-Speed stat changes, other dynamic effects, redirection, or end-of-turn mechanics. First-action-entry Fake Out flinches on positive damage under the explicitly neutral, no-flinch-immunity assumptions. Other flinch triggers are not modeled.",
-  "Results are conditional HP/KO envelopes over the supplied profiles, not exhaustive game outcomes, win probabilities or move grades. Counts of distinct states are not frequencies."
+  "Results are conditional HP/KO envelopes over the supplied profiles, not exhaustive game outcomes, win probabilities or move grades. Counts of distinct states are not frequencies. Same-response interval comparisons distinguish strict endpoint separation from overlap/touch for each raw exchange metric independently; omitted ambiguous profiles, independent outcome envelopes and response-specific gaps are not rankings, odds or paired random outcomes."
 ]);
 class ScenarioError extends Error{constructor(code,message){super(message);this.code=code;}}
 const requireCondition=(ok,msg,code="invalid_scenario")=>{if(!ok)throw new ScenarioError(code,msg);};
@@ -375,7 +376,8 @@ function compareJointActions(input){
         across_supplied_responses:{hp_exchange,ko_exchange}});
     }
     return {available:true,mode:MODE,perspective:scenario.perspective,trick_room:scenario.trick_room,
-      assumptions:[...ASSUMPTIONS],profile_count:scenario.own.length*scenario.opp.length,transitions:budget.transitions,choices};
+      assumptions:[...ASSUMPTIONS],profile_count:scenario.own.length*scenario.opp.length,transitions:budget.transitions,choices,
+      same_response_comparisons:sameResponseComparisons(choices,scenario.perspective)};
   }catch(e){if(!(e instanceof ScenarioError))throw e;return {available:false,mode:MODE,code:e.code,reason:e.message,assumptions:[...ASSUMPTIONS],choices:[]};}
 }
 if(require.main===module){

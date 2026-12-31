@@ -2120,3 +2120,92 @@ test("Icy Wind disclosure distinguishes per-target guaranteed connected-hit Spee
   assert.match(el("coach-example-scope").textContent,/Conditional Icy Wind lowers each surviving hit recipient’s Speed by one stage/);
   assert.doesNotMatch(text,/optional secondary|no-secondary-effect/);
 });
+
+test("same-response interval separation annotates only the already chosen pair and independently verifies displayed units",()=>{
+  const {evaluate:run,getElementById:el}=frontend();
+  run(`report={perspective:"p2",probability_model:{available:false}};
+    const a=(slot,move,target)=>({kind:target?"attack":"protect",slot,actor_id:slot,move,effective_priority:target?0:4,...(target?{target_slot:target}:{success_outcomes:[true,false]})});
+    const opponent=[a("p1a","Dragon Claw","p2a"),a("p1b","Protect")];
+    const response=(id,lo,hi,klo,khi)=>({opponent_choice_id:id,opponent_actions:opponent,hp_exchange:{min:lo,max:hi},ko_exchange:{min:klo,max:khi}});
+    const roster=[{id:"p2a",slot:"p2a",species:"Salamence"},{id:"p2b",slot:"p2b",species:"Primarina"},
+      {id:"p1a",slot:"p1a",species:"Garchomp"},{id:"p1b",slot:"p1b",species:"Heatran"}];
+    const j={mode:"replay-neutral-joint-v1",available:true,perspective:"p2",roster,choices:[
+      {choice_id:"one",your_actions:[a("p2a","Dragon Claw","p1a"),a("p2b","Protect")],responses:[response("shared",-9,-5,0,1)]},
+      {choice_id:"two",your_actions:[a("p2a","Protect"),a("p2b","Protect")],responses:[response("shared",0,7,1,2)]},
+      {choice_id:"three",your_actions:[a("p2a","Power Gem","p1a"),a("p2b","Protect")],responses:[response("shared",80,90,3,3)]}
+    ],same_response_comparisons:[
+      {first_choice_id:"one",second_choice_id:"two",opponent_choice_id:"shared",hp_exchange:{relation:"second_strictly_higher",minimum_gap:5},ko_exchange:{relation:"overlap_or_touch"}},
+      {first_choice_id:"one",second_choice_id:"three",opponent_choice_id:"shared",hp_exchange:{relation:"second_strictly_higher",minimum_gap:85},ko_exchange:{relation:"second_strictly_higher",minimum_gap:2}}
+    ]};const t={turn:2,mechanics:{joint_scenarios:j}};
+    renderCoach(t);`);
+  assert.equal(el("coach-example-title").textContent,"Same-response paired comparison");
+  assert.match(boardText(el("coach-contrast")),/Salamence · Dragon Claw.*Salamence · Protect/);
+  assert.doesNotMatch(boardText(el("coach-contrast")),/Power Gem/);
+  const scope=()=>el("coach-example-scope").textContent;
+  assert.match(scope(),/Same response only: Second pair’s net HP exchange range lies entirely higher \(minimum separation 5 HP\); net KO exchange ranges overlap or touch; no strict ordering/);
+  assert.doesNotMatch(scope(),/85 HP|best move/);
+  run(`j.choices[0].responses.push({...j.choices[0].responses[0],opponent_choice_id:"duplicate"});renderCoach(t);`);
+  assert.doesNotMatch(scope(),/Same response only:/); // identical semantic opposing response, different opaque ID
+  run(`j.choices[0].responses.pop();renderCoach(t);`);
+  assert.match(scope(),/Same response only:/);
+  run(`j.same_response_comparisons[0].PRIVATE_EXTRA="stale";renderCoach(t);`);
+  assert.doesNotMatch(scope(),/Same response only:/);
+  assert.equal(el("coach-example-title").textContent,"Same-response paired comparison");
+  assert.equal(el("coach-contrast").hidden,false);
+  run(`delete j.same_response_comparisons[0].PRIVATE_EXTRA;renderCoach(t);`);
+  assert.match(scope(),/Same response only:/);
+  run(`j.choices[0].responses[0].hp_exchange.PRIVATE_EXTRA="malformed interval";renderCoach(t);`);
+  assert.doesNotMatch(scope(),/Same response only:/);
+  assert.equal(el("coach-example-title").textContent,"Same-response paired comparison");
+  run(`delete j.choices[0].responses[0].hp_exchange.PRIVATE_EXTRA;renderCoach(t);`);
+  assert.match(scope(),/Same response only:/);
+  run(`j.choices.push({...j.choices[0],choice_id:"duplicate-own"});renderCoach(t);`);
+  assert.doesNotMatch(scope(),/Same response only:/);
+  run(`j.choices.pop();delete j.choices[0].your_actions[1].success_outcomes;renderCoach(t);`);
+  assert.doesNotMatch(scope(),/Same response only:/);
+  run(`j.choices[0].your_actions[1].success_outcomes=[true,false];renderCoach(t);`);
+  assert.match(scope(),/Same response only:/);
+  run(`j.same_response_comparisons[0]={first_choice_id:"two",second_choice_id:"one",opponent_choice_id:"shared",
+      hp_exchange:{relation:"first_strictly_higher",minimum_gap:5},ko_exchange:{relation:"overlap_or_touch"}};renderCoach(t);`);
+  assert.doesNotMatch(scope(),/Same response only:/); // reversed stored row is stale, not canonical report order
+  run(`j.same_response_comparisons[0]={first_choice_id:"one",second_choice_id:"two",opponent_choice_id:"shared",hp_exchange:{relation:"second_strictly_higher",minimum_gap:5},ko_exchange:{relation:"overlap_or_touch"}};renderCoach(t);`);
+  assert.match(scope(),/Second pair’s net HP exchange range lies entirely higher/);
+  run(`j.same_response_comparisons[0].hp_exchange.minimum_gap=6;renderCoach(t);`);
+  assert.doesNotMatch(scope(),/Same response only:/); // stale or malformed evidence is not presented
+  run(`j.same_response_comparisons[0].hp_exchange.minimum_gap=5;j.perspective="p1";renderCoach(t);`);
+  assert.doesNotMatch(scope(),/Same response only:/);
+  run(`j.perspective="p2";j.same_response_comparisons.push(j.same_response_comparisons[0]);renderCoach(t);`);
+  assert.doesNotMatch(scope(),/Same response only:/);
+  run(`j.same_response_comparisons=[];renderCoach(t);`);
+  assert.equal(el("coach-example-title").textContent,"Same-response paired comparison");
+  assert.doesNotMatch(scope(),/Same response only:/);
+});
+
+test("recorded-anchor display may reverse a valid raw-report-order interval row, not a stale reversed row",()=>{
+  const {evaluate:run,getElementById:el}=frontend();
+  run(`report={perspective:"p1",probability_model:{available:false}};
+    const mon=(slot,species)=>({id:slot,slot,species,hp_fraction:1,fainted:false});
+    const roster=[mon("p1a","Salamence"),mon("p1b","Primarina"),mon("p2a","Garchomp"),mon("p2b","Heatran")];
+    const protect=slot=>({kind:"protect",slot,actor_id:slot,move:"Protect",effective_priority:4,success_outcomes:[true,false]});
+    const attack=(slot,target_slot)=>({kind:"attack",slot,actor_id:slot,move:"Dragon Claw",effective_priority:0,target_slot});
+    const opp=[attack("p2a","p1a"),protect("p2b")];
+    const response=(min,max)=>({opponent_choice_id:"shared",opponent_actions:opp,hp_exchange:{min,max},ko_exchange:{min:0,max:0}});
+    const j={mode:"replay-neutral-joint-v1",available:true,perspective:"p1",roster,choices:[
+      {choice_id:"alternative",your_actions:[attack("p1a","p2a"),protect("p1b")],responses:[response(-15,-10)]},
+      {choice_id:"recorded",your_actions:[protect("p1a"),protect("p1b")],responses:[response(0,3)]}
+    ],same_response_comparisons:[{first_choice_id:"alternative",second_choice_id:"recorded",opponent_choice_id:"shared",
+      hp_exchange:{relation:"second_strictly_higher",minimum_gap:10},ko_exchange:{relation:"overlap_or_touch"}}]};
+    const start=Object.fromEntries(roster.map(r=>[r.slot,r]));
+    const events=roster.slice(0,2).map(r=>({kind:"move",slot:r.slot,species:r.species,move:"Protect",target_slot:r.slot}));
+    const actorEvidence=roster.slice(0,2).map(r=>({slot:r.slot,species:r.species,actions:[
+      {kind:"protect",move:"Protect",target_slot:r.slot,status:"conditional",source:"team sheet"}]}));
+    const t={turn:2,start,events,mechanics:{joint_scenarios:j,action_evidence:{mode:"preturn-conditional-evidence",available:true,actors:actorEvidence}}};
+    renderCoach(t);`);
+  assert.equal(el("coach-example-title").textContent,"Recorded pair vs supported pair");
+  assert.match(boardText(el("coach-contrast").children[0]),/recorded move\/target slots/);
+  assert.match(el("coach-example-scope").textContent,/Same response only: First pair’s net HP exchange range lies entirely higher \(minimum separation 10 HP\)/);
+  run(`j.same_response_comparisons[0]={first_choice_id:"recorded",second_choice_id:"alternative",opponent_choice_id:"shared",
+      hp_exchange:{relation:"first_strictly_higher",minimum_gap:10},ko_exchange:{relation:"overlap_or_touch"}};renderCoach(t);`);
+  assert.equal(el("coach-example-title").textContent,"Recorded pair vs supported pair");
+  assert.doesNotMatch(el("coach-example-scope").textContent,/Same response only:/);
+});

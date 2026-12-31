@@ -639,3 +639,17 @@ test("Icy Wind composes with newly executed Tailwind, paralysis interruption and
   assert.equal(same.available,true,same.reason);
   assert.deepEqual(same.choices[0].responses[0].feasible_move_orders,[["p1a","p1b","p2b","p2a"]]); // 120 -> 80 -> 48
 });
+
+test("same-response comparisons distinguish strict interval separation from overlap without pooling responses",()=>{
+  const roster=[mon("a","p1","p1a",100,110),mon("b","p2","p2a",100,90)];
+  const mine=[choice("attack",atk("p1a","Dragon Claw","p2a",{b:[30]})),choice("protect",guard("p1a"))];
+  const theirs=[choice("strong",atk("p2a","Dragon Claw","p1a",{a:[40]})),
+    choice("weak",atk("p2a","Power Gem","p1a",{a:[10]})),choice("guard",guard("p2a"))];
+  const result=compareJointActions(input(roster,mine,theirs));assert.equal(result.available,true,result.reason);
+  assert.deepEqual(result.same_response_comparisons,[
+    {first_choice_id:"attack",second_choice_id:"protect",opponent_choice_id:"strong",hp_exchange:{relation:"second_strictly_higher",minimum_gap:10},ko_exchange:{relation:"overlap_or_touch"}},
+    {first_choice_id:"attack",second_choice_id:"protect",opponent_choice_id:"weak",hp_exchange:{relation:"first_strictly_higher",minimum_gap:20},ko_exchange:{relation:"overlap_or_touch"}},
+    {first_choice_id:"attack",second_choice_id:"protect",opponent_choice_id:"guard",hp_exchange:{relation:"overlap_or_touch"},ko_exchange:{relation:"overlap_or_touch"}}
+  ]);
+  assert.deepEqual(result.choices[0].across_supplied_responses.hp_exchange,{min:-10,max:20});
+});

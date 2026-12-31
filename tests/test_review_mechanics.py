@@ -489,6 +489,63 @@ class MechanicsTests(unittest.TestCase):
             thread.join()
 
 
+    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
+    def test_http_same_response_interval_evidence_is_additive_and_prefix_invariant(self):
+        from collections import Counter
+        from src.audit_replay_decisions import audit_one, validate_response_comparisons
+        first=[("Incineroar","intimidate","fakeout,flamethrower,protect"),("Rillaboom","grassysurge","protect"),
+               ("Garchomp","roughskin","dragonclaw"),("Rotom-Wash","levitate","hydropump"),
+               ("Gardevoir","trace","moonblast"),("Talonflame","flamebody","protect")]
+        second=[("Arcanine","intimidate","flamethrower,protect"),("Milotic","marvelscale","protect"),
+                ("Gengar","cursedbody","shadowball"),("Scizor","technician","bulletpunch"),
+                ("Dragonite","innerfocus","dragonclaw"),("Umbreon","synchronize","foulplay")]
+        def sheet(members):
+            return "]".join("|".join((species,"","",ability,move,"","","","","","50",""))
+                            for species,ability,move in members)
+        log=LOG.split("|turn|1\n")[0].replace("|100/100\n","|10/100\n").replace(
+            "|start\n","|showteam|p1|"+sheet(first)+"\n|showteam|p2|"+sheet(second)+"\n|start\n")
+        log += """|turn|1
+|move|p1a: Incineroar|Fake Out|p2a: Arcanine
+|move|p1b: Rillaboom|Protect|p1b: Rillaboom
+|move|p2b: Milotic|Protect|p2b: Milotic
+|turn|2
+|move|p2a: Arcanine|Flamethrower|p1b: Rillaboom
+|win|Example One
+"""
+        changed=log.replace("|move|p1a: Incineroar|Fake Out|p2a: Arcanine","|move|p1a: Incineroar|Flamethrower|p2b: Milotic").replace("|win|Example One","|win|Example Two")
+        server=ThreadingHTTPServer(("127.0.0.1",0),handler(None,mechanics=True))
+        thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+        def post(content,side):
+            c=HTTPConnection("127.0.0.1",server.server_port,timeout=15)
+            try:
+                c.request("POST","/api/review",json.dumps({"format":"log","content":content,"side":side}),{"Content-Type":"application/json"})
+                response=c.getresponse();self.assertEqual(response.status,200)
+                return json.loads(response.read())
+            finally:
+                c.close()
+        try:
+            for side in ("p1","p2"):
+                result=post(log,side)
+                joint=result["turns"][0]["mechanics"]["joint_scenarios"]
+                self.assertTrue(joint["available"],joint.get("reason"))
+                self.assertEqual(joint["perspective"],side)
+                comparisons=validate_response_comparisons(joint)
+                self.assertTrue(comparisons)
+                self.assertLessEqual(len(comparisons),24)
+                self.assertEqual(comparisons,post(changed,side)["turns"][0]["mechanics"]["joint_scenarios"]["same_response_comparisons"])
+                self.assertTrue(all("minimum_gap" not in c["hp_exchange"] or c["hp_exchange"]["minimum_gap"]>0 for c in comparisons))
+            counts=Counter();audit_one(log,counts)
+            self.assertGreater(counts["joint_same_response_comparison_rows"],0)
+            self.assertGreater(counts["joint_same_response_comparison_turns"],0)
+            for metric in ("hp_exchange","ko_exchange"):
+                self.assertEqual(sum(counts["joint_same_response_"+metric+":"+label] for label in
+                   ("strict_separation","overlap_or_touch","unavailable")),counts["joint_same_response_comparison_rows"])
+            self.assertEqual(counts["prefix_checks_mismatch"],0)
+            self.assertNotIn("Example",str(counts))
+        finally:
+            server.shutdown();server.server_close();thread.join()
+
+
 def demo_team():
     sets = [
         ("Incineroar @ Life Orb", "Intimidate", ["Fake Out", "Flare Blitz", "Protect", "Close Combat"]),

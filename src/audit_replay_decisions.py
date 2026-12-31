@@ -4,6 +4,7 @@ from collections import Counter
 from datetime import date, datetime, timezone
 import hashlib
 import json
+import re
 import subprocess
 import time
 
@@ -238,6 +239,185 @@ def decision_rows(value):
     return value
 
 
+# Closed emitted-action contract mirrored in mechanics/interval_comparison.cjs
+# and the browser annotation. Optional integration tests compare every pinned
+# supported move and malformed fixture against the actual Node validator.
+COMPARISON_DIRECT_MOVES = frozenset({
+    "Aerial Ace","Aqua Jet","Aura Sphere","Bullet Punch","Dark Pulse","Dragon Claw","Dragon Pulse","Earth Power","Energy Ball","Extreme Speed","Fake Out","Feint","Fire Punch","Flamethrower","Flash Cannon","Focus Blast","Grassy Glide","High Horsepower","Hurricane","Hydro Pump","Ice Beam","Ice Punch","Ice Shard","Iron Head","Kowtow Cleave","Liquidation","Mach Punch","Moonblast","Play Rough","Poison Jab","Power Gem","Psychic","Quick Attack","Sacred Sword","Scald","Shadow Ball","Shadow Sneak","Sludge Bomb","Smart Strike","Stone Edge","Thunder","Thunder Punch","Thunderbolt","Vacuum Wave"
+})
+COMPARISON_NEUTRAL_MOVES = frozenset({"Body Press","Foul Play","Psyshock","Weather Ball"})
+COMPARISON_SPREAD_MOVES = frozenset({"Air Cutter","Blizzard","Dazzling Gleam","Heat Wave","Hyper Voice","Icy Wind","Muddy Water","Rock Slide"})
+
+
+def comparison_id(value):
+    return isinstance(value,str) and re.fullmatch(r"[A-Za-z0-9_-]{1,48}",value) is not None
+
+
+def comparison_profile_key(actions,side):
+    """Canonicalize only the exact closed public-action shape; no legality inference."""
+    def slot(value):
+        return isinstance(value,str) and re.fullmatch(r"p[12][ab]",value) is not None
+    def enemy(value):
+        return slot(value) and not value.startswith(side)
+    if side not in ("p1","p2") or not isinstance(actions,list) or len(actions) not in (1,2) or not all(
+            isinstance(a,dict) and slot(a.get("slot")) and a["slot"].startswith(side) and comparison_id(a.get("actor_id")) for a in actions):
+        return None
+    slots=[a["slot"] for a in actions]
+    ids=[a["actor_id"] for a in actions]
+    entrants=[a.get("entrant_id") for a in actions if a.get("kind")=="switch"]
+    if len(set(slots))!=len(slots) or len(set(ids))!=len(ids) or not all(comparison_id(v) for v in entrants) or len(set(entrants))!=len(entrants) or any(v in ids for v in entrants):
+        return None
+    exact,decisions,board=[],[],[]
+    common={"kind","slot","actor_id"}
+    decision_fields=common|{"entrant_id","move","target_slot","target_slots","target_side"}
+    for a in sorted(actions,key=lambda item:item["slot"]):
+        name,kind,priority=a.get("move"),a.get("kind"),a.get("effective_priority")
+        normal=dict(a)
+        board.append([a["slot"],a["actor_id"]])
+        if kind=="switch":
+            fields=common|{"entrant_id"}
+        else:
+            if not isinstance(name,str) or not 1<=len(name)<=64 or type(priority) is not int or not -7<=priority<=7:
+                return None
+            fields=common|{"move","effective_priority"}
+            if kind=="protect":
+                fields|={"success_outcomes"}
+                vals=a.get("success_outcomes")
+                if name!="Protect" or not isinstance(vals,list) or len(vals) not in (1,2) or not all(type(v) is bool for v in vals) or len(set(vals))!=len(vals):
+                    return None
+                normal["success_outcomes"]=sorted(vals)
+            elif kind=="support":
+                if name in ("Tailwind","Wide Guard","Quick Guard"):
+                    fields|={"target_side"}
+                    if a.get("target_side")!=side or priority!=(0 if name=="Tailwind" else 3):
+                        return None
+                elif name in ("Helping Hand","Scary Face"):
+                    fields|={"target_slot"}
+                    target=a.get("target_slot")
+                    if priority!=(5 if name=="Helping Hand" else 0) or not slot(target) or target==a["slot"] or (
+                            name=="Helping Hand" and not target.startswith(side) or name=="Scary Face" and not enemy(target)):
+                        return None
+                else:
+                    return None
+            elif kind=="attack":
+                if name in COMPARISON_SPREAD_MOVES:
+                    fields|={"target_slots"}
+                    vals=a.get("target_slots")
+                    if not isinstance(vals,list) or len(vals) not in (1,2) or not all(enemy(v) for v in vals) or len(set(vals))!=len(vals):
+                        return None
+                    normal["target_slots"]=sorted(vals)
+                    if name=="Icy Wind":
+                        fields|={"conditional_speed_drop_on_positive_hit"}
+                        if type(a.get("conditional_speed_drop_on_positive_hit")) is not int or a["conditional_speed_drop_on_positive_hit"]!=1 or priority!=0:
+                            return None
+                elif name in COMPARISON_DIRECT_MOVES or name in COMPARISON_NEUTRAL_MOVES:
+                    fields|={"target_slot"}
+                    if not enemy(a.get("target_slot")) or name in COMPARISON_NEUTRAL_MOVES and priority!=0:
+                        return None
+                    if name=="Fake Out":
+                        fields|={"conditional_flinch","entry_scope"}
+                        if a.get("conditional_flinch") is not True or a.get("entry_scope") not in ("opening","recorded replacement") or priority!=3:
+                            return None
+                    elif name=="Feint":
+                        fields|={"conditional_protection_break"}
+                        if a.get("conditional_protection_break") is not True or priority!=2:
+                            return None
+                else:
+                    return None
+            else:
+                return None
+        if set(a)!=fields:
+            return None
+        exact.append(normal);decisions.append({k:normal[k] for k in fields&decision_fields})
+    return {"exact":json.dumps(exact,sort_keys=True),"decision":json.dumps(decisions,sort_keys=True),"board":json.dumps(board)}
+
+
+def validate_response_comparisons(joint):
+    """Validate the optional bounded interval contract before counting it.
+
+    Audit compares exact published opposing actions and recomputes the simple
+    interval relation independently; no identifiers or action strings are emitted.
+    """
+    rows=decision_rows(joint.get("same_response_comparisons", []))
+    if not rows:
+        return rows  # backwards-compatible absence or no unambiguous pairs
+    choices=decision_rows(joint.get("choices"))
+    perspective=joint.get("perspective")
+    if joint.get("available") is not True or perspective not in ("p1","p2") or len(rows)>480 or len(choices)>16 or any(len(c["responses"])>16 for c in choices) or sum(
+            len(c["responses"]) for c in choices)>64:
+        raise ValueError("invalid same-response comparison shape")
+    def profile_key(actions,side,field="exact"):
+        key=comparison_profile_key(actions,side)
+        if key is None:
+            raise ValueError("invalid same-response comparison shape")
+        return key[field]
+    def relation(left,right,metric,limit):
+        def valid(v):
+            return isinstance(v,dict) and set(v)=={"min","max"} and type(v["min"]) is int and type(v["max"]) is int and -limit<=v["min"]<=v["max"]<=limit
+        a,b=left.get(metric),right.get(metric)
+        if not valid(a) or not valid(b):
+            return {"relation":"unavailable"}
+        if a["min"]>b["max"]:
+            return {"relation":"first_strictly_higher","minimum_gap":a["min"]-b["max"]}
+        if b["min"]>a["max"]:
+            return {"relation":"second_strictly_higher","minimum_gap":b["min"]-a["max"]}
+        return {"relation":"overlap_or_touch"}
+    seen=set()
+    other="p2" if perspective=="p1" else "p1"
+    if any(not comparison_id(c.get("choice_id")) or any(not comparison_id(r.get("opponent_choice_id")) for r in c["responses"]) for c in choices):
+        raise ValueError("invalid same-response comparison shape")
+    own_boards={profile_key(c["your_actions"],perspective,"board") for c in choices}
+    opponent_boards={profile_key(r["opponent_actions"],other,"board") for c in choices for r in c["responses"]}
+    if len(own_boards)!=1 or len(opponent_boards)!=1:
+        raise ValueError("invalid same-response comparison shape")
+    board=json.loads(next(iter(own_boards)))+json.loads(next(iter(opponent_boards)))
+    slots={slot for slot,_ in board}
+    active_ids={actor_id for _,actor_id in board}
+    if len(slots)!=len(board) or len(active_ids)!=len(board):
+        raise ValueError("invalid same-response comparison shape")
+    def valid_targets(actions,own):
+        enemies={s for s in slots if not s.startswith(own)}
+        return all(not (a["kind"]=="switch" and a["entrant_id"] in active_ids or
+                        "target_slot" in a and a["target_slot"] not in slots or
+                        "target_slots" in a and set(a["target_slots"])!=enemies) for a in actions)
+    if any(not valid_targets(c["your_actions"],perspective) or
+           any(not valid_targets(r["opponent_actions"],other) for r in c["responses"]) for c in choices):
+        raise ValueError("invalid same-response comparison shape")
+    own_keys=[profile_key(c["your_actions"],perspective,"decision") for c in choices]
+    unique_own=Counter(own_keys)
+    opposing_keys=[Counter(profile_key(r["opponent_actions"],other,"decision") for r in c["responses"]) for c in choices]
+    for row in rows:
+        if set(row)!={"first_choice_id","second_choice_id","opponent_choice_id","hp_exchange","ko_exchange"}:
+            raise ValueError("invalid same-response comparison shape")
+        first,second,opponent=(row[k] for k in ("first_choice_id","second_choice_id","opponent_choice_id"))
+        if not all(comparison_id(v) for v in (first,second,opponent)) or first==second:
+            raise ValueError("invalid same-response comparison shape")
+        triple=(first,second,opponent)
+        if triple in seen or (second,first,opponent) in seen:
+            raise ValueError("invalid same-response comparison shape")
+        seen.add(triple)
+        li=[i for i,c in enumerate(choices) if c.get("choice_id")==first]
+        ri=[i for i,c in enumerate(choices) if c.get("choice_id")==second]
+        if len(li)!=1 or len(ri)!=1 or li[0]>=ri[0]:
+            raise ValueError("invalid same-response comparison shape")
+        a,b=choices[li[0]],choices[ri[0]]
+        ka,kb=(own_keys[li[0]],own_keys[ri[0]])
+        if ka==kb or unique_own[ka]!=1 or unique_own[kb]!=1:
+            raise ValueError("invalid same-response comparison shape")
+        lr=[r for r in a["responses"] if r.get("opponent_choice_id")==opponent]
+        rr=[r for r in b["responses"] if r.get("opponent_choice_id")==opponent]
+        if len(lr)!=1 or len(rr)!=1 or profile_key(lr[0]["opponent_actions"],other)!=profile_key(rr[0]["opponent_actions"],other):
+            raise ValueError("invalid same-response comparison shape")
+        response_key=profile_key(lr[0]["opponent_actions"],other,"decision")
+        if opposing_keys[li[0]][response_key]!=1 or opposing_keys[ri[0]][response_key]!=1:
+            raise ValueError("invalid same-response comparison shape")
+        for metric,limit in (("hp_exchange",6000),("ko_exchange",6)):
+            expected=relation(lr[0],rr[0],metric,limit)
+            if row[metric]!=expected or ("minimum_gap" in expected and type(row[metric].get("minimum_gap")) is not int):
+                raise ValueError("invalid same-response comparison shape")
+    return rows
+
+
 def validate_decision_shape(row):
     """Refuse malformed structural records without echoing any contents."""
     if not isinstance(row, dict) or any(not isinstance(row.get(k), dict) for k in KEYS):
@@ -270,11 +450,12 @@ def validate_decision_shape(row):
             raise ValueError("invalid decision audit shape")
         for comparison in decision_rows(sens.get("comparisons")):
             decision_rows(comparison.get("profiles"))
+    return validate_response_comparisons(joint)
 
 
 def count_turn(row, counts, start_context=None):
     """Count a physical turn once; action instances include distinct targets."""
-    validate_decision_shape(row)
+    interval_rows=validate_decision_shape(row)
     evidence,joint = (row[k] for k in KEYS)
     if any(type(v.get("available")) is not bool for v in (evidence,joint)):
         raise ValueError("invalid decision result availability")
@@ -307,6 +488,14 @@ def count_turn(row, counts, start_context=None):
         counts["joint_non_spread_budget_fallback_turns"]+=int(e.get("budget_fallback")=="non_spread")
         counts["joint_bounded_diverse_budget_fallback_turns"]+=int(e.get("budget_fallback")=="bounded_diverse")
         counts["joint_withheld_incomplete_spread_candidates"]+=e.get("withheld_spread_candidates",0)
+        if interval_rows:
+            counts["joint_same_response_comparison_turns"]+=1
+            counts["joint_same_response_comparison_rows"]+=len(interval_rows)
+            for row in interval_rows:
+                for metric in ("hp_exchange","ko_exchange"):
+                    rel=row[metric]["relation"]
+                    label="strict_separation" if rel in ("first_strictly_higher","second_strictly_higher") else rel
+                    counts["joint_same_response_"+metric+":"+label]+=1
         # Closed predicate: do not collect action identities or strings beyond
         # the known support move names; count a physical turn only once.
         def has_tailwind(actions):
