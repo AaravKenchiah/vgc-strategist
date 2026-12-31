@@ -621,7 +621,9 @@ function jointCoachExample(joint,own,t){
     (actions.some(a=>a?.kind==="support"&&a.move==="Wide Guard"&&supportSideTarget(a,own))?
     " Conditional Wide Guard shields its side from supported spread attacks if it executes in time, not direct attacks.":"")+
     (actions.some(a=>a?.kind==="support"&&a.move==="Quick Guard"&&supportSideTarget(a,own))?
-    " Conditional Quick Guard shields its side from supported positive-priority attacks if it executes in time, not ordinary attacks.":"");
+    " Conditional Quick Guard shields its side from supported positive-priority attacks if it executes in time, not ordinary attacks.":"")+
+    (actions.some(a=>a?.kind==="support"&&a.move==="Scary Face")?
+    " Conditional Scary Face may lower the unprotected opposing recipient’s Speed by two stages (minimum -6) and reorder remaining same-priority actions; no activation odds or later-turn effect is inferred.":"");
   const choices=(joint.choices||[]).map(c=>({choice:c,own:profile(c?.your_actions,own)})).filter(c=>c.own);
   function findComparison(pairs){
     let comparison=null;
@@ -1405,6 +1407,7 @@ function renderJointScenarios(t,requested=null){
         "Conditional side support; if executed, may change remaining same-priority action order (not guaranteed activation)":
         a.move==="Wide Guard"&&supportSideTarget(a,perspective)?"Conditional side support; shields against supported spread attacks if executed in time, not direct attacks":
         a.move==="Quick Guard"&&supportSideTarget(a,perspective)?"Conditional side support; shields against supported positive-priority attacks if executed in time, not ordinary attacks":
+        a.move==="Scary Face"?"Conditional opposing-target support; lowers Speed by two stages if executed on a living unprotected target (minimum -6), potentially changing remaining same-priority order":
         "Conditional allied support; activation and effect depend on the response");
       if(a.conditional_flinch===true)notes.push("Conditional "+(a.entry_scope==="recorded replacement"?"first-action-after-recorded-replacement":"opening-turn")+" flinch on positive damage before the target acts, assuming no flinch immunity");
       if(a.conditional_protection_break===true)notes.push("Conditional Feint: positive hit removes target Protect and target-side Quick/Wide Guard, not a partner's Protect");

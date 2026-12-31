@@ -433,3 +433,49 @@ after installing the pinned mechanics dependency to reproduce these checks.
 No historical or prospective data was accessed or measured for this update;
 this is a reporting/validation improvement, not an accuracy, historical
 coverage-increase, or performance claim.
+
+## Neutral Scary Face speed-stage alternative (synthetic only)
+
+[Champions Scary Face](https://www.smogon.com/dex/champions/moves/scary-face/)
+is a 100%-accurate ordinary-priority status move that lowers the selected
+recipient's Speed by two stages. Protection prevents it. The pinned
+Champions damage calculator identifies the Normal, non-damaging move but
+does not encode the Speed drop; the reviewed rule is implemented explicitly,
+not inferred from calculator damage metadata.
+
+The bounded scenario admits **opposing targets only** from supported pre-turn
+move evidence, ordinary priority 0, known Speed stages and zero accuracy/
+evasion stages; no imported-build or standalone sensitivity support. The
+explicit paired engine requires caller-confirmed neutral speed stages,
+exact raw/effective Speed and starting Tailwind state. All other item/ability
+and field effects remain excluded. Known indicated stat-drop prevention,
+reflection or triggered effects withhold the affected candidate. Successful
+execution on a living unprotected target lowers the stage by two, clamped at
+-6. The branch state retains the stage for order calculation: recompute
+effective Speed after stage modification, then Tailwind, then paralysis
+rounding. Both tie orders are possible, Trick Room reverses the Speed
+comparison, and priority brackets remain fixed. A paralyzed setter may fail
+to act; a flinched or fainted setter cannot execute. Switching resolves the
+actual hypothetical recipient, which cannot take another action this turn.
+Reserve stages start at zero; irrelevant supplied reserve-stage fields are ignored.
+The pinned Champions generation-0 calculator clamps effective Speed at 999.
+Because the in-game cap is not independently verified, any Scary Face
+scenario with current or potential Tailwind effective Speed above 999
+is withheld before simulation, including under Trick Room. This is a
+cross-check boundary, not a claim about the actual game.
+No allied target, new speed-related ability/item interaction, speed-dependent
+damage move, later-turn stage outcome, or action grade/probability is inferred.
+Damage outcomes remain fixed under these restricted move allowlists;
+optional secondary effects are still conditioned on not triggering.
+
+The existing closed capability label `scary_face` counts integrated physical
+turns with conditional, blocked, unsupported, withheld and selected-profile
+inclusion evidence under the same denominator as other tracked capabilities.
+A fabricated packed-sheet HTTP upload and raw-prefix audit verifies two
+conditional/included physical turns, including a recorded -2 stage on a
+later turn. Its high-Speed variant counts two offered turns, one included
+turn and one `unsupported_speed_stage_range` joint refusal. No historical/
+prospective coverage or accuracy measurement was
+performed. Unit tests exercise the stage floor and repeated drops, ties,
+Trick Room, Protect, interruption, switch routing, Tailwind/paralysis
+interaction and exact pinned-calculator Speed parity.

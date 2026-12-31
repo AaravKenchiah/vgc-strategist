@@ -937,3 +937,33 @@ test("Weather Ball matches equivalent fixed-power Special attacks across element
     }
   }
 });
+
+test("Scary Face replay stage speed matches pinned Champions calculation with paralysis and active Tailwind",()=>{
+  const {getFinalSpeed}=require("@smogon/calc/dist/mechanics/util");
+  const t=base();t.start={p1a:mon("Salamence"),p1b:mon("Incineroar"),p2a:mon("Dragonite",.1)};
+  const sheet={p1:[{species:"Salamence",moves:["Scary Face","Protect"],ability:"Intimidate",item:""},
+    {species:"Incineroar",moves:["Dragon Claw"],ability:"Intimidate",item:""}],
+    p2:[{species:"Dragonite",moves:["Dragon Claw"],ability:"Inner Focus",item:""}]};
+  const {buildActionEvidence}=require("./action_evidence.cjs");
+  Object.defineProperty(t,"events",{get(){throw Error("future access");}});
+  const e=buildActionEvidence(t,sheet,new Map(),"p1");
+  assert.equal(e.actors[0].actions.find(a=>a.move==="Scary Face")?.status,"conditional");
+  for(const stage of [-6,-5,-3,-1,0,1,3,6])for(const par of [false,true])for(const tw of [false,true]){
+    const current={...t,start:{...t.start,p2a:{...t.start.p2a,status:par?"par":null,boosts:{...allBoosts,spe:stage}}},
+      start_context:{...t.start_context,side_effects:{p1:[],p2:tw?["Tailwind"]:[]}}};
+    const r=buildReplayJoint(current,e,"p1");assert.equal(r.available,true,r.reason);
+    assert.equal(r.enumeration.dynamic_speed_stage_included,true);
+    const actor=r.roster.find(x=>x.slot==="p2a"),p=neutral("Dragonite");p.boosts.spe=stage;p.status=par?"par":"";
+    const expected=getFinalSpeed(gen,p,new Field({gameType:"Doubles"}),{isTailwind:tw});
+    assert.equal(actor.speed.min,expected);
+    assert.equal(actor.raw_speed,p.rawStats.spe);
+    assert.equal(actor.speed_with_tailwind,getFinalSpeed(gen,p,new Field({gameType:"Doubles"}),{isTailwind:true}));
+    assert.ok(r.transitions<=TRANSITION_CAP);
+    const scary=r.choices.find(c=>c.your_actions.some(a=>a.move==="Scary Face"));assert.ok(scary);
+    assert.ok(scary.responses.every(q=>q.dynamic_order===true));
+  }
+  const mixed=buildReplayJoint(t,e,"p1",{mixed:true});
+  assert.ok(!mixed.choices.some(c=>c.your_actions.some(a=>a.move==="Scary Face")));
+  const bad={...t,start:{...t.start,p2a:{...t.start.p2a,boosts:{...allBoosts,evasion:1}}}};
+  assert.equal(buildReplayJoint(bad,e,"p1").available,false);
+});

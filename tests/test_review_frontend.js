@@ -2079,3 +2079,21 @@ test("Feint paired attack labels protection removal only on a positive hit",()=>
   assert.match(scenarios,/Conditional Feint: positive hit removes target Protect and target-side Quick\/Wide Guard, not a partner's Protect/);
   assert.match(scenarios,/conditional protection removal only on a positive hit/);
 });
+
+test("Scary Face opposing target support never uses allied support wording",()=>{
+  const {evaluate:run,getElementById:el}=frontend();
+  run(`report={perspective:"p1",probability_model:{available:false}};
+    const a=(slot,move,target)=>({kind:move==="Scary Face"?"support":"protect",slot,actor_id:slot,move,...(target?{target_slot:target}:{})});
+    const your=[a("p1a","Scary Face","p2a"),a("p1b","Protect")],opp=[a("p2a","Protect"),a("p2b","Protect")];
+    const r={opponent_choice_id:"other",opponent_actions:opp,hp_exchange:{min:0,max:0},ko_exchange:{min:0,max:0},dynamic_order:true,
+      feasible_move_orders:[["p2a","p1b","p2b","p1a"]],resolved_support:[{slot:"p1a",move:"Scary Face",target_slot:"p2a",recipient_id:"p2a"}]};
+    const j={mode:"replay-neutral-joint-v1",available:true,roster:[
+      {id:"p1a",slot:"p1a",species:"Salamence"},{id:"p1b",slot:"p1b",species:"Rillaboom"},{id:"p2a",slot:"p2a",species:"Arcanine"},{id:"p2b",slot:"p2b",species:"Milotic"}
+    ],choices:[{your_actions:your,responses:[r]},{your_actions:[a("p1a","Protect"),a("p1b","Protect")],responses:[r]}]};
+    const t={turn:2,mechanics:{joint_scenarios:j}};renderJointScenarios(t);renderCoach(t);`);
+  const text=boardText(el("joint-choices"));
+  assert.match(text,/Scary Face → Arcanine.*Conditional opposing-target support/);
+  assert.doesNotMatch(text,/Conditional allied support/);
+  assert.match(text,/Scary Face recipient Arcanine.*not guaranteed activation/);
+  assert.match(el("coach-example-scope").textContent,/Conditional Scary Face may lower the unprotected opposing recipient’s Speed by two stages/);
+});

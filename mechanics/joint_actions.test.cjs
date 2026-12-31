@@ -411,3 +411,120 @@ test("Feint breaks only hit target Protect and hit side guards before later ally
   const bad=compareJointActions(input(roster,[choice("bad",atk("p1a","Feint","p2a",{c:[10]},3),ally)],[choice("guard",guard("p2a"),guard("p2b"))]));
   assert.equal(bad.available,false);
 });
+
+const scary=(slot,target_slot)=>({kind:"support",eligible:true,slot,move:"Scary Face",target_slot,effective_priority:0});
+const stageMon=(id,side,slot,hp,raw,stage=0,paralyzed=false,tailwind=false)=>{
+  const stageSpeed=Math.max(1,Math.floor(stage>=0?raw*(2+stage)/2:raw*2/(2-stage)));
+  const current=Math.max(1,Math.floor(stageSpeed*(tailwind?2:1)/(paralyzed?2:1)));
+  return {...mon(id,side,slot,hp,current),raw_speed:raw,speed_stage:stage,paralyzed,speed_with_tailwind:Math.max(1,Math.floor(stageSpeed*2/(paralyzed?2:1)))};
+};
+test("Scary Face dynamically reorders an unacted target and lets the ally KO before retaliation",()=>{
+  const roster=[stageMon("a","p1","p1a",100,110),stageMon("b","p1","p1b",100,75),stageMon("c","p2","p2a",100,100)];
+  const r=compareJointActions(input(roster,[choice("speed",scary("p1a","p2a"),atk("p1b","Dragon Claw","p2a",{c:[100]}))],
+    [choice("retaliate",atk("p2a","Dragon Claw","p1b",{b:[100]}))],{tailwind_sides:{p1:false,p2:false},neutral_speed_stages_confirmed:true}));
+  assert.equal(r.available,true,r.reason);
+  const q=r.choices[0].responses[0];
+  assert.deepEqual(q.feasible_move_orders,[["p1a","p1b","p2a"]]);
+  assert.deepEqual(hp(q,"b"),{min:100,max:100});assert.deepEqual(hp(q,"c"),{min:0,max:0});
+  assert.deepEqual(q.resolved_support,[{slot:"p1a",target_slot:"p2a",recipient_id:"c",move:"Scary Face"}]);
+});
+
+test("Scary Face respects successful Protect, priority, Fake Out interruption, full paralysis and recipient KO",()=>{
+  const base=[stageMon("a","p1","p1a",100,110),stageMon("b","p1","p1b",100,75),stageMon("c","p2","p2a",100,100),stageMon("d","p2","p2b",100,90)];
+  const own=[choice("speed",scary("p1a","p2a"),atk("p1b","Dragon Claw","p2a",{c:[100]}))];
+  const opts={tailwind_sides:{p1:false,p2:false},neutral_speed_stages_confirmed:true};
+  const run=(roster,other)=>{const r=compareJointActions(input(roster,own,[other],opts));assert.equal(r.available,true,r.reason);return r.choices[0].responses[0]};
+  const protect=run(base,choice("protect",guard("p2a"),atk("p2b","Dragon Claw","p1b",{b:[1]})));
+  assert.deepEqual(hp(protect,"c"),{min:100,max:100});
+  const fake={...atk("p2b","Fake Out","p1a",{a:[1]},3),opening_entry_confirmed:true};
+  const interrupted=run(base,choice("interrupt",atk("p2a","Dragon Claw","p1b",{b:[100]}),fake));
+  assert.deepEqual(interrupted.feasible_move_orders,[["p2b","p1a","p2a","p1b"]]);assert.deepEqual(hp(interrupted,"b"),{min:0,max:0});
+  const ko=run(base,choice("ko",atk("p2a","Dragon Claw","p1b",{b:[100]}),atk("p2b","Extreme Speed","p1a",{a:[100]},2)));
+  assert.deepEqual(hp(ko,"a"),{min:0,max:0});assert.deepEqual(hp(ko,"b"),{min:0,max:0});
+  const paralyzed=[stageMon("a","p1","p1a",100,230,0,true),...base.slice(1)];
+  const par=run(paralyzed,choice("paralysis",atk("p2a","Dragon Claw","p1b",{b:[100]}),guard("p2b")));
+  assert.deepEqual(hp(par,"b"),{min:0,max:100});
+  assert.equal(par.feasible_move_orders.length,2);
+});
+test("Scary Face exact stage floor, tie, Trick Room, switched recipient and malformed inputs",()=>{
+  const opts={tailwind_sides:{p1:false,p2:false},neutral_speed_stages_confirmed:true};
+  const base=[stageMon("a","p1","p1a",100,200),stageMon("b","p1","p1b",100,25),stageMon("c","p2","p2a",100,101,-5),mon("d","p2",null,100)];
+  const own=[choice("speed",scary("p1a","p2a"),atk("p1b","Dragon Claw","p2a",{c:[100],d:[100]}))];
+  const opp=[choice("attack",atk("p2a","Dragon Claw","p1b",{b:[100]}))];
+  const r=compareJointActions(input(base,own,opp,opts));assert.equal(r.available,true,r.reason);
+  const q=r.choices[0].responses[0];assert.equal(q.feasible_move_orders.length,2); // after -5 -> -6: 25 vs 25
+  assert.deepEqual(hp(q,"b"),{min:0,max:100});
+  const tr=compareJointActions(input([stageMon("a","p1","p1a",100,20),...base.slice(1)],own,opp,{...opts,trick_room:true}));
+  assert.equal(tr.available,true,tr.reason);assert.equal(tr.choices[0].responses[0].feasible_move_orders.length,2);
+  const swapped=compareJointActions(input(base,own,[choice("switch",swap("p2a","d"))],opts));
+  assert.equal(swapped.available,true,swapped.reason);assert.equal(swapped.choices[0].responses[0].resolved_support[0].recipient_id,"d");
+  assert.deepEqual(hp(swapped.choices[0].responses[0],"c"),{min:100,max:100});
+  for(const invalid of [input(base,own,opp,{...opts,neutral_speed_stages_confirmed:false}),
+    input([{...base[0],speed_stage:null},...base.slice(1)],own,opp,opts),
+    input([{...base[0],speed:{min:200,max:201}},...base.slice(1)],own,opp,opts),
+    input(base,[choice("ally",scary("p1a","p1b"),guard("p1b"))],opp,opts),
+    input(base,[choice("badpriority",{...scary("p1a","p2a"),effective_priority:1},guard("p1b"))],opp,opts)]){
+    const bad=compareJointActions(invalid);assert.equal(bad.available,false);assert.deepEqual(bad.choices,[]);
+  }
+});
+test("Scary Face and dynamic Tailwind compose with exact stage and odd paralysis rounding",()=>{
+  // c's effective Speed: 101 stage 0, par -> 50; Tailwind -> 101;
+  // Scary Face -> stage -2, raw floor 50, Tailwind + par -> 50.
+  const roster=[stageMon("a","p1","p1a",100,150),stageMon("b","p1","p1b",100,75),
+    stageMon("c","p2","p2a",100,101,0,true),stageMon("d","p2","p2b",100,160)];
+  const r=compareJointActions(input(roster,[choice("speed",scary("p1a","p2a"),atk("p1b","Dragon Claw","p2a",{c:[100]}))],
+    [choice("tw",tailwind("p2b"),atk("p2a","Dragon Claw","p1b",{b:[100]}))],
+    {tailwind_sides:{p1:false,p2:false},neutral_speed_stages_confirmed:true}));
+  assert.equal(r.available,true,r.reason);const q=r.choices[0].responses[0];
+  assert.deepEqual(q.feasible_move_orders,[["p2b","p1a","p1b","p2a"]]);assert.deepEqual(hp(q,"b"),{min:100,max:100});
+});
+
+test("two Scary Face actions apply sequential drops before remaining actions",()=>{
+  const opts={tailwind_sides:{p1:false,p2:false},neutral_speed_stages_confirmed:true};
+  // c starts at +1 (150). First drop -> -1 (66); second -> -3 (40).
+  // d at 50 should then move first within the remaining priority bracket.
+  const roster=[stageMon("a","p1","p1a",100,200),stageMon("b","p1","p1b",100,100),
+    stageMon("c","p2","p2a",100,100,1),stageMon("d","p2","p2b",100,50)];
+  // Both opponents cannot affect their own ally, so use reach-order only:
+  // c targets a and d targets b; order d before c is the checked signal.
+  const r=compareJointActions(input(roster,[choice("double",scary("p1a","p2a"),scary("p1b","p2a"))],
+    [choice("attack",atk("p2a","Dragon Claw","p1a",{a:[10]}),atk("p2b","Dragon Claw","p1b",{b:[10]}))],opts));
+  assert.equal(r.available,true,r.reason);
+  assert.deepEqual(r.choices[0].responses[0].feasible_move_orders,[["p1a","p1b","p2b","p2a"]]);
+});
+
+test("Scary Face switch entrants start with zero Speed stage, ignoring irrelevant reserve stage fields",()=>{
+  const roster=[stageMon("a","p1","p1a",100,110),stageMon("b","p1","p1b",100,75),stageMon("c","p2","p2a",100,100),mon("d","p2",null,100)];
+  const own=[choice("speed",scary("p1a","p2a"),atk("p1b","Dragon Claw","p2a",{c:[20],d:[20]}))];
+  const other=[choice("switch",swap("p2a","d"))],opts={tailwind_sides:{p1:false,p2:false},neutral_speed_stages_confirmed:true};
+  const baseline=compareJointActions(input(roster,own,other,opts));assert.equal(baseline.available,true,baseline.reason);
+  for(const stage of [6,-6,"unknown",{toString:null}]){
+    const altered=[...roster.slice(0,-1),{...roster.at(-1),speed_stage:stage}];
+    assert.deepEqual(compareJointActions(input(altered,own,other,opts)),baseline);
+  }
+});
+
+test("Scary Face refuses unresolved Speed above the pinned 999 cross-check boundary",()=>{
+  const opts={tailwind_sides:{p1:false,p2:true},neutral_speed_stages_confirmed:true};
+  const setter=stageMon("a","p1","p1a",100,200),ally=stageMon("b","p1","p1b",100,100);
+  const own=[choice("speed",scary("p1a","p2a"),atk("p1b","Dragon Claw","p2a",{c:[20]}))];
+  const opp=[choice("attack",atk("p2a","Dragon Claw","p1b",{b:[20]}))];
+  for(const trick_room of [false,true]){
+    const exact=stageMon("c","p2","p2a",100,333,4,true,true); // 999 with Tailwind + paralysis
+    const beyond=stageMon("c","p2","p2a",100,250,6,true,true); // 1000
+    assert.equal(exact.speed.min,999);assert.equal(beyond.speed.min,1000);
+    const good=compareJointActions(input([setter,ally,exact],own,opp,{...opts,trick_room}));
+    assert.equal(good.available,true,good.reason);
+    const bad=compareJointActions(input([setter,ally,beyond],own,opp,{...opts,trick_room}));
+    assert.equal(bad.available,false);assert.equal(bad.code,"unsupported_dynamic_order");assert.deepEqual(bad.choices,[]);
+    // Also refuse a potential Tailwind value above the checked boundary,
+    // even when the side is not currently boosted.
+    const unboosted=stageMon("c","p2","p2a",100,250,6,true,false);
+    assert.equal(unboosted.speed.min,500);
+    assert.equal(compareJointActions(input([setter,ally,unboosted],own,opp,
+      {...opts,trick_room,tailwind_sides:{p1:false,p2:false}})).available,false);
+    // Legacy non-Scary explicit profiles are unchanged.
+    const legacy=compareJointActions(input([setter,ally,beyond],[choice("plain",guard("p1a"),guard("p1b"))],opp,{...opts,trick_room}));
+    assert.equal(legacy.available,true,legacy.reason);
+  }
+});

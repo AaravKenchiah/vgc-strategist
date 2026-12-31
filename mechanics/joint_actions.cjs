@@ -4,6 +4,10 @@ const {toID}=require("@smogon/calc");
 const {gen}=require("./review_catalog.cjs");
 const {JOINT_DIRECT,NEUTRAL_DIRECT,verifiedNeutralDirect,JOINT_SPREAD}=require("./replay_moves.cjs");
 const MODE="explicit-paired-actions-v1";
+// The pinned Champions calculator (generation 0) caps effective Speed at
+// 999; a Champions in-game cap has not been independently established.
+// Withhold dynamic Speed-stage scenarios beyond agreement with that engine.
+const VERIFIED_SPEED_STAGE_MAX=999;
 const LIMITS=Object.freeze({choices_per_side:16,profile_pairs:64,roster_per_side:6,rolls:128,
   transitions:250000,states:20000,hp:1000,damage:10000,speed:10000});
 const ASSUMPTIONS=Object.freeze([
@@ -12,8 +16,8 @@ const ASSUMPTIONS=Object.freeze([
   "Single-target attacks target the supplied opposing active slot after switches; a fainted target is not retargeted. Opponent-only spread attacks target all living opposing occupants. Damage outcomes are supplied separately for every possible recipient identity and, for spread, alive target count.",
   "Each supplied discrete damage outcome is possible; zero can represent a miss or other no-damage outcome. No odds, roll weights, or hit probabilities are inferred.",
   "Protect can succeed or fail as explicitly supplied; a successful Protect blocks supported direct attacks except verified neutral Feint. Neutral Feint at +2 bypasses target Protect and Quick Guard, and a positive hit removes target Protect and target-side Quick/Wide Guard for the turn. Zero damage due to immunity or prevention does not remove them. No consecutive-use odds are inferred. Neutral Wide Guard blocks supported spread attacks against its side after successful execution; it has no direct-attack protection and no stacking. Neutral Quick Guard separately blocks supported opposing attacks with positive effective priority after execution, except verified neutral Feint; ordinary attacks are unaffected.",
-  "Speed within each effective priority bracket is ordered by supplied intervals and Trick Room; either tie order is allowed. Tailwind setup in the neutral exact-speed case dynamically reorders remaining actions in the same priority bracket, with Trick Room respected; it does not stack. Scheduled order includes skipped action placeholders. Fainted actors do not act. A caller-marked paralyzed actor has already-adjusted effective speed supplied and can fail to execute any attempted move or proceed; no odds. Switches are not prevented by paralysis.",
-  "Damage outcome sets stay fixed through a turn except selecting between supplied one-target and two-target spread rolls and Helping Hand boosted rolls. Helping Hand targets a living ally and boosts only its later attack in this turn. Attacks with optional secondary effects are conditioned on not triggering. No recoil, healing, allied-target spread, status, stat changes, other dynamic effects, redirection, or end-of-turn mechanics. First-action-entry Fake Out flinches on positive damage under the explicitly neutral, no-flinch-immunity assumptions. Other flinch triggers are not modeled.",
+  "Speed within each effective priority bracket is ordered by supplied intervals and Trick Room; either tie order is allowed. Tailwind setup in the neutral exact-speed case dynamically reorders remaining actions in the same priority bracket, with Trick Room respected; it does not stack. Neutral priority-0 Scary Face lowers a living unprotected opposing target’s Speed stage by two (floor -6) only with caller-confirmed neutral no-item/no-ability assumptions, exact raw speeds and zero accuracy/evasion stages; remaining order is recalculated including Tailwind and paralysis. Scheduled order includes skipped action placeholders. Fainted actors do not act. A caller-marked paralyzed actor has already-adjusted effective speed supplied and can fail to execute any attempted move or proceed; no odds. Switches are not prevented by paralysis.",
+  "Damage outcome sets stay fixed through a turn except selecting between supplied one-target and two-target spread rolls and Helping Hand boosted rolls. Helping Hand targets a living ally and boosts only its later attack in this turn. Attacks with optional secondary effects are conditioned on not triggering. No recoil, healing, allied-target spread, status, non-Speed stat changes, other dynamic effects, redirection, or end-of-turn mechanics. First-action-entry Fake Out flinches on positive damage under the explicitly neutral, no-flinch-immunity assumptions. Other flinch triggers are not modeled.",
   "Results are conditional HP/KO envelopes over the supplied profiles, not exhaustive game outcomes, win probabilities or move grades. Counts of distinct states are not frequencies."
 ]);
 class ScenarioError extends Error{constructor(code,message){super(message);this.code=code;}}
@@ -23,6 +27,9 @@ const object=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
 const side=x=>x==="p1"||x==="p2";
 const slot=x=>typeof x==="string"&&/^p[12][ab]$/.test(x);
 const identifier=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,48}$/.test(x);
+// Champions Scary Face: https://www.smogon.com/dex/champions/moves/scary-face/
+// Speed stage first, then Tailwind and paralysis; both rounding points matter.
+const stageEffectiveSpeed=(raw,stage,tailwind,paralyzed)=>Math.max(1,Math.floor(Math.max(1,Math.floor(stage>=0?raw*(2+stage)/2:raw*2/(2-stage)))*(tailwind?2:1)/(paralyzed?2:1)));
 const sortNumbers=xs=>[...new Set(xs)].sort((a,b)=>a-b);
 function normalize(input){
   requireCondition(input?.mode===MODE,"Use explicit-paired-actions-v1 mode, not a replay.");
@@ -37,7 +44,7 @@ function normalize(input){
     requireCondition(current===null||(slot(current)&&current.startsWith(a.side)&&!active.has(current)),"Invalid or duplicate active slot.");
     if(current!==null)requireCondition(int(a.speed?.min,1,LIMITS.speed)&&int(a.speed?.max,a.speed.min,LIMITS.speed),"Active members require exact effective speed intervals.");
     requireCondition(a.paralyzed===undefined||typeof a.paralyzed==="boolean","Optional paralysis flag must be a boolean.");
-    const i=actors.length;actors.push({id:a.id,side:a.side,slot:current,hp:a.hp,max_hp:a.max_hp,speed:a.speed,paralyzed:a.paralyzed===true,speed_with_tailwind:a.speed_with_tailwind});
+    const i=actors.length;actors.push({id:a.id,side:a.side,slot:current,hp:a.hp,max_hp:a.max_hp,speed:a.speed,paralyzed:a.paralyzed===true,speed_with_tailwind:a.speed_with_tailwind,raw_speed:a.raw_speed,speed_stage:a.speed_stage});
     byId.set(a.id,i);if(current!==null)active.set(current,i);
   }
   for(const s of ["p1","p2"]){
@@ -74,6 +81,13 @@ function normalize(input){
           const tailwind=toID(a.move||"")==="tailwind",wideGuard=toID(a.move||"")==="wideguard",quickGuard=toID(a.move||"")==="quickguard";
           requireCondition(a.target_slots==null&&a.entrant_id==null&&a.success_outcomes==null&&a.damage_by_target==null&&a.single_damage_by_target==null&&a.helped_damage_by_target==null&&a.helped_single_damage_by_target==null&&a.opening_entry_confirmed==null&&a.first_action_entry_confirmed==null&&a.entry_scope==null,
             "Support carries no damage or entry fields.");
+          if(toID(a.move||"")==="scaryface"){
+            const m=gen.moves.get("scaryface");
+            requireCondition(m?.category==="Status"&&m.type==="Normal"&&m.basePower===0&&(m.priority??0)===0&&
+              a.effective_priority===0&&a.target_side==null&&slot(a.target_slot)&&!a.target_slot.startsWith(s)&&active.has(a.target_slot),
+              "Scary Face requires a living opposing target and neutral priority 0.","unsupported_move");
+            return {kind:"support",slot:a.slot,actor,move:"Scary Face",priority:0,target_slot:a.target_slot};
+          }
           if(tailwind){
             requireCondition(a.effective_priority===0&&a.target_side===s&&a.target_slot==null,
               "Tailwind must target the user's side at neutral base priority 0.","unsupported_move");
@@ -126,15 +140,25 @@ function normalize(input){
   const own=readChoices(input.own_choices,input.perspective),opp=readChoices(input.opponent_choices,input.perspective==="p1"?"p2":"p1");
   requireCondition(own.length*opp.length<=LIMITS.profile_pairs,"Too many paired profiles; narrow the supplied choices.","limit");
   const dynamic=[...own,...opp].some(c=>c.actions.some(a=>a.kind==="support"&&a.move==="Tailwind"));
+  const speedStages=[...own,...opp].some(c=>c.actions.some(a=>a.kind==="support"&&a.move==="Scary Face"));
   let initialTailwind=0;
-  if(dynamic){
+  if(dynamic||speedStages){
     // The interval-order solver cannot safely infer correlated dynamic order.
     // For this narrow branch require exact current and boosted speed values.
     requireCondition(object(input.tailwind_sides)&&["p1","p2"].every(s=>typeof input.tailwind_sides[s]==="boolean"),
-      "Dynamic Tailwind requires explicit starting side state.","unsupported_dynamic_order");
+      "Dynamic speed control requires explicit starting Tailwind state.","unsupported_dynamic_order");
     for(const s of ["p1","p2"])if(input.tailwind_sides[s])initialTailwind|=s==="p1"?1:2;
     for(const i of active.values()){
       const a=actors[i],base=a.speed.min,b=a.speed_with_tailwind,already=input.tailwind_sides[a.side];
+      if(speedStages){
+        requireCondition(input.neutral_speed_stages_confirmed===true&&int(a.raw_speed,8,1000)&&int(a.speed_stage,-6,6)&&
+          a.speed.min===a.speed.max&&base===stageEffectiveSpeed(a.raw_speed,a.speed_stage,already,a.paralyzed)&&
+          b===stageEffectiveSpeed(a.raw_speed,a.speed_stage,true,a.paralyzed)&&int(b,1,LIMITS.speed),
+          "Scary Face requires exact consistent neutral raw speed, stage and Tailwind/paralysis values; accuracy/evasion stages must be zero.","unsupported_dynamic_order");
+        requireCondition(base<=VERIFIED_SPEED_STAGE_MAX&&b<=VERIFIED_SPEED_STAGE_MAX,
+          "Scary Face exceeds the verified neutral Speed-stage cross-check range.","unsupported_dynamic_order");
+        continue;
+      }
       const valid=already?b===base:a.paralyzed?(base===1?b>=1&&b<=3:b===2*base||b===2*base+1):b===2*base;
       requireCondition(a.speed.min===a.speed.max&&int(b,1,LIMITS.speed)&&valid,
         "Dynamic Tailwind requires consistent exact current and doubled neutral speed (before paralysis rounding).","unsupported_dynamic_order");
@@ -194,16 +218,20 @@ function profile(own,opp,scenario,budget){
     requireCondition(!canHelp||helpedRolls!==undefined,"Missing Helping Hand damage outcomes for a supplied recipient.","missing_damage");
     return {...a,target,rolls,helpedRolls};
   });
-  const dynamic=resolved.some(a=>a.kind==="support"&&a.move==="Tailwind");
+  const speedStages=resolved.some(a=>a.kind==="support"&&a.move==="Scary Face");
+  const dynamic=speedStages||resolved.some(a=>a.kind==="support"&&a.move==="Tailwind");
   const orders=[...permutations(resolved)].filter(x=>dynamic?
     x.every((a,i)=>i===0||x[i-1].priority>=a.priority):feasibleOrder(x,actors,trick_room));
   requireCondition(orders.length>0,"No feasible effective-priority/speed order.");
   const bit=s=>s==="p1"?1:2;
-  const speed=(a,mask)=>mask&bit(actors[a.actor].side)?actors[a.actor].speed_with_tailwind:actors[a.actor].speed.min;
-  const feasibleNext=(order,i,mask)=>{
-    const a=order[i],current=speed(a,mask);
+  const speed=(a,mask,stages)=>{
+    const actor=actors[a.actor],tailwind=!!(mask&bit(actor.side));
+    return speedStages?stageEffectiveSpeed(actor.raw_speed,stages[a.actor],tailwind,actor.paralyzed):tailwind?actor.speed_with_tailwind:actor.speed.min;
+  };
+  const feasibleNext=(order,i,mask,stages)=>{
+    const a=order[i],current=speed(a,mask,stages);
     for(let j=i+1;j<order.length&&order[j].priority===a.priority;j++){
-      const other=speed(order[j],mask);
+      const other=speed(order[j],mask,stages);
       if(trick_room?other<current:other>current)return false;
     }
     return true;
@@ -213,12 +241,15 @@ function profile(own,opp,scenario,budget){
   const tick=()=>requireCondition(++budget.transitions<=LIMITS.transitions,"Scenario exceeded transition budget; no partial results.","limit");
   for(const order of orders){
     const initialTailwind=dynamic?scenario.initialTailwind:0;
-    let states=new Map([[hp0.join(",")+":0:0:0:"+initialTailwind+":0",{hp:hp0,guard:0,flinch:0,help:0,tailwind:initialTailwind,sideGuards:0}]]);
+    // Benched entrants start at zero stages; irrelevant supplied reserve
+    // fields are excluded, including malformed values.
+    const stages=speedStages?actors.map(a=>a.slot===null?0:a.speed_stage):[];
+    let states=new Map([[hp0.join(",")+":0:0:0:"+initialTailwind+":0:"+stages.join(","),{hp:hp0,guard:0,flinch:0,help:0,tailwind:initialTailwind,sideGuards:0,stages}]]);
     for(let index=0;index<order.length;index++){
       const a=order[index],next=new Map();
       for(const s of states.values()){
-        if(dynamic&&!feasibleNext(order,index,s.tailwind))continue;
-        const add=(hp,guard,flinch,help,tailwind=s.tailwind,sideGuards=s.sideGuards)=>{tick();next.set(hp.join(",")+":"+guard+":"+flinch+":"+help+":"+tailwind+":"+sideGuards,{hp,guard,flinch,help,tailwind,sideGuards});requireCondition(next.size<=LIMITS.states,"Scenario exceeded state budget; no partial results.","limit");};
+        if(dynamic&&!feasibleNext(order,index,s.tailwind,s.stages))continue;
+        const add=(hp,guard,flinch,help,tailwind=s.tailwind,sideGuards=s.sideGuards,stages=s.stages)=>{tick();next.set(hp.join(",")+":"+guard+":"+flinch+":"+help+":"+tailwind+":"+sideGuards+":"+stages.join(","),{hp,guard,flinch,help,tailwind,sideGuards,stages});requireCondition(next.size<=LIMITS.states,"Scenario exceeded state budget; no partial results.","limit");};
         if(s.hp[a.actor]===0||(s.flinch&(1<<a.actor))){add(s.hp,s.guard,s.flinch,s.help);continue;}
         // Full paralysis is a discrete no-action possibility, independent of
         // the alternate proceeding branch. No probabilities are assigned.
@@ -229,6 +260,14 @@ function profile(own,opp,scenario,budget){
         }
         if(a.kind==="support"){
           if(a.move==="Tailwind")add(s.hp,s.guard,s.flinch,s.help,s.tailwind|bit(a.target_side));
+          else if(a.move==="Scary Face"){
+            // Neutral 100% accurate opposing-only branch. Protect and a fainted
+            // recipient prevent the drop; switched-in reserves have no move
+            // to reorder. No end-of-turn state or odds are returned.
+            const stages=[...s.stages];
+            if(s.hp[a.target]>0&&!(s.guard&(1<<a.target)))stages[a.target]=Math.max(-6,stages[a.target]-2);
+            add(s.hp,s.guard,s.flinch,s.help,s.tailwind,s.sideGuards,stages);
+          }
           else if(a.move==="Wide Guard"||a.move==="Quick Guard"){
             const mask=bit(a.target_side)<<(a.move==="Quick Guard"?2:0);
             add(s.hp,s.guard,s.flinch,s.help,s.tailwind,
