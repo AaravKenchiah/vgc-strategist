@@ -805,3 +805,22 @@ updated: 2026-12-25
 - Historical/private data, prospective holdout, private models, credentials
   and paid services were not accessed. Mixed builds and sensitivity remain
   withheld.
+
+## December 31 — neutral Rock Tomb Speed-drop direct attack
+
+- Added conservative replay-only Rock Tomb support: 60 BP Rock Physical
+  single-target, 95% accuracy, guaranteed Speed drop on a positive surviving
+  hit, Gravity miss handling, and withholding of known Sheer Force, Shield
+  Dust, Covert Cloak, Flower Veil and related prevention effects. Snarl and
+  Low Sweep remain excluded. Mixed builds and standalone sensitivity stay
+  withheld. Hidden information stays uncertain; no move is called best.
+- Red-before: the focused replay-joint test found no Rock Tomb candidate
+  (`undefined` instead of `conditional`). Green-after: pinned calculator
+  rolls, miss/Gravity branches, Speed-drop reordering, mixed/sensitivity
+  exclusion, suffix invariance, closed audit and HTTP prefix checks pass.
+- 328/328 JavaScript tests passed. Python with mechanics enabled: 254
+  discovered, 238 passed, 15 optional skips, and this workspace still sees
+  the pre-existing `test_sprite_pack` symlink/changed-file failure.
+- Historical/private data, prospective holdout, private models, credentials
+  and paid services were not accessed. Historical coverage was not
+  remeasured. See [[Replay Decision Scenarios]] and [[Decision Coverage Audit]].

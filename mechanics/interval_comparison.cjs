@@ -3,7 +3,7 @@
 // simulate, rank actions, align random draws, or aggregate opponent responses.
 const {toID}=require("@smogon/calc");
 const {gen}=require("./review_catalog.cjs");
-const {JOINT_DIRECT,NEUTRAL_DIRECT,JOINT_SPREAD,NEUTRAL_SPEED_SPREAD}=require("./replay_moves.cjs");
+const {JOINT_DIRECT,NEUTRAL_DIRECT,JOINT_SPREAD,NEUTRAL_SPEED_SPREAD,NEUTRAL_SPEED_DIRECT}=require("./replay_moves.cjs");
 const MAX=Object.freeze({choices:16,profiles:64,hp:6000,ko:6});
 const object=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
 const opaqueId=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,48}$/.test(x);
@@ -48,7 +48,7 @@ function profileKey(actions,own){
         }else return null;
       }else if(a.kind==="attack"){
         const mid=toID(a.move),isSpread=JOINT_SPREAD.has(mid)||NEUTRAL_SPEED_SPREAD.has(mid);
-        if(gen.moves.get(mid)?.name!==a.move||!isSpread&&!JOINT_DIRECT.has(mid)&&!NEUTRAL_DIRECT.has(mid)&&!["fakeout","feint"].includes(mid)||NEUTRAL_DIRECT.has(mid)&&a.effective_priority!==0)return null;
+        if(gen.moves.get(mid)?.name!==a.move||!isSpread&&!JOINT_DIRECT.has(mid)&&!NEUTRAL_DIRECT.has(mid)&&!NEUTRAL_SPEED_DIRECT.has(mid)&&!["fakeout","feint"].includes(mid)||(NEUTRAL_DIRECT.has(mid)||NEUTRAL_SPEED_DIRECT.has(mid))&&a.effective_priority!==0)return null;
         if(isSpread){
           fields=[...moveFields,"target_slots"];
           if(!Array.isArray(a.target_slots)||a.target_slots.length<1||a.target_slots.length>2||
@@ -65,6 +65,9 @@ function profileKey(actions,own){
             if(a.conditional_flinch!==true||a.effective_priority!==3||!["opening","recorded replacement"].includes(a.entry_scope))return null;
           }else if(a.move==="Feint"){
             fields.push("conditional_protection_break");if(a.conditional_protection_break!==true||a.effective_priority!==2)return null;
+          }else if(a.move==="Rock Tomb"){
+            fields.push("conditional_speed_drop_on_positive_hit");
+            if(a.conditional_speed_drop_on_positive_hit!==1||a.effective_priority!==0)return null;
           }
         }
       }else return null;

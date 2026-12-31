@@ -406,8 +406,8 @@ class DecisionAuditTests(unittest.TestCase):
         js = r"""
 const {profileKey}=require("./mechanics/interval_comparison.cjs");
 const {gen}=require("./mechanics/review_catalog.cjs");
-const {JOINT_DIRECT,NEUTRAL_DIRECT,JOINT_SPREAD,NEUTRAL_SPEED_SPREAD}=require("./mechanics/replay_moves.cjs");
-const direct=[...JOINT_DIRECT,"fakeout","feint"],neutral=[...NEUTRAL_DIRECT],spread=[...JOINT_SPREAD,...NEUTRAL_SPEED_SPREAD];
+const {JOINT_DIRECT,NEUTRAL_DIRECT,JOINT_SPREAD,NEUTRAL_SPEED_SPREAD,NEUTRAL_SPEED_DIRECT}=require("./mechanics/replay_moves.cjs");
+const direct=[...JOINT_DIRECT,"fakeout","feint"],neutral=[...NEUTRAL_DIRECT,...NEUTRAL_SPEED_DIRECT],spread=[...JOINT_SPREAD,...NEUTRAL_SPEED_SPREAD];
 const names=ids=>ids.map(id=>gen.moves.get(id).name).sort(),fixtures=[];
 for(const side of ["p1","p2"]){
   const slot=side+"a",target_slot=side==="p1"?"p2a":"p1a",otherB=target_slot.slice(0,2)+"b",actor_id=slot;
@@ -415,7 +415,7 @@ for(const side of ["p1","p2"]){
   const actions=[
     ...direct.map(id=>({...base,move:gen.moves.get(id).name,effective_priority:gen.moves.get(id).priority??0,
       ...(id==="fakeout"?{conditional_flinch:true,entry_scope:"opening"}:{}),...(id==="feint"?{conditional_protection_break:true}:{})})),
-    ...neutral.map(id=>({...base,move:gen.moves.get(id).name})),
+    ...neutral.map(id=>({...base,move:gen.moves.get(id).name,...(id==="rocktomb"?{conditional_speed_drop_on_positive_hit:1}:{})})),
     ...spread.map(id=>({kind:"attack",slot,actor_id,move:gen.moves.get(id).name,effective_priority:0,
       target_slots:[target_slot,otherB],...(["icywind","electroweb"].includes(id)?{conditional_speed_drop_on_positive_hit:1}:{})})),
     {kind:"protect",slot,actor_id,move:"Protect",effective_priority:4,success_outcomes:[true,false]},
@@ -434,6 +434,8 @@ for(const side of ["p1","p2"]){
   append([{kind:"attack",slot,actor_id,move:"Icy Wind",effective_priority:0,target_slots:[target_slot,target_slot],conditional_speed_drop_on_positive_hit:1}]);
   append([{...base,move:"Electroweb"}]);
   append([{kind:"attack",slot,actor_id,move:"Electroweb",effective_priority:0,target_slots:[target_slot,target_slot],conditional_speed_drop_on_positive_hit:1}]);
+  append([{...base,move:"Rock Tomb"}]);
+  append([{...base,move:"Rock Tomb",conditional_speed_drop_on_positive_hit:0}]);
   append([{kind:"protect",slot,actor_id,move:"Protect",effective_priority:4,success_outcomes:[true,true]}]);
 }
 process.stdout.write(JSON.stringify({direct:names(direct),neutral:names(neutral),spread:names(spread),fixtures}));

@@ -134,3 +134,12 @@ label does not clear an earlier Lightning Rod conflict. Allied abilities
 are not copied across sides. Publicly unknown abilities stay a neutral
 assumption. Historical coverage was not remeasured.
 See [[Replay Decision Scenarios]] and [[Decision Coverage Audit]].
+
+**December 31 Rock Tomb:** Neutral Rock Tomb is now a single-target
+Speed-drop attack beside Icy Wind, Electroweb and Scary Face. A positive
+surviving hit drops the selected recipient’s Speed by one stage; misses,
+Protect and KOs do not. Known Sheer Force, Shield Dust, Covert Cloak,
+Flower Veil and related prevention effects are withheld. Mixed builds and
+standalone sensitivity stay excluded. Snarl and Low Sweep remain
+unsupported. Historical coverage was not remeasured.
+See [[Replay Decision Scenarios]] and [[Decision Coverage Audit]].

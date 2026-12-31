@@ -546,6 +546,49 @@ test("Electroweb withholds a reserve after an observed ability change and keeps 
   assert.equal(same.joint_scenarios.enumeration?.electroweb_included,true);
 });
 
+test("Rock Tomb conditional direct evidence is suffix-invariant and explicit known effect conflicts are withheld",()=>{
+  const board={p1a:mon("Tyranitar","Sand Stream"),p1b:mon("Rillaboom","Grassy Surge"),
+    p2a:mon("Arcanine","Intimidate"),p2b:mon("Milotic","Marvel Scale")};
+  board.p2a.hp_fraction=.1;board.p2b.hp_fraction=.1;
+  const known={p1:[{species:"Tyranitar",moves:["Protect"]},{species:"Rillaboom",moves:["Protect"]}],
+    p2:[{species:"Arcanine",moves:["Protect"]},{species:"Milotic",moves:["Protect"]}]};
+  const turn=(n,events=[],start=board)=>({turn:n,start,start_context:context,events});
+  const earlier=turn(1,[move("p1a","Tyranitar","Rock Tomb","p2a")]);
+  const prefix=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2)]});
+  const suffix=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,[move("p2b","Milotic","Hydro Pump","p1a")]),turn(3)]});
+  assert.ok(!prefix[0].action_evidence.actors[0].actions.some(a=>a.move==="Rock Tomb"));
+  const candidate=prefix[1].action_evidence.actors[0].actions.find(a=>a.move==="Rock Tomb"&&a.target_slot==="p2a");
+  assert.equal(candidate?.status,"conditional",candidate?.reasons?.join(","));
+  assert.equal(candidate?.source,"earlier observed");
+  assert.equal(prefix[1].joint_scenarios.available,true,prefix[1].joint_scenarios.reason);
+  assert.equal(prefix[1].joint_scenarios.enumeration.rock_tomb_included,true);
+  for(const key of ["action_evidence","joint_scenarios","opponent_build_sensitivity"])
+    assert.deepEqual(prefix[1][key],suffix[1][key]);
+  for(const changed of [
+    {...board,p1a:{...mon("Tyranitar","Sheer Force"),hp_fraction:1}},
+    {...board,p1a:{...board.p1a,boosts:{...board.p1a.boosts,accuracy:-1}}}
+  ]){
+    const r=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,[],changed)]})[1];
+    const offered=r.action_evidence.actors[0].actions.filter(a=>a.move==="Rock Tomb");
+    assert.ok(offered.length);assert.ok(offered.every(a=>a.status!=="conditional"));
+    assert.equal(r.joint_scenarios.enumeration.rock_tomb_included,undefined);
+  }
+  for(const changed of [
+    {...board,p2a:{...mon("Arcanine","Competitive"),hp_fraction:.1}},
+    {...board,p2a:{...mon("Arcanine","Shield Dust"),hp_fraction:.1}},
+    {...board,p2a:{...mon("Arcanine","Contrary"),hp_fraction:.1}},
+    {...board,p2a:{...board.p2a,observed:{...board.p2a.observed,item:"Covert Cloak"}}},
+    {...board,p2a:{...board.p2a,observed:{...board.p2a.observed,item:"White Herb"}}},
+    {...board,p2a:{...board.p2a,boosts:{...board.p2a.boosts,evasion:1}}}
+  ]){
+    const r=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,[],changed)]})[1];
+    const offered=r.action_evidence.actors[0].actions.find(a=>a.move==="Rock Tomb"&&a.target_slot==="p2a");
+    assert.ok(offered);assert.notEqual(offered.status,"conditional");
+    const other=r.action_evidence.actors[0].actions.find(a=>a.move==="Rock Tomb"&&a.target_slot==="p2b");
+    assert.equal(other?.status,"conditional",other?.reasons?.join(","));
+  }
+});
+
 test("Freeze-Dry enters from earlier move evidence only and preserves independent sensitivity boundary",()=>{
   const board={p1a:mon("Ninetales-Alola","Snow Warning"),p2a:mon("Pelipper","Drizzle")};
   const known={p1:[{species:"Ninetales-Alola",moves:["Protect"]}],p2:[{species:"Pelipper",moves:["Protect"]}]};

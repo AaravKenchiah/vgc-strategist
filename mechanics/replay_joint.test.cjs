@@ -1124,3 +1124,48 @@ test("available mixed and standalone sensitivity comparisons omit Freeze-Dry",()
   const s=require("./opponent_sensitivity.cjs").buildOpponentSensitivity(t,e,"p1",imported);
   assert.ok(s.comparisons.length);assert.ok(s.comparisons.every(c=>c.move!=="Freeze-Dry"));
 });
+
+test("Rock Tomb roll tables match pinned normal/critical damage and Gravity misses",()=>{
+  const {buildActionEvidence}=require("./action_evidence.cjs");
+  const t=base();t.start={p1a:mon("Tyranitar"),p1b:mon("Clefable"),p2a:mon("Arcanine",.1),p2b:mon("Milotic",.1)};
+  const sheet={p1:[{species:"Tyranitar",moves:["Rock Tomb","Protect"],ability:"Sand Stream",item:""},
+    {species:"Clefable",moves:["Helping Hand"],ability:"Magic Guard",item:""}],
+    p2:[{species:"Arcanine",moves:["Protect"],ability:"Intimidate",item:""},
+      {species:"Milotic",moves:["Protect"],ability:"Marvel Scale",item:""}]};
+  const md=new Move(gen,"Rock Tomb");
+  assert.equal(md.bp,60);assert.equal(md.type,"Rock");assert.equal(md.category,"Physical");assert.equal(md.target,"any");assert.equal(md.priority,0);
+  for(const gravity of [false,true]){
+    t.start_context.field_effects=gravity?["Gravity"]:[];
+    const e=buildActionEvidence(t,sheet,new Map(),"p1");
+    const action=e.actors[0].actions.find(a=>a.move==="Rock Tomb"&&a.target_slot==="p2a");
+    assert.equal(action?.status,"conditional",action?.reasons?.join(","));
+    assert.equal(action.conditional_priority,0);
+    assert.ok(!action.reasons.some(x=>x.includes("no-secondary")));
+    const result=buildReplayJoint(t,e,"p1");assert.equal(result.available,true,result.reason);
+    assert.equal(result.enumeration.rock_tomb_included,true);assert.ok(result.transitions<=TRANSITION_CAP);
+    const tomb=result.choices.find(c=>c.your_actions.some(a=>a.move==="Rock Tomb"&&a.target_slot==="p2a"));
+    const row=tomb.responses[0].resolved_attacks.find(a=>a.slot==="p1a");
+    const rolls=helped=>[...new Set([false,true].flatMap(isCrit=>calculate(gen,neutral("Tyranitar"),neutral("Arcanine"),
+      new Move(gen,"Rock Tomb",{isCrit}),
+      new Field({gameType:"Doubles",isGravity:gravity,attackerSide:{isHelpingHand:helped}})).damage).concat(gravity?[]:[0]))].sort((a,b)=>a-b);
+    assert.deepEqual(row.damage_outcomes_with_helping_hand,rolls(true));
+    assert.deepEqual(row.damage_outcomes,[...new Set([...rolls(false),...rolls(true)])].sort((a,b)=>a-b));
+    assert.equal(row.speed_stage_drop_on_positive_hit,1);
+    assert.deepEqual(buildReplayJoint(t,e,"p1"),result);
+  }
+});
+test("Rock Tomb is withheld from mixed builds and standalone direct sensitivity",()=>{
+  const {buildActionEvidence}=require("./action_evidence.cjs");
+  const {buildOpponentSensitivity}=require("./opponent_sensitivity.cjs");
+  const t=base();t.start={p1a:mon("Tyranitar"),p2a:mon("Arcanine")};
+  const sheet={p1:[{species:"Tyranitar",moves:["Rock Tomb","High Horsepower","Protect"],ability:"Sand Stream",item:""}],
+    p2:[{species:"Arcanine",moves:["Protect"],ability:"Intimidate",item:""}]};
+  const imported=new Map([["tyranitar",{species:"Tyranitar",level:50,nature:"Adamant",sp:{hp:2,atk:32,def:0,spa:0,spd:0,spe:32},item:"",ability:"Sand Stream",moves:["Rock Tomb","High Horsepower","Protect"]}]]);
+  const e=buildActionEvidence(t,sheet,imported,"p1");
+  const neutralResult=buildReplayJoint(t,e,"p1");assert.equal(neutralResult.available,true,neutralResult.reason);assert.equal(neutralResult.enumeration.rock_tomb_included,true);
+  const mixed=buildReplayJoint(t,e,"p1",{mixed:true,imported});assert.equal(mixed.available,true,mixed.reason);
+  assert.ok(!mixed.choices.some(c=>c.your_actions.some(a=>a.move==="Rock Tomb")));
+  assert.equal(mixed.enumeration.rock_tomb_included,undefined);
+  const sensitivity=buildOpponentSensitivity(t,e,"p1",imported);assert.equal(sensitivity.available,true,sensitivity.reason);
+  assert.ok(sensitivity.comparisons.every(c=>c.move!=="Rock Tomb"));
+});

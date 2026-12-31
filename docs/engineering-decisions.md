@@ -526,3 +526,25 @@ conflict or an observed differing or uncertain ability change withholds
 Electroweb rather than treating the latest label as the return-state
 ability. Publicly unknown abilities stay a neutral assumption, not inferred
 identities. See [[Replay Decision Scenarios]].
+
+## December 31 — neutral Rock Tomb Speed-drop direct attack
+
+**Decision:** Admit Rock Tomb only as a neutral single-target Speed-drop
+attack, reusing the verified Icy Wind/Scary Face exact-speed path. Keep
+Snarl, Low Sweep and other guaranteed Speed-drop attacks excluded.
+
+**Why:** Champions Rock Tomb always drops Speed by one stage on a connected
+hit and does not change later damage. The existing Speed-stage engine can
+represent that drop on one selected recipient. Treating it as an optional
+no-secondary-proc attack would invent a no-drop branch the published rule
+does not allow.
+
+**Alternative:** Add Low Sweep at the same time, or model Rock Tomb as a
+fixed-hit direct move with the Speed drop omitted. The first widens scope
+beyond one verified scenario; the second would misstate later turn order.
+
+**Tradeoff:** Mixed imported builds, standalone sensitivity, item/ability
+interactions and later-turn Speed stages remain withheld. A known conflict
+on one target withholds that recipient only. Publicly unknown abilities
+stay a neutral assumption, not inferred identities. See
+[[Replay Decision Scenarios]].

@@ -2,7 +2,7 @@
 // Preturn evidence only, never a reconstructed legal action list or simulation.
 const {toID}=require("@smogon/calc");
 const {gen}=require("./review_catalog.cjs");
-const {JOINT_DIRECT,NEUTRAL_DIRECT,verifiedNeutralDirect,neutralWeatherBall,JOINT_SPREAD,NEUTRAL_SPEED_SPREAD,verifiedNeutralSpeedSpread,NO_SECONDARY,SPREAD_NO_SECONDARY}=require("./replay_moves.cjs");
+const {JOINT_DIRECT,NEUTRAL_DIRECT,verifiedNeutralDirect,neutralWeatherBall,JOINT_SPREAD,NEUTRAL_SPEED_SPREAD,verifiedNeutralSpeedSpread,NEUTRAL_SPEED_DIRECT,verifiedNeutralSpeedDirect,NO_SECONDARY,SPREAD_NO_SECONDARY}=require("./replay_moves.cjs");
 const {priorityDetail,priorityPrevention}=require("./priority.cjs");
 
 const MODE="preturn-conditional-evidence";
@@ -16,7 +16,7 @@ const ASSUMPTIONS=Object.freeze([
   "No candidate is certified legal. Unknown PP, move locks, effects, trapping, random action failure and hidden battle state are not reconstructed.",
   "Unknown items and abilities are explicitly treated as absent or neutral in a hypothetical scenario, not as confirmed absent. Known and suspected restrictions are withheld.",
   "Previously revealed reserves require a prior observed entry and subsequent living switch-out with stable identity. Preview-only members are not assumed brought.",
-  "Only the fixed-hit single-target and opponent-only spread attack allowlists (optional secondary effects conditioned on not triggering) and Protect are enumerated, plus neutral Icy Wind and Electroweb with a guaranteed Speed drop on a positive surviving hit, neutral direct Feint, conditional Helping Hand for a living partner, ordinary-priority Scary Face and Tailwind and base-priority Wide Guard/Quick Guard for its own side, and Fake Out for a living opening actor or narrowly proven prior switch-in; other moves are not modeled. Switch evidence may support a separate neutral scenario, not a reconstructed legal action.",
+  "Only the fixed-hit single-target and opponent-only spread attack allowlists (optional secondary effects conditioned on not triggering) and Protect are enumerated, plus neutral Icy Wind and Electroweb with a guaranteed Speed drop on a positive surviving hit, neutral Rock Tomb with the same Speed-drop rule on its selected recipient, neutral direct Feint, conditional Helping Hand for a living partner, ordinary-priority Scary Face and Tailwind and base-priority Wide Guard/Quick Guard for its own side, and Fake Out for a living opening actor or narrowly proven prior switch-in; other moves are not modeled. Switch evidence may support a separate neutral scenario, not a reconstructed legal action.",
   "The current turn's events, later turns and the completed battle outcome are not consulted."
 ]);
 const id=x=>typeof x==="string"?toID(x):"";
@@ -307,10 +307,10 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
     if(state.ability==null)general.push("Unknown ability is treated as neutral for this hypothetical scenario.");
     const offered=[...known.entries()].slice(0,LIMITS.moves_per_actor);
     for(const [mid,k] of offered){
-      const md=gen.moves.get(mid),protect=mid==="protect",icy=NEUTRAL_SPEED_SPREAD.has(mid),spread=JOINT_SPREAD.has(mid)||icy,fakeOut=mid==="fakeout",feint=mid==="feint",helpingHand=mid==="helpinghand",tailwind=mid==="tailwind",scary=mid==="scaryface",wideGuard=mid==="wideguard",quickGuard=mid==="quickguard",sideGuard=wideGuard||quickGuard;
-      const speedDropName=icy?(md?.name||k.name):null;
-      if(!protect&&!JOINT_DIRECT.has(mid)&&!NEUTRAL_DIRECT.has(mid)&&!spread&&!fakeOut&&!feint&&!helpingHand&&!tailwind&&!scary&&!sideGuard){
-        unsupported_moves.push({move:k.name,source:k.source,reason:"Outside the fixed-hit direct-attack/Protect/Feint/Helping Hand/Tailwind/Scary Face/Icy Wind/Electroweb/Wide Guard/Quick Guard allowlist."});continue;
+      const md=gen.moves.get(mid),protect=mid==="protect",icy=NEUTRAL_SPEED_SPREAD.has(mid),tomb=NEUTRAL_SPEED_DIRECT.has(mid),spread=JOINT_SPREAD.has(mid)||icy,fakeOut=mid==="fakeout",feint=mid==="feint",helpingHand=mid==="helpinghand",tailwind=mid==="tailwind",scary=mid==="scaryface",wideGuard=mid==="wideguard",quickGuard=mid==="quickguard",sideGuard=wideGuard||quickGuard;
+      const speedDropName=icy||tomb?(md?.name||k.name):null;
+      if(!protect&&!JOINT_DIRECT.has(mid)&&!NEUTRAL_DIRECT.has(mid)&&!spread&&!tomb&&!fakeOut&&!feint&&!helpingHand&&!tailwind&&!scary&&!sideGuard){
+        unsupported_moves.push({move:k.name,source:k.source,reason:"Outside the fixed-hit direct-attack/Protect/Feint/Helping Hand/Tailwind/Scary Face/Icy Wind/Electroweb/Rock Tomb/Wide Guard/Quick Guard allowlist."});continue;
       }
       const allies=helpingHand?evidence.filter(x=>x.slot!==slot&&x.slot.startsWith(side)&&knownLiving(x.mon)):[];
       if(helpingHand&&(!knownLiving(mon)||allies.length!==1)){
@@ -342,6 +342,11 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
       if(icy&&(!knownLiving(mon)||!Number.isInteger(mon.boosts?.spe)||Math.abs(mon.boosts.spe)>6||mon.boosts?.accuracy!==0))
         reasons.push(speedDropName+" requires living actor, known Speed stage and zero accuracy stage.");
       if(icy&&ownAbility==="sheerforce")reasons.push(speedDropName+" user secondary-effect suppression is not simulated.");
+      if(tomb&&(!verifiedNeutralSpeedDirect(md)||detail.base!==0||detail.effective!==0))
+        reasons.push("Neutral Rock Tomb requires pinned direct damage metadata and ordinary priority.");
+      if(tomb&&(!knownLiving(mon)||!Number.isInteger(mon.boosts?.spe)||Math.abs(mon.boosts.spe)>6||mon.boosts?.accuracy!==0))
+        reasons.push("Rock Tomb requires living actor, known Speed stage and zero accuracy stage.");
+      if(tomb&&ownAbility==="sheerforce")reasons.push("Rock Tomb user secondary-effect suppression is not simulated.");
       if(scary&&(!md||md.category!=="Status"||md.type!=="Normal"||md.basePower!==0||detail.base!==0||detail.effective!==0))
         reasons.push("Neutral Scary Face requires pinned status metadata and ordinary priority.");
       if(scary&&(!knownLiving(mon)||!Number.isInteger(mon.boosts?.spe)||Math.abs(mon.boosts.spe)>6||mon.boosts?.accuracy!==0))
@@ -412,6 +417,14 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
           local.push("Known opposing Flower Veil may protect a Grass target or previously observed Grass switch recipient; Speed drop is withheld.");
         if(scary&&(target.state?.ability_source==="uncertain"||["goodasgold","magicbounce","clearbody","whitesmoke","fullmetalbody","mirrorarmor","contrary","simple","defiant","competitive"].includes(id(target.state?.ability))||["clearamulet","whiteherb","ejectpack"].includes(id(target.state?.item))))
           local.push("Scary Face target stat-drop prevention, reflection or triggered effects are not simulated.");
+        if(tomb&&(!knownLiving(target.mon)||!Number.isInteger(target.mon.boosts?.spe)||Math.abs(target.mon.boosts.spe)>6||target.mon.boosts?.evasion!==0))
+          local.push("Rock Tomb requires living target, known Speed stage and zero evasion stage.");
+        if(tomb&&flowerVeilMayProtect(target))
+          local.push("Known opposing Flower Veil may protect a Grass target or previously observed Grass switch recipient; Speed drop is withheld.");
+        if(tomb&&(target.state?.ability_source==="uncertain"||target.state?.item_source==="uncertain"||
+          ["clearbody","whitesmoke","fullmetalbody","mirrorarmor","contrary","simple","defiant","competitive","shielddust"].includes(id(target.state?.ability))||
+          ["clearamulet","whiteherb","ejectpack","covertcloak"].includes(id(target.state?.item))))
+          local.push("Rock Tomb target stat-drop prevention, immunity, reflection or triggered effects are not simulated.");
         if(helpingHand&&(target.state?.ability_source==="uncertain"||id(target.state?.ability)==="goodasgold"||
            evidence.some(x=>id(x.state?.ability)==="neutralizinggas")))
           local.push("Helping Hand target status-move immunity or suppression is unresolved.");
@@ -421,13 +434,14 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
           else if(prevention.status==="uncertain")local.push(...prevention.reasons);
         }
         actions.push({kind:protect?"protect":helpingHand||scary?"support":"attack",move:md?.name||k.name,target_slot:target.slot,source:k.source,
-          ...((mid==="grassyglide"&&[0,1].includes(detail.effective)||scary&&detail.effective===0)?{conditional_priority:detail.effective}:{}),
+          ...((mid==="grassyglide"&&[0,1].includes(detail.effective)||scary&&detail.effective===0||tomb&&detail.effective===0)?{conditional_priority:detail.effective}:{}),
           ...(firstEntry?{first_action_entry:true,entry_evidence:firstEntry,entry_turn:turn.turn,conditional_flinch:true,
             ...(firstEntry==="opening"?{opening_entry:true}:{})}:{}),
           status:contextIncomplete?"unsupported":definitelyBlocked?"blocked":local.length?"unsupported":"conditional",
           reasons:local.concat(general,
             firstEntry?["First-action-entry Fake Out ("+firstEntry+"): conditional flinch if a positive hit reaches an unprotected target without flinch immunity; actual item/ability immunity is not simulated."]:[],
             scary?["Neutral Scary Face: opposing-only ordinary priority 0, lowers Speed by two stages if it reaches a living unprotected target; zero accuracy/evasion stages, no item/ability effects."]:[],
+            tomb?["Neutral Rock Tomb: 60 BP Rock Physical, 95% accuracy, ordinary priority 0. A positive hit on a surviving unprotected recipient necessarily lowers Speed by one stage (minimum -6); miss/protection/no-damage outcomes do not drop Speed. No item/ability effect or branch odds are modeled."]:[],
             helpingHand?["Neutral Helping Hand: conditional 1.5× ally attack-power modifier only if it executes before that ally's supported attack; no boost if ally switches, protects or uses support. Ability effects are not simulated."]:[],
             NO_SECONDARY.has(mid)?["Conditional no-secondary-effect branch; outcomes with a triggered effect are not evaluated."]:[],
             mid==="freezedry"?["Neutral Freeze-Dry: 70 BP Ice Special, super effective against Water typing rather than resisted; other typing combines normally. No freeze secondary in Champions. Imported builds and standalone opponent sensitivity are withheld."]:[],
