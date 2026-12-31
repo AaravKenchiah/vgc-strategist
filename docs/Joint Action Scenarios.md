@@ -135,10 +135,10 @@ solver stays in use for static profiles. A conservative factorial bound by
 priority group and branch products retains the 20,000-transition cap; expensive
 profiles can be omitted. Mixed imported builds do not gain dynamic Tailwind.
 
-## Opening Aura Sphere
+## Opening Aura Sphere or Dragon Pulse
 
 On verified neutral openings without switches, a first scheduled Aura
-Sphere can consume the exact Sp. Atk and Sp. Def row. A mismatch with
+Sphere or Dragon Pulse can consume the exact Sp. Atk and Sp. Def row. A mismatch with
 the independent pre-turn calculation withholds the comparison. Later
 actions retain the existing rolls. Snarl remains unsupported.
 See [[Stage Special Damage]] for the full conditions.

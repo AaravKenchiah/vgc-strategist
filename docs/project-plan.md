@@ -122,7 +122,7 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [x] Add neutral stage tables for Aura Sphere and Dragon Pulse with Snarl excluded.
 - [x] Bind internal stage lookups to the expected neutral action, turn and active occupants.
 - [x] Preserve verified neutral opening occupants and Special stages internally during joint normalization.
-- [x] Verify first-action Aura Sphere against the exact opening stage row before applying neutral damage.
+- [x] Verify first-action Aura Sphere and Dragon Pulse against the exact opening stage row before applying neutral damage.
 - [ ] Model other status/interruptions, dynamic imported-build modifiers and independently validated opponent build ranges.
 - [ ] Generate replay-validated legal paired moves, switches, targets and plausible opponent responses; separate bad luck from strategic mistakes in coaching.
 

@@ -1006,13 +1006,13 @@ test("opening evidence cannot follow a clone, replacement, form change or unknow
   }
 });
 
-function auraOpening(target="Tyranitar"){
+function specialOpening(move,target="Tyranitar"){
   const turn=t(1);
   turn.start_context={...context,mechanics_context_complete:true,mechanics_context_gaps:[],uninterrupted_opening:true};
   turn.start={};
   const teams=structuredClone(openingSheets);
   for(const [slot,species,moves] of [
-    ["p1a","Lucario",["Aura Sphere","Protect"]],["p1b","Dragonite",["Dragon Claw"]],
+    ["p1a","Lucario",[move,"Protect"]],["p1b","Dragonite",["Dragon Claw"]],
     ["p2a",target,["Flamethrower"]],["p2b","Incineroar",["Flamethrower"]]
   ]){
     const member=mon(species,null);
@@ -1027,22 +1027,31 @@ function auraOpening(target="Tyranitar"){
   return {perspective:"p1",turns:[turn],sheets:teams};
 }
 
-test("first neutral Aura Sphere consumes the exact opening row and preserves replay results",t=>{
+for(const [move,target,immune] of [["Aura Sphere","Tyranitar","Chandelure"],["Dragon Pulse","Arcanine-Hisui","Clefable"]]){
+test(`first neutral ${move} consumes the exact opening row and preserves replay results`,t=>{
   const stage=require("./stage_special_damage.cjs");
   const lookup=t.mock.method(stage,"lookupStageSpecialDamage");
-  const replay=auraOpening();
+  const replay=specialOpening(move,target);
   const result=analyze(replay)[0].joint_scenarios;
   assert.ok(result.available,result.reason);
   const hit=lookup.mock.calls.find(c=>c.arguments[3].defender.slot==="p2a");
   assert.ok(hit,"the selected recipient must consume a verified opening row");
   assert.deepEqual(hit.arguments.slice(1,3),[-2,2]);
+  assert.deepEqual(hit.arguments[3].defender,{id:"p2_0",slot:"p2a",species:target});
+  if(move==="Dragon Pulse"){
+    const orders=result.choices.filter(c=>c.your_actions.some(a=>a.move===move&&a.target_slot==="p2a"))
+      .flatMap(c=>c.responses.flatMap(r=>r.feasible_move_orders));
+    assert.ok(orders.some(o=>o[0]==="p2a"),"the tied opponent can move first");
+    assert.equal(lookup.mock.calls.filter(c=>c.arguments[3].defender.slot==="p2a").length,
+      orders.filter(o=>o[0]==="p1a").length);
+  }
   const {Pokemon,Move,Field,calculate}=require("@smogon/calc");
   const {gen}=require("./review_catalog.cjs");
   const options={level:50,nature:"Serious",ability:"No Ability",item:"",evs:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0}};
   const branches=[false,true].map(isCrit=>calculate(gen,
     new Pokemon(gen,"Lucario",{...options,boosts:{spa:-2}}),
-    new Pokemon(gen,"Tyranitar",{...options,boosts:{spd:2}}),
-    new Move(gen,"Aura Sphere",{isCrit}),new Field({gameType:"Doubles"})).damage);
+    new Pokemon(gen,target,{...options,boosts:{spd:2}}),
+    new Move(gen,move,{isCrit}),new Field({gameType:"Doubles"})).damage);
   assert.notDeepEqual(branches[0],branches[1]);
   assert.deepEqual(hit.result.rolls,[...new Set(branches.flat())].sort((a,b)=>a-b));
   const suffix=structuredClone(replay);
@@ -1059,16 +1068,16 @@ test("first neutral Aura Sphere consumes the exact opening row and preserves rep
   assert.equal(lookup.mock.callCount(),count);
 });
 
-test("opening verification failure withholds the entire comparison",t=>{
+test(`opening ${move} verification failure withholds the entire comparison`,t=>{
   const stage=require("./stage_special_damage.cjs");
   t.mock.method(stage,"lookupStageSpecialDamage",()=>({available:true,rolls:[9999]}));
-  const result=analyze(auraOpening())[0].joint_scenarios;
+  const result=analyze(specialOpening(move,target))[0].joint_scenarios;
   assert.equal(result.available,false);
-  assert.match(result.reason,/Aura Sphere rolls could not be verified/);
+  assert.equal(result.reason,`Opening ${move} rolls could not be verified.`);
   assert.deepEqual(result.choices,[]);
 });
 
-test("prior actions and nonempty or uncertain context bypass opening damage",t=>{
+test(`prior actions and nonempty or uncertain context bypass opening ${move}`,t=>{
   const lookup=t.mock.method(require("./stage_special_damage.cjs"),"lookupStageSpecialDamage");
   for(const change of [
     r=>r.sheets.p1[1].moves=["Extreme Speed"],
@@ -1077,9 +1086,9 @@ test("prior actions and nonempty or uncertain context bypass opening damage",t=>
     r=>r.turns[0].start_context.side_effects={p1:[],p2:["Light Screen"]},
     r=>r.turns[0].start.p1a.status="par",
     r=>r.sheets.p1[0].item="Life Orb",
-    r=>r.sheets.p1[0].moves=["Dragon Pulse","Protect"]
+    r=>r.sheets.p1[0].moves=["Flash Cannon","Protect"]
   ]){
-    const replay=auraOpening();
+    const replay=specialOpening(move,target);
     change(replay);
     const result=analyze(replay)[0].joint_scenarios;
     assert.ok(result.available,result.reason);
@@ -1087,15 +1096,26 @@ test("prior actions and nonempty or uncertain context bypass opening damage",t=>
   }
 });
 
-test("opening Aura Sphere keeps Ghost immunity and clips overkill at current HP",t=>{
+test(`opening ${move} keeps ${immune} immunity and clips overkill at current HP`,t=>{
   const lookup=t.mock.method(require("./stage_special_damage.cjs"),"lookupStageSpecialDamage");
-  const replay=auraOpening("Chandelure");
+  const replay=specialOpening(move,immune);
   const result=analyze(replay)[0].joint_scenarios;
   assert.ok(result.available,result.reason);
   const hit=lookup.mock.calls.find(c=>c.arguments[3].defender.slot==="p2a");
   assert.deepEqual(hit.result.rolls,[0]);
-  const ko=result.choices.find(c=>c.your_actions.some(a=>a.move==="Aura Sphere"&&a.target_slot==="p2b"));
+  const ko=result.choices.find(c=>c.your_actions.some(a=>a.move===move&&a.target_slot==="p2b"));
   assert.ok(ko);
   for(const response of ko.responses)
     assert.deepEqual(response.remaining_hp.find(x=>x.id==="p2b").hp,{min:0,max:0});
+});
+}
+
+test("one opening keeps separate tables for both moves against the same recipient",t=>{
+  const lookup=t.mock.method(require("./stage_special_damage.cjs"),"lookupStageSpecialDamage");
+  const replay=specialOpening("Dragon Pulse");
+  replay.sheets.p1[0].moves=["Aura Sphere","Dragon Pulse"];
+  const result=analyze(replay)[0].joint_scenarios;
+  assert.ok(result.available,result.reason);
+  const calls=lookup.mock.calls.filter(c=>c.arguments[3].defender.slot==="p2a");
+  assert.deepEqual(new Set(calls.map(c=>c.arguments[0].move)),new Set(["Aura Sphere","Dragon Pulse"]));
 });

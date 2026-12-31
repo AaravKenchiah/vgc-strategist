@@ -73,7 +73,7 @@ function normalizeOpening(actors,input){
 
 // Undefined means this opening is outside the consumer's scope. Null
 // means an eligible action failed verification and must stop the scenario.
-function firstAuraRolls(opening,actors,action){
+function firstSpecialRolls(opening,actors,action){
   const tables=openingTables.get(opening);
   if(!tables)return undefined;
   const a=opening[action.slot],d=opening[action.target_slot];
@@ -83,9 +83,9 @@ function firstAuraRolls(opening,actors,action){
   const expected={mode:stage.MODE,scope:"current",turn:1,move:action.move,
     neutral_confirmed:true,fixed_field_confirmed:true,attacker:member(a),defender:member(d),
     context:{weather:null,field_effects:[],side_effects:{p1:[],p2:[]}}};
-  const key=a.slot+":"+d.slot;
+  const key=action.move+":"+a.slot+":"+d.slot;
   if(!tables.has(key))tables.set(key,stage.buildStageSpecialDamageTable(expected));
   const row=stage.lookupStageSpecialDamage(tables.get(key),a.spa,d.spd,expected);
   return row.available?row.rolls:null;
 }
-module.exports={captureOpening,bindOpening,normalizeOpening,firstAuraRolls};
+module.exports={captureOpening,bindOpening,normalizeOpening,firstSpecialRolls};

@@ -680,3 +680,11 @@ with the existing independently computed set preserves the transition
 budget and the damage evidence returned to callers. The extra calculator
 work is bounded to one table per ordered pair per eligible opening.
 Later moves cannot rely on this proof. See [[Stage Special Damage]].
+
+## Separate opening damage tables by move
+
+Lucario can have both Aura Sphere and Dragon Pulse in the same supplied
+choices. A cache keyed only by the two slots would return the first
+move's table for the second move and invalidate the comparison. Key the
+opening cache by exact move and ordered slots. Both moves share the same
+execution guards and independent roll check. See [[Stage Special Damage]].

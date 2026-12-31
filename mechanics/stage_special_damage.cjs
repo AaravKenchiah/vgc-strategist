@@ -18,7 +18,7 @@ const ASSUMPTIONS=Object.freeze([
   "Internal neutral table only: level 50, Serious nature, zero Stat Points, no held items or abilities, empty doubles field.",
   "Each cell is the exact pinned Champions calculator roll set for one attacker Sp. Atk stage and one recipient Sp. Def stage, including ordinary and critical hits. Lookup selects that row; it does not interpolate.",
   "Lookup accepts only a table branded by this builder. Cloned, forged or mutated tables are refused.",
-  "Only the neutral joint engine can authorize first-action Aura Sphere from independent opening evidence. Mixed builds and Snarl are excluded.",
+  "Only the neutral joint engine can authorize first-action Aura Sphere or Dragon Pulse from independent opening evidence. Mixed builds and Snarl are excluded.",
   "compareStaleAndCurrent is a diagnostic roll comparison, not a ranking. currentStagesFromPrefix validates a caller-marked snapshot only; it is not proof of an observed replay prefix.",
   "Results are conditional damage rolls under the stated assumptions, not legal-action reconstruction or a ranking of moves."
 ]);

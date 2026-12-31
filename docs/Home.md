@@ -166,9 +166,9 @@ control. On 390×844 and 375×812 that removed a 70.39 CSS-pixel arena and
 play-control jump after both player slots were replaced. This is a layout
 check, not an FPS claim. See [[UI Design]] and [[Browser Smoke]].
 
-**Stage-indexed special damage** — A first scheduled Aura Sphere on a
+**Stage-indexed special damage** — A first scheduled Aura Sphere or Dragon Pulse on a
 verified neutral opening uses a branded stage row after checking the
 move, occupants and agreement with independently calculated damage.
-Dragon Pulse, later actions and mixed builds retain the prior replay path.
+Later actions and mixed builds retain the prior replay path.
 Snarl remains unsupported. Historical coverage was not remeasured.
 See [[Stage Special Damage]].
