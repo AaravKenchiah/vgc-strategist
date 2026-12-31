@@ -1,12 +1,9 @@
 # Stage-indexed neutral special damage
 
-`mechanics/stage_special_damage.cjs` is an isolated internal table for two
-verified ordinary Special attacks. It exists so later work can look up exact
-current attacker Sp. Atk and recipient Sp. Def stages instead of reusing
-stale pre-turn rolls. It is **not** wired into the replay decision path,
-joint-action engine, mixed imported builds, Snarl, or public ranking.
-Existing neutral and mixed scenarios are unchanged. Historical paired
-coverage is not improved by this adapter.
+`mechanics/stage_special_damage.cjs` builds a neutral table for Aura Sphere
+or Dragon Pulse. Only Aura Sphere can use it in the joint engine, under
+the opening conditions below. Building a standalone table confers no
+replay authority. Dragon Pulse keeps its existing replay calculation.
 
 ## Contract
 
@@ -73,11 +70,31 @@ turn, occupants, evidence and scenario. A copied scenario cannot carry it.
 The Python producer is trusted to supply the timeline. The JSON marker
 alone cannot authenticate an external log.
 
-Missing evidence leaves `opening` null without changing scenario results.
-This snapshot only describes turn start. Extending it to damage resolution
-would require tracking live occupants and forms across switches and
-rechecking stages, hit, miss, Protect and Helping Hand at execution.
-The damage table remains unwired.
+## First scheduled Aura Sphere
+
+Only the neutral joint adapter can supply a verified opening. It requires
+empty weather, field and side effects, no context gaps, no status, and
+zero stages outside Sp. Atk and Sp. Def. Item and ability sources must be
+unknown for all four actors, with no observed item loss or ability
+uncertainty. The neutral scenario explicitly assumes no items or abilities.
+This does not establish the actual hidden builds.
+
+After resolving slots, the engine checks that neither side switched and
+Aura Sphere is the first scheduled move at priority zero, without Helping
+Hand. Even an earlier failed move rules out this path. Existing checks
+for fainting and protection run before damage. The action uses preview
+indices scoped to this opening, exact slots and canonical forms. The engine
+builds at most one table per ordered pair within the opening.
+
+Ordinary and critical rolls are calculated separately and combined as
+distinct values. The selected row must exactly match the neutral adapter's
+independent damage set. A lookup failure or difference withholds the entire
+comparison. Otherwise the engine applies the row to current HP, merging
+overkill outcomes at zero. Ghost immunity leaves HP unchanged.
+
+Other actions and unverified openings keep the existing scenario path.
+No miss, Protect, mixed-build or move eligibility rules changed. Post-switch
+and later-action stage lookup still require live occupant and effect tracking.
 
 ## Stale versus current example
 

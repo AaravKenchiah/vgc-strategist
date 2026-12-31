@@ -1054,3 +1054,20 @@ updated: 2026-12-31
   in the mocked staging recovery test. It passed in isolation and on the
   full rerun (244 passed, 15 optional PostgreSQL, ML, AWS/Arrow and Spark
   skips). No staging code changed. Independent review pending.
+
+## First scheduled Aura Sphere in neutral replay scenarios
+
+- At `287100c`, the integrated neutral replay returned a comparison but
+  never looked up the requested Aura Sphere row. The new regression
+  failed on that missing lookup. It now passes through the actual HP
+  transition. A deliberately incorrect row withholds the comparison.
+- A synthetic log through Python `attach_mechanics` and Node review used
+  Lucario at SpA −2 against Tyranitar at SpD +2 and Incineroar at SpD 0.
+  Removing the opening marker gave identical public calculator results.
+- 364 JavaScript tests passed, including the pinned calculator grid,
+  ordinary and critical branches, immunity, clipped KO, prefix isolation
+  and controls for earlier actions, field, item and status evidence.
+  No new moves or mixed-build behavior. See [[Stage Special Damage]].
+- Python with mechanics enabled passed 244 tests including sprite symlink
+  handling. The 15 optional skips require PostgreSQL, ML, boto3/pyarrow
+  or Spark. Independent review pending. No historical or live validation.

@@ -325,7 +325,18 @@ function profile(own,opp,scenario,budget){
         // All overkill rolls have the same successor. Enumerate that state only
         // once per input state, so the replay adapter's distinct-clipped branch
         // bound is conservative; the damage-outcome evidence remains unchanged.
-        const nextHp=new Set((helped?a.helpedRolls:a.rolls).map(damage=>Math.max(0,s.hp[a.target]-damage)));
+        let rolls=helped?a.helpedRolls:a.rolls;
+        // Switches resolve before the scheduled moves. Only index zero
+        // can consume opening stages, even if an earlier action failed.
+        if(scenario.opening&&!swaps.length&&index===0&&!helped&&a.priority===0&&a.move==="Aura Sphere"){
+          const verified=require("./neutral_opening.cjs").firstAuraRolls(scenario.opening,actors,a);
+          if(verified!==undefined){
+            requireCondition(verified&&verified.length===rolls.length&&verified.every((v,i)=>v===rolls[i]),
+              "Opening Aura Sphere rolls could not be verified.","missing_damage");
+            rolls=verified;
+          }
+        }
+        const nextHp=new Set(rolls.map(damage=>Math.max(0,s.hp[a.target]-damage)));
         for(const remaining of nextHp){
           const hp=[...s.hp];hp[a.target]=remaining;
           // Since a living recipient is required, lower HP means positive

@@ -1,6 +1,6 @@
 "use strict";
-// Isolated stage-indexed special-damage table. Not wired into replay
-// decisions, joint scenarios, mixed builds, Snarl, or public ranking.
+// A standalone table carries no replay authority. The neutral joint engine
+// verifies opening evidence and roll parity separately before applying HP.
 const {Pokemon,Move,Field,calculate,toID}=require("@smogon/calc");
 const {gen}=require("./review_catalog.cjs");
 
@@ -18,7 +18,7 @@ const ASSUMPTIONS=Object.freeze([
   "Internal neutral table only: level 50, Serious nature, zero Stat Points, no held items or abilities, empty doubles field.",
   "Each cell is the exact pinned Champions calculator roll set for one attacker Sp. Atk stage and one recipient Sp. Def stage, including ordinary and critical hits. Lookup selects that row; it does not interpolate.",
   "Lookup accepts only a table branded by this builder. Cloned, forged or mutated tables are refused.",
-  "This adapter is not wired into the replay decision path, joint-action engine, mixed imported builds, Snarl, or public ranking. Existing pre-turn damage rolls stay unchanged.",
+  "Only the neutral joint engine can authorize first-action Aura Sphere from independent opening evidence. Mixed builds and Snarl are excluded.",
   "compareStaleAndCurrent is a diagnostic roll comparison, not a ranking. currentStagesFromPrefix validates a caller-marked snapshot only; it is not proof of an observed replay prefix.",
   "Results are conditional damage rolls under the stated assumptions, not legal-action reconstruction or a ranking of moves."
 ]);

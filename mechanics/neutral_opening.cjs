@@ -3,6 +3,7 @@
 // these records as persistent roster IDs or as post-switch battle state.
 const {gen}=require("./review_catalog.cjs");
 const {toID}=require("@smogon/calc");
+const openingTables=new WeakMap();
 const bindings=new WeakMap(),pending=new WeakMap();
 const slots=["p1a","p1b","p2a","p2b"];
 const stage=n=>Number.isInteger(n)&&n>=-6&&n<=6;
@@ -54,6 +55,37 @@ function normalizeOpening(actors,input){
       !actors.some(x=>x.id===slot&&x.slot===slot&&x.side===slot.slice(0,2))||
       !evidence.actors.some(x=>x.slot===slot&&x.species===a.species))return null;
   }
+  // Restrict execution to the neutral adapter's empty-field, no-status
+  // hypothesis. Never interpret an unknown item or ability as a reveal.
+  const c=turn.start_context;
+  if(c.weather===null&&Array.isArray(c.field_effects)&&c.field_effects.length===0&&
+    Array.isArray(c.mechanics_context_gaps)&&c.mechanics_context_gaps.length===0&&Object.keys(c.side_effects).length===2&&
+    ["p1","p2"].every(side=>c.side_effects[side].length===0)&&
+    evidence.actors.every(a=>a.item_source==="unknown"&&a.ability_source==="unknown")&&
+    slots.every(slot=>{
+      const m=turn.start[slot];
+      return m.status===null&&m.observed.item===null&&m.observed.ability===null&&
+        m.observed.ability_uncertain===false&&m.observed.item_lost_this_entry===false&&
+        ["atk","def","spe","accuracy","evasion"].every(k=>m.boosts[k]===0);
+    }))openingTables.set(binding.snapshot,new Map());
   return binding.snapshot;
 }
-module.exports={captureOpening,bindOpening,normalizeOpening};
+
+// Undefined means this opening is outside the consumer's scope. Null
+// means an eligible action failed verification and must stop the scenario.
+function firstAuraRolls(opening,actors,action){
+  const tables=openingTables.get(opening);
+  if(!tables)return undefined;
+  const a=opening[action.slot],d=opening[action.target_slot];
+  if(!a||!d||actors[action.actor].slot!==a.slot||actors[action.target].slot!==d.slot)return null;
+  const stage=require("./stage_special_damage.cjs");
+  const member=m=>({id:m.slot.slice(0,2)+"_"+m.preview_index,slot:m.slot,species:m.species});
+  const expected={mode:stage.MODE,scope:"current",turn:1,move:action.move,
+    neutral_confirmed:true,fixed_field_confirmed:true,attacker:member(a),defender:member(d),
+    context:{weather:null,field_effects:[],side_effects:{p1:[],p2:[]}}};
+  const key=a.slot+":"+d.slot;
+  if(!tables.has(key))tables.set(key,stage.buildStageSpecialDamageTable(expected));
+  const row=stage.lookupStageSpecialDamage(tables.get(key),a.spa,d.spd,expected);
+  return row.available?row.rolls:null;
+}
+module.exports={captureOpening,bindOpening,normalizeOpening,firstAuraRolls};

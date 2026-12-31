@@ -670,3 +670,13 @@ on the normalized scenario. Bind the evidence once by object identity to
 avoid sharing records across battles with identical teams. Withhold later
 turns until stable entry tracking is available. This keeps the public
 roster and damage enumeration unchanged. See [[Stage Special Damage]].
+
+## Verify Aura Sphere only before any preceding action
+
+Without switches, the first scheduled move sees the same occupants and
+Special stages as the verified opening. This gives the joint engine one
+safe point to apply a branded Aura Sphere row. Requiring exact agreement
+with the existing independently computed set preserves the transition
+budget and the damage evidence returned to callers. The extra calculator
+work is bounded to one table per ordered pair per eligible opening.
+Later moves cannot rely on this proof. See [[Stage Special Damage]].

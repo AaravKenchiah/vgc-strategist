@@ -135,9 +135,10 @@ solver stays in use for static profiles. A conservative factorial bound by
 priority group and branch products retains the 20,000-transition cap; expensive
 profiles can be omitted. Mixed imported builds do not gain dynamic Tailwind.
 
-## Isolated stage-indexed special damage
+## Opening Aura Sphere
 
-A separate internal Aura Sphere table can look up exact current attacker
-Sp. Atk and recipient Sp. Def stages. The paired-action engine still uses
-caller-supplied fixed damage outcomes and does not read that table. Snarl
-remains unsupported. See [[Stage Special Damage]].
+On verified neutral openings without switches, a first scheduled Aura
+Sphere can consume the exact Sp. Atk and Sp. Def row. A mismatch with
+the independent pre-turn calculation withholds the comparison. Later
+actions retain the existing rolls. Snarl remains unsupported.
+See [[Stage Special Damage]] for the full conditions.
