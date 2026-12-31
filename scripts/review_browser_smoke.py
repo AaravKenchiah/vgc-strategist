@@ -70,6 +70,28 @@ def check_navigation_stability(page):
     page.emulate_media(reduced_motion="no-preference")
 
 
+def check_timeline_focus(page):
+    """Enter on the focused turn must not rewind after automatic advance."""
+    play = page.locator("#play-turns")
+    turns = page.locator("#turn-buttons button")
+    play.scroll_into_view_if_needed()
+    play.focus()
+    page.keyboard.press("Enter")
+    page.keyboard.press("Tab")  # Skip to next turn
+    page.keyboard.press("Tab")  # Selected turn
+    expect(turns.first).to_be_focused()
+    top = page.evaluate("scrollY")
+    expect(turns.nth(1)).to_have_attribute("aria-pressed", "true", timeout=20_000)
+    assert turns.nth(1).evaluate("el => el === document.activeElement"), (
+        "playback advanced to turn 2 but keyboard focus stayed behind")
+    assert abs(page.evaluate("scrollY") - top) <= 1, "timeline focus scrolled the page"
+    page.keyboard.press("Enter")
+    expect(play).to_have_attribute("aria-label", "Play turns")
+    expect(page.locator("#turn-position")).to_have_text("Turn 2 · 2 of 6")
+    page.keyboard.press("Home")
+    expect(turns.first).to_be_focused()
+
+
 def check_viewport(browser, width: int, height: int):
     """Real DOM, HTTP and rendering checks in one isolated browser context."""
     context = browser.new_context(viewport={"width": width, "height": height})
@@ -168,6 +190,9 @@ def check_viewport(browser, width: int, height: int):
 
         stage = "stable playback and evidence navigation"
         check_navigation_stability(page)
+
+        stage = "timeline keyboard focus during playback"
+        check_timeline_focus(page)
 
         stage = "idle toggle"
         idle = page.locator("#idle-motion")

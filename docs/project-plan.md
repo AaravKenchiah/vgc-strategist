@@ -101,6 +101,7 @@ Outputs: a working parser and a feasibility report with measured counts.
 - [x] Add idle motion toggle and catalog-aware original move effects.
 - [x] Reconcile replay board slots and use lightweight animation effects.
 - [x] Fix stale roster-match badge and support nonmodal inspector without browser Popover API; reduce intermediate playback descriptor work.
+- [x] Keep keyboard focus on the selected timeline turn during automatic advancement without scrolling the page.
 - [ ] Verify animation pacing, inspector behavior and layout in desktop/mobile browsers.
 - [ ] Verify updated grass placement and page fit on desktop and narrow browser viewports.
 - [ ] Verify redesigned UI in a real desktop and mobile browser.

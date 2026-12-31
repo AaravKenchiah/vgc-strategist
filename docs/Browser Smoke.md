@@ -43,3 +43,12 @@ It covers automatic example, hidden private-input controls, both perspectives,
 example reload and final playback, and verifies direct wrong-replay/team POSTs
 are refused without entering replay analysis. This emulates UI/auth behavior
 only: real TLS and external Host/Origin remain separate staging gates.
+
+## Timeline keyboard regression
+
+On the bundled six-turn replay, start playback with Enter and Tab twice
+from Play to the selected turn. Wait for turn 2 to become selected.
+Focus must now be on turn 2 and the document must remain within one CSS
+pixel of its previous scroll position. Enter should pause on turn 2.
+Home returns focus and selection to turn 1 for the rest of the smoke.
+Run this sequence at both desktop and phone widths.

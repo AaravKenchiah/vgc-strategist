@@ -387,3 +387,12 @@ the standard Playwright browser download was blocked; the existing CI runner
 continues to use its pinned browser. These are synthetic geometry and
 interaction checks, not a claim of production FPS, visual quality for every
 replay, or testing on physical phones.
+
+## Keyboard focus during automatic turn changes
+
+When the selected timeline button holds keyboard focus, advance focus with
+the replay. Otherwise the active button changes while Enter still activates
+an older turn. Keep focus on Play, evidence or other controls if the user
+has moved there. Use the existing horizontal strip scroll and suppress
+automatic page scrolling on focus. This preserves the compact layout and
+the single tab stop described in [[Browser Smoke]].
