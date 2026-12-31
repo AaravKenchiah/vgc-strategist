@@ -1130,3 +1130,21 @@ updated: 2026-12-31
 - Chromium regression uses the local mechanics server and synthetic demo.
   After rejection, switching to Player 2 and uploading again shows the win
   from turn 1. No model, private replay, physical phone or deployment tested.
+
+## Synthetic decision acceptance check
+
+Run from the repository root with the pinned mechanics dependencies installed.
+
+```sh
+VGC_TEST_MECHANICS=1 PYTHONPATH=tests python -m unittest test_review_mechanics.MechanicsTests.test_seed_bomb_opening_from_packed_preview
+```
+
+The synthetic opening compares two Seed Bomb targets under each shared
+Flamethrower reply. With neutral builds, Arcanine ends at 124–165 HP when
+Flamethrower targets Venusaur and 124–142 when it targets Rillaboom.
+Targeting Milotic instead gives 0–170 HP for either reply with both Protect
+outcomes included. Both HP and KO exchange intervals overlap or touch in
+each comparison. A synthetic Sap Sipper reveal withholds the comparison
+(`seed_bomb_opening_unverified`). Changing the current move, later turn
+and winner leaves both opening reports unchanged. These are conditional
+regression expectations only. No ranking or historical coverage was measured.
