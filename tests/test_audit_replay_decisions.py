@@ -314,6 +314,136 @@ class DecisionAuditTests(unittest.TestCase):
         self.assertEqual(counts["tracked_blocked_turns:helping_hand"],0)
         self.assertNotIn("Synthetic privacy marker",str(counts))
 
+    def test_same_response_interval_audit_checks_alignment_and_keeps_only_closed_counts(self):
+        from copy import deepcopy
+        def action(slot, move, target=None):
+            value={"kind":"attack" if target else "protect","slot":slot,"actor_id":slot,"move":move,"effective_priority":0 if target else 4}
+            value.update({"target_slot":target} if target else {"success_outcomes":[True,False]})
+            return value
+        opp=[action("p2a","Dragon Claw","p1a")]
+        def response(lo,hi,klo,khi):
+            return {"opponent_choice_id":"PRIVATE_RESPONSE","opponent_actions":deepcopy(opp),
+                    "hp_exchange":{"min":lo,"max":hi},"ko_exchange":{"min":klo,"max":khi}}
+        choices=[{"choice_id":"PRIVATE_A","your_actions":[action("p1a","Dragon Claw","p2a")],"responses":[response(-10,-5,0,1)]},
+                 {"choice_id":"PRIVATE_B","your_actions":[action("p1a","Protect")],"responses":[response(-4,2,1,2)]}]
+        comparison={"first_choice_id":"PRIVATE_A","second_choice_id":"PRIVATE_B","opponent_choice_id":"PRIVATE_RESPONSE",
+                    "hp_exchange":{"relation":"second_strictly_higher","minimum_gap":1},"ko_exchange":{"relation":"overlap_or_touch"}}
+        row={"action_evidence":{"available":True,"mode":"preturn-conditional-evidence","actors":[]},
+             "joint_scenarios":{"available":True,"mode":"replay-neutral-joint-v1","perspective":"p1",
+                 "enumeration":{"own_included":2,"opponent_included":1,"omitted_own":0,"omitted_opponent":0},
+                 "choices":choices,"same_response_comparisons":[comparison]}}
+        counts=Counter()
+        count_turn(row,counts)
+        self.assertEqual(counts["integrated_turns"],1)
+        self.assertEqual(counts["joint_same_response_comparison_turns"],1)
+        self.assertEqual(counts["joint_same_response_comparison_rows"],1)
+        self.assertEqual(counts["joint_same_response_hp_exchange:strict_separation"],1)
+        self.assertEqual(counts["joint_same_response_ko_exchange:overlap_or_touch"],1)
+        self.assertNotIn("PRIVATE",str(counts))
+        non_catalog=deepcopy(row)
+        for c in non_catalog["joint_scenarios"]["choices"]:
+            c["responses"][0]["opponent_actions"]=[{"kind":"attack","slot":"p2a","actor_id":"p2a","move":"NON_CATALOG_SYNTHETIC"}]
+        with self.assertRaisesRegex(ValueError,"invalid same-response comparison shape"):
+            count_turn(non_catalog,Counter())
+        absent=deepcopy(row)
+        for c in absent["joint_scenarios"]["choices"]:
+            c["responses"][0]["opponent_actions"][0]["target_slot"]="p1b"
+        with self.assertRaisesRegex(ValueError,"invalid same-response comparison shape"):
+            count_turn(absent,Counter())
+        other_board=deepcopy(row)
+        for c in other_board["joint_scenarios"]["choices"]:
+            c["responses"][0]["opponent_actions"][0]["actor_id"]="p1a"
+        with self.assertRaisesRegex(ValueError,"invalid same-response comparison shape"):
+            count_turn(other_board,Counter())
+        incomplete_spread=deepcopy(row)
+        joint=incomplete_spread["joint_scenarios"]
+        joint["choices"][0]["your_actions"]=[{"kind":"attack","slot":"p1a","actor_id":"p1a","move":"Icy Wind",
+            "effective_priority":0,"target_slots":["p2a"],"conditional_speed_drop_on_positive_hit":1}]
+        for c in joint["choices"]:
+            c["responses"][0]["opponent_actions"].append(action("p2b","Protect"))
+        with self.assertRaisesRegex(ValueError,"invalid same-response comparison shape"):
+            count_turn(incomplete_spread,Counter())
+        aliased_switch=deepcopy(row)
+        aliased_switch["joint_scenarios"]["choices"][0]["your_actions"]=[{"kind":"switch","slot":"p1a","actor_id":"p1a","entrant_id":"p2a"}]
+        with self.assertRaisesRegex(ValueError,"invalid same-response comparison shape"):
+            count_turn(aliased_switch,Counter())
+        missing=deepcopy(row)
+        missing["joint_scenarios"]["choices"][0]["responses"][0]["hp_exchange"]=None
+        missing["joint_scenarios"]["same_response_comparisons"][0]["hp_exchange"]={"relation":"unavailable"}
+        unavailable=Counter();count_turn(missing,unavailable)
+        self.assertEqual(unavailable["joint_same_response_hp_exchange:unavailable"],1)
+        for mutate in (
+            lambda j:j["same_response_comparisons"][0]["hp_exchange"].update(minimum_gap=99),
+            lambda j:j["same_response_comparisons"][0]["hp_exchange"].update(relation="PRIVATE_LABEL"),
+            lambda j:j["same_response_comparisons"].append(deepcopy(comparison)),
+            lambda j:j["same_response_comparisons"][0].update(first_choice_id="MISSING_PRIVATE"),
+            lambda j:j["choices"][1]["responses"][0]["opponent_actions"][0].update(target_slot="p1b"),
+            lambda j:j["choices"][0]["responses"].append(deepcopy(j["choices"][0]["responses"][0])),
+            lambda j:j["choices"].append({**deepcopy(j["choices"][0]),"choice_id":"PRIVATE_DUPLICATE"}),
+            lambda j:j["choices"][0]["responses"][0].update(hp_exchange={"min":5,"max":0}),
+            lambda j:j["choices"][1]["your_actions"][0].update(actor_id="different"),
+            lambda j:j["same_response_comparisons"][0].update(first_choice_id="PRIVATE_B",second_choice_id="PRIVATE_A"),
+            lambda j:j["choices"][0]["your_actions"][0].pop("effective_priority"),
+            lambda j:j["choices"][1]["your_actions"][0].update(success_outcomes=[True,True]),
+            lambda j:j["choices"][0]["your_actions"][0].update(actor_id="bad opaque ID")
+        ):
+            malformed=deepcopy(row);mutate(malformed["joint_scenarios"])
+            bad=Counter()
+            with self.assertRaisesRegex(ValueError,"invalid same-response comparison shape") as error:
+                count_turn(malformed,bad)
+            self.assertNotIn("PRIVATE",str(error.exception))
+            self.assertEqual(bad,Counter())
+
+    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
+    def test_same_response_public_action_contract_matches_pinned_node(self):
+        import subprocess
+        import json
+        from src.replay_parser import ROOT
+        from src.audit_replay_decisions import (comparison_profile_key, COMPARISON_DIRECT_MOVES,
+                                                COMPARISON_NEUTRAL_MOVES, COMPARISON_SPREAD_MOVES)
+        # Test-only Node parity. The production Python audit does not invoke a
+        # separate JS validator or read an external schema.
+        js = r"""
+const {profileKey}=require("./mechanics/interval_comparison.cjs");
+const {gen}=require("./mechanics/review_catalog.cjs");
+const {JOINT_DIRECT,NEUTRAL_DIRECT,JOINT_SPREAD,NEUTRAL_SPEED_SPREAD}=require("./mechanics/replay_moves.cjs");
+const direct=[...JOINT_DIRECT,"fakeout","feint"],neutral=[...NEUTRAL_DIRECT],spread=[...JOINT_SPREAD,...NEUTRAL_SPEED_SPREAD];
+const names=ids=>ids.map(id=>gen.moves.get(id).name).sort(),fixtures=[];
+for(const side of ["p1","p2"]){
+  const slot=side+"a",target_slot=side==="p1"?"p2a":"p1a",otherB=target_slot.slice(0,2)+"b",actor_id=slot;
+  const base={kind:"attack",slot,actor_id,effective_priority:0,target_slot};
+  const actions=[
+    ...direct.map(id=>({...base,move:gen.moves.get(id).name,effective_priority:gen.moves.get(id).priority??0,
+      ...(id==="fakeout"?{conditional_flinch:true,entry_scope:"opening"}:{}),...(id==="feint"?{conditional_protection_break:true}:{})})),
+    ...neutral.map(id=>({...base,move:gen.moves.get(id).name})),
+    ...spread.map(id=>({kind:"attack",slot,actor_id,move:gen.moves.get(id).name,effective_priority:0,
+      target_slots:[target_slot,otherB],...(id==="icywind"?{conditional_speed_drop_on_positive_hit:1}:{})})),
+    {kind:"protect",slot,actor_id,move:"Protect",effective_priority:4,success_outcomes:[true,false]},
+    {kind:"switch",slot,actor_id,entrant_id:"reserve"},
+    ...["Tailwind","Wide Guard","Quick Guard"].map(move=>({kind:"support",slot,actor_id,move,effective_priority:move==="Tailwind"?0:3,target_side:side})),
+    {kind:"support",slot,actor_id,move:"Scary Face",effective_priority:0,target_slot},
+    {kind:"support",slot,actor_id,move:"Helping Hand",effective_priority:5,target_slot:side+"b"}
+  ];
+  const append=(actions)=>fixtures.push({side,actions,valid:profileKey(actions,side)!==null});
+  for(const a of actions){
+    append([a]);const missing={...a};delete missing.actor_id;
+    for(const bad of [missing,{...a,actor_id:"not opaque"},{...a,PRIVATE_MARKER:1},{...a,effective_priority:null}])append([bad]);
+  }
+  append([{kind:"attack",slot,actor_id,move:"NON_CATALOG_SYNTHETIC"}]);
+  append([{...base,move:"Icy Wind"}]);
+  append([{kind:"attack",slot,actor_id,move:"Icy Wind",effective_priority:0,target_slots:[target_slot,target_slot],conditional_speed_drop_on_positive_hit:1}]);
+  append([{kind:"protect",slot,actor_id,move:"Protect",effective_priority:4,success_outcomes:[true,true]}]);
+}
+process.stdout.write(JSON.stringify({direct:names(direct),neutral:names(neutral),spread:names(spread),fixtures}));
+"""
+        result=subprocess.run(["node","-e",js],cwd=ROOT,capture_output=True,text=True,check=True)
+        data=json.loads(result.stdout)
+        self.assertEqual(set(data["direct"]),COMPARISON_DIRECT_MOVES)
+        self.assertEqual(set(data["neutral"]),COMPARISON_NEUTRAL_MOVES)
+        self.assertEqual(set(data["spread"]),COMPARISON_SPREAD_MOVES)
+        for row in data["fixtures"]:
+            self.assertEqual(comparison_profile_key(row["actions"],row["side"]) is not None,row["valid"])
+
     def test_joint_result_requires_evidence_and_counts_profiles(self):
         result={"action_evidence":{"available":True,"mode":"preturn-conditional-evidence","actors":[]},
                 "joint_scenarios":{"available":True,"mode":"replay-neutral-joint-v1",

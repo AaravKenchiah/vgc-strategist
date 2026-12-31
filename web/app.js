@@ -589,6 +589,152 @@ function matchesRecordedPair(profile,t,roster,own){
         x.target_slots==null&&x.target_side==null&&x.status==="conditional"&&COACH_KNOWN_SOURCES.has(x.source)).length===1;
   });
 }
+// BEGIN comparison annotation contract (pure browser mirror).
+// Keep emitted public-action shape and closed canonical move names aligned
+// with mechanics/interval_comparison.cjs. Parity is regression-tested using
+// the pinned catalog; a new verified move must update this contract too.
+const intervalComparisonContract=(()=>{
+const directNames=new Set(["Aerial Ace","Aqua Jet","Aura Sphere","Bullet Punch","Dark Pulse","Dragon Claw","Dragon Pulse","Earth Power","Energy Ball","Extreme Speed","Fake Out","Feint","Fire Punch","Flamethrower","Flash Cannon","Focus Blast","Grassy Glide","High Horsepower","Hurricane","Hydro Pump","Ice Beam","Ice Punch","Ice Shard","Iron Head","Kowtow Cleave","Liquidation","Mach Punch","Moonblast","Play Rough","Poison Jab","Power Gem","Psychic","Quick Attack","Sacred Sword","Scald","Shadow Ball","Shadow Sneak","Sludge Bomb","Smart Strike","Stone Edge","Thunder","Thunder Punch","Thunderbolt","Vacuum Wave"]);
+const neutralNames=new Set(["Body Press","Foul Play","Psyshock","Weather Ball"]);
+const spreadNames=new Set(["Air Cutter","Blizzard","Dazzling Gleam","Heat Wave","Hyper Voice","Icy Wind","Muddy Water","Rock Slide"]);
+const MAX=Object.freeze({choices:16,profiles:64,hp:6000,ko:6});
+const object=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
+const opaqueId=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,48}$/.test(x);
+const slot=x=>typeof x==="string"&&/^p[12][ab]$/.test(x);
+const side=x=>x==="p1"||x==="p2";
+const integer=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
+const common=["kind","slot","actor_id"],moveFields=[...common,"move","effective_priority"];
+const exactKeys=(a,keys)=>Object.keys(a).length===keys.length&&keys.every(k=>Object.hasOwn(a,k));
+const distinct=xs=>new Set(xs).size===xs.length;
+function profileKey(actions,own){
+  if(!side(own)||!Array.isArray(actions)||actions.length<1||actions.length>2||
+    !actions.every(a=>object(a)&&slot(a.slot)&&a.slot.startsWith(own)&&opaqueId(a.actor_id))||
+    !distinct(actions.map(a=>a.slot))||!distinct(actions.map(a=>a.actor_id)))return null;
+  const entrants=actions.filter(a=>a.kind==="switch").map(a=>a.entrant_id);
+  if(!distinct(entrants)||entrants.some(id=>actions.some(a=>a.actor_id===id)))return null;
+  // Public actions already have engine-verified moves/targets. Revalidate only
+  // the emitted shape and normalize set-like arrays and slot/object key order
+  // for identity; do not reconstruct eligibility or compare raw damage maps.
+  const sorted=[...actions].sort((a,b)=>a.slot.localeCompare(b.slot)),keys=[],decisions=[];
+  for(const a of sorted){
+    const enemy=s=>slot(s)&&!s.startsWith(own);
+    let fields,normalized={...a};
+    if(a.kind==="switch"){
+      fields=[...common,"entrant_id"];
+      if(!opaqueId(a.entrant_id)||a.entrant_id===a.actor_id)return null;
+    }else{
+      if(typeof a.move!=="string"||!a.move.length||a.move.length>64||
+         !integer(a.effective_priority,-7,7))return null;
+      if(a.kind==="protect"){
+        fields=[...moveFields,"success_outcomes"];
+        if(a.move!=="Protect"||!Array.isArray(a.success_outcomes)||a.success_outcomes.length<1||
+          a.success_outcomes.length>2||!a.success_outcomes.every(v=>typeof v==="boolean")||
+          !distinct(a.success_outcomes))return null;
+        normalized.success_outcomes=[...a.success_outcomes].sort();
+      }else if(a.kind==="support"){
+        if(["Tailwind","Wide Guard","Quick Guard"].includes(a.move)){
+          fields=[...moveFields,"target_side"];if(a.target_side!==own||a.effective_priority!==(a.move==="Tailwind"?0:3))return null;
+        }else if(a.move==="Helping Hand"||a.move==="Scary Face"){
+          fields=[...moveFields,"target_slot"];
+          if(!slot(a.target_slot)||a.target_slot===a.slot||a.effective_priority!==(a.move==="Helping Hand"?5:0)||
+            (a.move==="Helping Hand"? !a.target_slot.startsWith(own): !enemy(a.target_slot)))return null;
+        }else return null;
+      }else if(a.kind==="attack"){
+        const isSpread=spreadNames.has(a.move);
+        if(!isSpread&&!directNames.has(a.move)&&!neutralNames.has(a.move)||neutralNames.has(a.move)&&a.effective_priority!==0)return null;
+        if(isSpread){
+          fields=[...moveFields,"target_slots"];
+          if(!Array.isArray(a.target_slots)||a.target_slots.length<1||a.target_slots.length>2||
+            !a.target_slots.every(enemy)||!distinct(a.target_slots))return null;
+          normalized.target_slots=[...a.target_slots].sort();
+          if(a.move==="Icy Wind"){
+            fields.push("conditional_speed_drop_on_positive_hit");
+            if(a.conditional_speed_drop_on_positive_hit!==1||a.effective_priority!==0)return null;
+          }
+        }else{
+          fields=[...moveFields,"target_slot"];if(!enemy(a.target_slot))return null;
+          if(a.move==="Fake Out"){
+            fields.push("conditional_flinch","entry_scope");
+            if(a.conditional_flinch!==true||a.effective_priority!==3||!["opening","recorded replacement"].includes(a.entry_scope))return null;
+          }else if(a.move==="Feint"){
+            fields.push("conditional_protection_break");if(a.conditional_protection_break!==true||a.effective_priority!==2)return null;
+          }
+        }
+      }else return null;
+    }
+    if(!exactKeys(a,fields))return null;
+    const canonical=fields.slice().sort();
+    keys.push(JSON.stringify(Object.fromEntries(canonical.map(k=>[k,normalized[k]]))));
+    // Two identical action selections with different branch assumptions or
+    // priorities are not two decisions. Exact alignment still includes those
+    // assumptions for opposing response identity.
+    const decisionFields=canonical.filter(k=>[...common,"move","target_slot","target_slots","target_side","entrant_id"].includes(k));
+    decisions.push(JSON.stringify(Object.fromEntries(decisionFields.map(k=>[k,normalized[k]]))));
+  }
+  return {exact:JSON.stringify(keys),decision:JSON.stringify(decisions),board:JSON.stringify(sorted.map(a=>[a.slot,a.actor_id]))};
+}
+function uniqueProfiles(rows,own,idField,actionsField){
+  const ids=new Map(),profiles=new Map(),records=[];
+  for(const row of rows){
+    if(!object(row)||!opaqueId(row[idField]))continue;
+    const id=row[idField],key=profileKey(row[actionsField],own);
+    ids.set(id,(ids.get(id)||0)+1);
+    if(key!==null)profiles.set(key.decision,(profiles.get(key.decision)||0)+1);
+    records.push({row,id,key});
+  }
+  return records.filter(r=>r.key!==null&&ids.get(r.id)===1&&profiles.get(r.key.decision)===1);
+}
+function compareBounds(first,second,limit){
+  const valid=r=>object(r)&&exactKeys(r,["min","max"])&&integer(r.min,-limit,limit)&&integer(r.max,r.min,limit);
+  if(!valid(first)||!valid(second))return {relation:"unavailable"};
+  if(first.min>second.max)return {relation:"first_strictly_higher",minimum_gap:first.min-second.max};
+  if(second.min>first.max)return {relation:"second_strictly_higher",minimum_gap:second.min-first.max};
+  return {relation:"overlap_or_touch"};
+}
+function sameResponseComparisons(choices,perspective){
+  if(!side(perspective)||!Array.isArray(choices)||choices.length<2||choices.length>MAX.choices||
+    choices.some(c=>!object(c)||!Array.isArray(c.responses)||c.responses.length>MAX.choices)||
+    choices.reduce((n,c)=>n+c.responses.length,0)>MAX.profiles)return [];
+  const other=perspective==="p1"?"p2":"p1";
+  const own=uniqueProfiles(choices,perspective,"choice_id","your_actions")
+    .map(p=>({...p,responses:uniqueProfiles(p.row.responses,other,"opponent_choice_id","opponent_actions")}));
+  // A row set describes one starting board. A switch changes the hypothetical
+  // entrant, not the identity of the actor making that supplied choice.
+  const ownBoards=choices.map(c=>profileKey(c.your_actions,perspective)).filter(Boolean).map(k=>k.board);
+  const oppBoards=choices.flatMap(c=>c.responses.map(r=>profileKey(r?.opponent_actions,other))).filter(Boolean).map(k=>k.board);
+  if(new Set(ownBoards).size!==1||new Set(oppBoards).size!==1)return [];
+  const startingBoard=[...JSON.parse(ownBoards[0]),...JSON.parse(oppBoards[0])];
+  const slots=new Set(startingBoard.map(([slot])=>slot)),activeIds=new Set(startingBoard.map(([,id])=>id));
+  if(slots.size!==startingBoard.length||activeIds.size!==startingBoard.length)return [];
+  // Closed public-action shape alone cannot establish that a target slot is
+  // occupied. Check the one common starting board, not hypothetical entrants.
+  const validTargets=(actions,own)=>actions.every(a=>{
+    if(a.kind==="switch")return !activeIds.has(a.entrant_id);
+    if(Object.hasOwn(a,"target_slot"))return slots.has(a.target_slot);
+    if(Object.hasOwn(a,"target_slots")){
+      const enemy=[...slots].filter(s=>!s.startsWith(own));
+      return a.target_slots.length===enemy.length&&a.target_slots.every(s=>enemy.includes(s));
+    }
+    return true;
+  });
+  if(choices.some(c=>profileKey(c.your_actions,perspective)&&!validTargets(c.your_actions,perspective)||
+    c.responses.some(r=>profileKey(r?.opponent_actions,other)&&!validTargets(r.opponent_actions,other))))return [];
+  const rows=[];
+  for(let i=0;i<own.length;i++)for(let j=i+1;j<own.length;j++){
+    const first=own[i],second=own[j],right=new Map(second.responses.map(r=>[r.id,r]));
+    for(const l of first.responses){
+      const r=right.get(l.id);if(!r||r.key.exact!==l.key.exact)continue;
+      rows.push({first_choice_id:first.id,second_choice_id:second.id,opponent_choice_id:l.id,
+        hp_exchange:compareBounds(l.row.hp_exchange,r.row.hp_exchange,MAX.hp),
+        ko_exchange:compareBounds(l.row.ko_exchange,r.row.ko_exchange,MAX.ko)});
+    }
+  }
+  return rows;
+}
+return {profileKey,sameResponseComparisons,directNames,neutralNames,spreadNames};
+})();
+// END comparison annotation contract.
+
 function jointCoachExample(joint,own,t){
   if(!joint?.available||!supportedJointMode(joint.mode))return null;
   const roster=Array.isArray(joint.roster)?joint.roster:[], other=own==="p1"?"p2":"p1";
@@ -627,15 +773,63 @@ function jointCoachExample(joint,own,t){
     (actions.some(a=>a?.kind==="attack"&&a.conditional_speed_drop_on_positive_hit===1)?
     " Conditional Icy Wind lowers each surviving hit recipient’s Speed by one stage (minimum -6); protected, missed or zero-damage recipients do not drop. Remaining order may change; execution and hit outcomes are not weighted.":"");
   const choices=(joint.choices||[]).map(c=>({choice:c,own:profile(c?.your_actions,own)})).filter(c=>c.own);
+  // Annotate only the already selected report-order pair and aligned response.
+  // Recheck the additive server evidence against the actual displayed bounds;
+  // old payloads or malformed/stale evidence retain the original raw display.
+  function separationScope(first,second,left,right){
+    const rows=joint.same_response_comparisons,firstId=first.choice.choice_id,secondId=second.choice.choice_id;
+    const id=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,48}$/.test(v);
+    if(joint.perspective!==own||!Array.isArray(rows)||rows.length>480||!id(firstId)||!id(secondId)||
+      firstId===secondId||choices.filter(c=>c.choice.choice_id===firstId).length!==1||
+      choices.filter(c=>c.choice.choice_id===secondId).length!==1)return "";
+    const aligned=rows.filter(r=>r?.opponent_choice_id===left.opponent_choice_id&&
+      (r.first_choice_id===firstId&&r.second_choice_id===secondId||r.first_choice_id===secondId&&r.second_choice_id===firstId));
+    if(aligned.length!==1)return "";
+    const row=aligned[0],rowKeys=["first_choice_id","second_choice_id","opponent_choice_id","hp_exchange","ko_exchange"];
+    if(!row||typeof row!=="object"||Array.isArray(row)||Object.keys(row).length!==rowKeys.length||
+       !rowKeys.every(k=>Object.hasOwn(row,k)))return "";
+    const reversed=row.first_choice_id!==firstId;
+    // Revalidate exact emitted public-action profiles and semantic uniqueness
+    // across raw choices, not only the displayable pair. Stored row orientation
+    // is always report order even when a recorded anchor reverses display.
+    const expected=intervalComparisonContract.sameResponseComparisons(joint.choices,own).filter(r=>
+      r.opponent_choice_id===left.opponent_choice_id&&
+      (r.first_choice_id===firstId&&r.second_choice_id===secondId||r.first_choice_id===secondId&&r.second_choice_id===firstId));
+    if(expected.length!==1||row.first_choice_id!==expected[0].first_choice_id||row.second_choice_id!==expected[0].second_choice_id)return "";
+    const exactMetric=(reported,computed)=>reported!==null&&typeof reported==="object"&&!Array.isArray(reported)&&
+      Object.keys(reported).length===Object.keys(computed).length&&
+      Object.keys(computed).every(k=>Object.hasOwn(reported,k)&&reported[k]===computed[k]);
+    if(!["hp_exchange","ko_exchange"].every(k=>exactMetric(row[k],expected[0][k])))return "";
+    function metric(key,label,unit,limit){
+      const l=left[key],r=right[key],item=row[key];
+      const valid=x=>x!==null&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).length===2&&
+        Object.hasOwn(x,"min")&&Object.hasOwn(x,"max")&&Number.isSafeInteger(x.min)&&Number.isSafeInteger(x.max)&&x.min>=-limit&&x.max<=limit&&x.min<=x.max;
+      if(!valid(l)||!valid(r)||!item||typeof item!=="object"||Array.isArray(item))return null;
+      const firstHigher=l.min>r.max,secondHigher=r.min>l.max;
+      const relation=firstHigher?(reversed?"second_strictly_higher":"first_strictly_higher"):
+        secondHigher?(reversed?"first_strictly_higher":"second_strictly_higher"):"overlap_or_touch";
+      if(item.relation!==relation)return null;
+      if(!firstHigher&&!secondHigher)return Object.keys(item).length===1?label+" ranges overlap or touch; no strict ordering":null;
+      const gap=firstHigher?l.min-r.max:r.min-l.max;
+      if(Object.keys(item).length!==2||item.minimum_gap!==gap)return null;
+      return (firstHigher?"First":"Second")+" pair’s "+label+" range lies entirely higher (minimum separation "+gap+" "+unit+")";
+    }
+    const hp=metric("hp_exchange","net HP exchange","HP",6000),ko=metric("ko_exchange","net KO exchange","Pokémon",6);
+    return hp&&ko?" Same response only: "+hp+"; "+ko+". This is interval separation, not a paired-outcome difference or a move grade.":"";
+  }
   function findComparison(pairs){
     let comparison=null;
     for(const [first,second] of pairs){
       const differences=first.own.labels.filter((label,n)=>label!==second.own.labels[n]).length;
       if(!differences||comparison&&differences>=comparison.differences)continue;
-      for(const left of first.choice.responses||[]){
-        if(typeof left?.opponent_choice_id!=="string"||!left.opponent_choice_id||!validExchange(left.hp_exchange)||!validExchange(left.ko_exchange))continue;
+      const firstResponses=Array.isArray(first.choice.responses)?first.choice.responses:[];
+      const secondResponses=Array.isArray(second.choice.responses)?second.choice.responses:[];
+      for(const left of firstResponses){
+        if(typeof left?.opponent_choice_id!=="string"||!left.opponent_choice_id||!validExchange(left.hp_exchange)||!validExchange(left.ko_exchange)||
+           firstResponses.filter(r=>r?.opponent_choice_id===left.opponent_choice_id).length!==1||
+           secondResponses.filter(r=>r?.opponent_choice_id===left.opponent_choice_id).length!==1)continue;
         const opponent=profile(left.opponent_actions,other);if(!opponent)continue;
-        const right=(second.choice.responses||[]).find(r=>{
+        const right=secondResponses.find(r=>{
           if(r?.opponent_choice_id!==left.opponent_choice_id||!validExchange(r.hp_exchange)||!validExchange(r.ko_exchange))return false;
           const candidate=profile(r.opponent_actions,other);
           return candidate&&candidate.keys.every((key,n)=>key===opponent.keys[n]);
@@ -656,7 +850,7 @@ function jointCoachExample(joint,own,t){
       contrast:[{label:first.own.labels.join(" + ")+(anchored?" (recorded move/target slots)":""),text:metrics(left)},
         {label:second.own.labels.join(" + ")+(anchored?" (included alternative)":""),text:metrics(right)}],
       scope:(anchored?"Two recorded moves and explicit target slots match one included pre-turn pair on unchanged slot identities. Both envelopes are hypothetical, not the actual replay outcome. ":"")+
-        "One included opposing response, under "+assumptions+". "+(anchored?"Alternative":"Pairs")+" selected in report order, preferring a one-slot change, not by outcomes. Net = opposing loss minus your loss. Envelopes are not probabilities, a ranking, or a prediction of the opponent's choice."+paralysisScope([...first.own.actions,...second.own.actions,...opponent.actions])+tailwindScope([...first.own.actions,...second.own.actions,...opponent.actions]),
+        "One included opposing response, under "+assumptions+". "+(anchored?"Alternative":"Pairs")+" selected in report order, preferring a one-slot change, not by outcomes. Net = opposing loss minus your loss. Envelopes are not probabilities, a ranking, or a prediction of the opponent's choice."+separationScope(first,second,left,right)+paralysisScope([...first.own.actions,...second.own.actions,...opponent.actions])+tailwindScope([...first.own.actions,...second.own.actions,...opponent.actions]),
       question:"What changes when comparing these two pairs against the same opposing response? Consider other included responses and unresolved legal choices before judging the turn.",target:"joint-panel"};
   }
   const first=choices[0];if(!first)return null;

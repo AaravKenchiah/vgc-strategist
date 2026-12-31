@@ -108,3 +108,54 @@ successful activation to reorder remaining same-priority moves, while
 interruption branches leave speed unchanged. See [[Joint Action Scenarios]].
 No duration, actual activation odds, Prankster/Gale Wings alternative,
 imported-build dynamic interaction or inferred legal choice is supplied.
+
+## Same-response interval separation (conditional evidence only)
+
+The paired engine now emits an additive `same_response_comparisons` array
+derived from its existing discrete-outcome HP/KO exchange envelopes, without
+running additional simulations. Each row identifies two distinct included
+own-action profiles and one identical, uniquely named supplied opponent
+response **within the same scenario and perspective**. Opponent profile
+identity requires the exact canonical public action metadata (including
+target, priority, entry/speed-effect and Protect outcome assumptions);
+slot order, object-key order and set-like spread-target/Protect-outcome
+order are normalized. Duplicate action selections with different IDs or
+branch metadata, ambiguous duplicate response IDs, malformed profiles and
+nonaligned opposing actions are omitted rather than compared. Different
+starting slot/actor identities across own or opposing response profiles
+refuse the comparison row set rather than compare different boards. Every
+target must be a currently occupied slot; opponent spread targets must
+cover exactly the starting opposing active slots, and a switch entrant
+may not alias an active actor. These are structural checks, not legal-action
+inference. No
+cross-response extrema, cross-model comparison or random-draw pairing is used.
+
+Raw net HP exchange and raw net KO exchange remain separate. Both are
+opposing loss minus own loss. For each metric, only strict interval
+separation is classified: if the first interval's lower endpoint is above
+the second's upper endpoint, its range is entirely higher, with the
+positive `minimum_gap`; the reverse direction is analogous. Equal, touching
+and overlapping envelopes are labeled `overlap_or_touch`, without asserting
+equal outcomes or a directional result. Missing, reversed, noninteger or
+out-of-bound ranges are `unavailable`. These are endpoint comparisons,
+not matched-randomness differences or outcome probabilities. More HP
+exchange does not necessarily imply better position; conflicting HP/KO
+directions are never combined into a score.
+
+The maximum is 480 rows for the explicit-engine limit of 16 choices and
+64 supplied joint profiles (normally at most 24 rows in the replay sample
+of four choices per side). The existing report-order coaching pair selection
+stays unchanged; only its already aligned response receives an interval
+explanation if the row matches the displayed endpoints and perspective.
+The browser independently validates exact closed public-action shapes,
+semantic uniqueness across raw choices and response sets, starting identities,
+and the row’s exact closed fields and original report-order orientation before remapping to a
+recorded-anchor display. Older payloads, missing rows, or stale evidence
+retain the original raw envelope display. Closed public-action contracts in the Node post-processor, Python audit and
+browser annotation are parity-tested against every currently pinned admitted
+move and malformed metadata. New supported mechanics must update these
+contract tests and the two closed mirror catalogs before they can be annotated.
+This is not a best-move recommendation, legality
+reconstruction, causal mistake label or win-rate estimate. The synthetic
+tests establish the contract only; no historical/holdout or decision-accuracy
+claim follows.

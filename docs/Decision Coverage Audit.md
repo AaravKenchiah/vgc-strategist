@@ -543,3 +543,39 @@ branches. A full-HP fabricated board exceeds the conservative budget; the
 constrained synthetic acceptance case uses low HP, not a claim that ordinary
 battles now all support Icy Wind. No historical/prospective data, measured
 historical coverage gain, or model-performance claim.
+
+## Same-response comparison aggregate (synthetic only)
+
+For available neutral joint scenarios, the optional
+`same_response_comparisons` field is validated against the referenced
+unique own choices, canonical identical opposing response actions,
+and the original raw HP/KO endpoints. Validation checks the exact closed
+public-action fields, canonical move name, priority, target/entry/Protect
+metadata, opaque identity, unique semantic scopes, one starting
+slot/actor board within the result, occupied target slots and complete
+opposing spread targeting. Its contract is parity-tested against
+the actual pinned Node validator (tests only; no runtime JS invocation).
+Validation independently checks
+the direction and positive separation gap, and fails closed for malformed
+or duplicate scope. Legacy results with the field absent continue to count
+as before. The audit does not echo choice or opponent response IDs.
+
+- `joint_same_response_comparison_turns`: integrated physical turns with at
+  least one unambiguous included comparison row (denominator:
+  `integrated_turns`).
+- `joint_same_response_comparison_rows`: total included own-pair × shared
+  response rows. They are not unique legal choices or independent samples.
+- `joint_same_response_hp_exchange:strict_separation`,
+  `joint_same_response_hp_exchange:overlap_or_touch` and
+  `joint_same_response_hp_exchange:unavailable` count the three closed
+  HP interval categories across those rows.
+- `joint_same_response_ko_exchange:strict_separation`,
+  `joint_same_response_ko_exchange:overlap_or_touch` and
+  `joint_same_response_ko_exchange:unavailable` do the same independently
+  for KO exchange. First/second directions are intentionally not aggregated;
+  report order is not an action ranking.
+
+Synthetic actual HTTP uploads for both perspectives and a raw-prefix audit
+verify the new rows are response-specific, bounded and unchanged by current
+and later replay actions/winner. No historical or prospective data was
+accessed, and no historical coverage or decision-performance change measured.
