@@ -37,7 +37,7 @@ const GRAVITY_ACCURATE=new Set(["hydropump","highhorsepower","stoneedge","playro
 // targets Defense rather than Sp. Def; Weather Ball uses fixed weather.
 // Remain neutral-only until imported/
 // static build effects and separate sensitivity are explicitly verified.
-const NEUTRAL_DIRECT=new Set(["bodypress","foulplay","psyshock","weatherball"]);
+const NEUTRAL_DIRECT=new Set(["bodypress","foulplay","psyshock","weatherball","freezedry"]);
 // Only published Champions ordinary weather: no Hail/Heavy Rain/Strong
 // Winds fallback and no item/ability suppression in this neutral scenario.
 const WEATHER_BALL_TYPES=Object.freeze({SunnyDay:"Fire",RainDance:"Water",Sandstorm:"Rock",Snowscape:"Ice"});
@@ -50,7 +50,8 @@ function verifiedNeutralDirect(move){
     (move.category==="Physical"&&(move.id==="bodypress"&&move.basePower===80&&move.type==="Fighting"&&move.overrideOffensiveStat==="def"||
      move.id==="foulplay"&&move.basePower===95&&move.type==="Dark"&&move.overrideOffensivePokemon==="target")||
      move.category==="Special"&&(move.id==="psyshock"&&move.basePower===80&&move.type==="Psychic"&&move.overrideDefensiveStat==="def"||
-     move.id==="weatherball"&&move.basePower===50&&move.type==="Normal"&&move.flags?.bullet===1));
+     move.id==="weatherball"&&move.basePower===50&&move.type==="Normal"&&move.flags?.bullet===1||
+     move.id==="freezedry"&&move.basePower===70&&move.type==="Ice"&&(move.secondaries==null||move.secondaries===false)&&move.target==null));
 }
 const JOINT_DIRECT=new Set([...DIRECT,...FIXED,...NO_SECONDARY]);
 module.exports={JOINT_DIRECT,NEUTRAL_DIRECT,verifiedNeutralDirect,neutralWeatherBall,JOINT_SPREAD,NEUTRAL_SPEED_SPREAD,verifiedNeutralSpeedSpread,NO_SECONDARY,SPREAD_NO_SECONDARY,MISS,SPREAD_MISS,RAIN_ACCURATE,GRAVITY_ACCURATE};

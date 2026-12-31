@@ -1021,3 +1021,56 @@ test("Icy Wind is withheld from mixed builds and standalone direct sensitivity",
   const sensitivity=buildOpponentSensitivity(t,e,"p1",imported);assert.equal(sensitivity.available,true,sensitivity.reason);
   assert.ok(sensitivity.comparisons.every(c=>c.move!=="Icy Wind"));
 });
+
+test("Freeze-Dry neutral direct scenario retains special Water matchup and ordinary no-freeze damage",()=>{
+  const t=base();
+  t.start={p1a:mon("Ninetales-Alola"),p2a:mon("Pelipper")};
+  const e=evidence([actor("p1a","Ninetales-Alola",[attack("Freeze-Dry","p2a"),protect("p1a")]),
+    actor("p2a","Pelipper",[protect("p2a")])]);
+  const r=buildReplayJoint(t,e,"p1");
+  assert.equal(r.available,true,r.reason);
+  const row=r.choices.find(c=>c.your_actions[0].move==="Freeze-Dry").responses[0].resolved_attacks[0];
+  const expected=[false,true].flatMap(isCrit=>calculate(gen,neutral("Ninetales-Alola"),neutral("Pelipper"),
+    new Move(gen,"Freeze-Dry",{isCrit}),new Field({gameType:"Doubles"})).damage);
+  assert.deepEqual(row.damage_outcomes,[...new Set(expected)].sort((a,b)=>a-b));
+  assert.ok(row.damage_outcomes.every(n=>n>0));
+});
+
+test("Freeze-Dry Water exception combines dual typing and recipient-specific Helping Hand/switch damage",()=>{
+  const {getMoveEffectiveness}=require("@smogon/calc/dist/mechanics/util");
+  const md=new Move(gen,"Freeze-Dry");
+  assert.equal(md.bp,70);assert.equal(md.category,"Special");assert.equal(md.priority,0);assert.ok(!md.secondaries);
+  for(const [type,value] of [["Water",2],["Flying",2],["Ground",2],["Dragon",2],["Ice",.5],["Fire",.5],["Steel",.5],["Fairy",1]])
+    assert.equal(getMoveEffectiveness(gen,md,type,false,false,false),value);
+  for(const species of ["Milotic","Pelipper","Garchomp","Arcanine"]){
+    const t=base();t.start={p1a:mon("Ninetales-Alola"),p2a:mon(species)};
+    const e=evidence([actor("p1a","Ninetales-Alola",[attack("Freeze-Dry","p2a"),protect("p1a")]),actor("p2a",species,[protect("p2a")])]);
+    const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+    const actual=r.choices.find(c=>c.your_actions[0].move==="Freeze-Dry").responses[0].resolved_attacks[0].damage_outcomes;
+    const expected=[false,true].flatMap(isCrit=>calculate(gen,neutral("Ninetales-Alola"),neutral(species),new Move(gen,"Freeze-Dry",{isCrit}),new Field({gameType:"Doubles"})).damage);
+    assert.deepEqual(actual,[...new Set(expected)].sort((a,b)=>a-b));
+  }
+  const t=base();t.start={p1a:mon("Ninetales-Alola"),p1b:mon("Indeedee"),p2a:mon("Garchomp")};
+  const helper={kind:"support",move:"Helping Hand",target_slot:"p1a",source:"team sheet",status:"conditional"};
+  const defender=actor("p2a","Garchomp",[protect("p2a"),{kind:"switch",entrant_species:"Pelipper",source:"earlier observed reserve",status:"conditional"}]);
+  defender.reserve_evidence=[{species:"Pelipper",hp_fraction:1,last_seen_turn:1,switched_out_turn:1,last_known_status:null,source:"earlier observed reserve"}];
+  const e=evidence([actor("p1a","Ninetales-Alola",[attack("Freeze-Dry","p2a")]),actor("p1b","Indeedee",[helper,protect("p1b")]),defender]);
+  const r=buildReplayJoint(t,e,"p1");assert.equal(r.available,true,r.reason);
+  const pair=r.choices.find(c=>c.your_actions.some(a=>a.move==="Helping Hand"));
+  const sw=pair.responses.find(q=>q.opponent_actions[0].kind==="switch");
+  const row=sw.resolved_attacks.find(a=>a.slot==="p1a");
+  const expected=[...new Set([false,true].flatMap(isCrit=>calculate(gen,neutral("Ninetales-Alola"),neutral("Pelipper"),new Move(gen,"Freeze-Dry",{isCrit}),new Field({gameType:"Doubles",attackerSide:{isHelpingHand:true}})).damage))].sort((a,b)=>a-b);
+  assert.deepEqual(row.damage_outcomes_with_helping_hand,expected);
+  assert.equal(row.recipient_id,sw.active_slots.find(a=>a.slot==="p2a").recipient_id);
+});
+
+test("available mixed and standalone sensitivity comparisons omit Freeze-Dry",()=>{
+  const t=base();t.start={p1a:mon("Ninetales-Alola"),p2a:mon("Milotic")};t.start_context.weather="Snowscape";
+  const e=evidence([actor("p1a","Ninetales-Alola",[attack("Freeze-Dry","p2a"),attack("Moonblast","p2a"),protect("p1a")]),actor("p2a","Milotic",[protect("p2a")])]);
+  const imported=new Map([["ninetalesalola",{species:"Ninetales-Alola",level:50,nature:"Timid",sp:{hp:2,atk:0,def:0,spa:32,spd:0,spe:32},item:"",ability:"Snow Warning"}]]);
+  const neutralResult=buildReplayJoint(t,e,"p1");assert.equal(neutralResult.available,true,neutralResult.reason);
+  const m=buildReplayJoint(t,e,"p1",{mixed:true,imported});assert.equal(m.available,true,m.reason);
+  assert.ok(m.choices.every(c=>c.your_actions[0].move!=="Freeze-Dry"));
+  const s=require("./opponent_sensitivity.cjs").buildOpponentSensitivity(t,e,"p1",imported);
+  assert.ok(s.comparisons.length);assert.ok(s.comparisons.every(c=>c.move!=="Freeze-Dry"));
+});

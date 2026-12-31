@@ -145,6 +145,7 @@ TRACKED_CAPABILITIES = {
     ("attack", "Foul Play"): "foul_play",
     ("attack", "Psyshock"): "psyshock",
     ("attack", "Weather Ball"): "weather_ball",
+    ("attack", "Freeze-Dry"): "freeze_dry",
     ("support", "Tailwind"): "tailwind",
     ("support", "Scary Face"): "scary_face",
     ("attack", "Icy Wind"): "icy_wind",
@@ -160,7 +161,7 @@ TRACKED_ACTION_KEYS = {**TRACKED_CAPABILITIES,
 TRACKED_MOVE_NAMES = {name: label for (_, name), label in TRACKED_ACTION_KEYS.items()}
 NEUTRAL_METADATA_REASONS = {
     ("Neutral " + name + " requires the pinned move metadata and ordinary priority.").casefold()
-    for name in ("Body Press", "bodypress", "Foul Play", "foulplay", "Psyshock", "Weather Ball", "weatherball")
+    for name in ("Body Press", "bodypress", "Foul Play", "foulplay", "Psyshock", "Weather Ball", "weatherball", "Freeze-Dry", "freezedry")
 }
 
 
@@ -245,7 +246,7 @@ def decision_rows(value):
 COMPARISON_DIRECT_MOVES = frozenset({
     "Aerial Ace","Aqua Jet","Aura Sphere","Bullet Punch","Dark Pulse","Dragon Claw","Dragon Pulse","Earth Power","Energy Ball","Extreme Speed","Fake Out","Feint","Fire Punch","Flamethrower","Flash Cannon","Focus Blast","Grassy Glide","High Horsepower","Hurricane","Hydro Pump","Ice Beam","Ice Punch","Ice Shard","Iron Head","Kowtow Cleave","Liquidation","Mach Punch","Moonblast","Play Rough","Poison Jab","Power Gem","Psychic","Quick Attack","Sacred Sword","Scald","Shadow Ball","Shadow Sneak","Sludge Bomb","Smart Strike","Stone Edge","Thunder","Thunder Punch","Thunderbolt","Vacuum Wave"
 })
-COMPARISON_NEUTRAL_MOVES = frozenset({"Body Press","Foul Play","Psyshock","Weather Ball"})
+COMPARISON_NEUTRAL_MOVES = frozenset({"Body Press","Foul Play","Psyshock","Weather Ball","Freeze-Dry"})
 COMPARISON_SPREAD_MOVES = frozenset({"Air Cutter","Blizzard","Dazzling Gleam","Heat Wave","Hyper Voice","Icy Wind","Muddy Water","Rock Slide"})
 
 

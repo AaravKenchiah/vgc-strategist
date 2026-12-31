@@ -579,3 +579,30 @@ Synthetic actual HTTP uploads for both perspectives and a raw-prefix audit
 verify the new rows are response-specific, bounded and unchanged by current
 and later replay actions/winner. No historical or prospective data was
 accessed, and no historical coverage or decision-performance change measured.
+
+## Neutral Freeze-Dry (synthetic only)
+
+[Champions Freeze-Dry](https://www.smogon.com/dex/champions/moves/freeze-dry/)
+is a 70 BP Special Ice move, 100% accurate at base priority 0, with a
+super-effective interaction against Water typing instead of the ordinary
+Ice resistance. The other defensive type combines normally. The Champions
+catalog does not list the earlier-generation freeze secondary; pinned
+Champions move metadata confirms no secondary and the calculator has a
+specific Water effectiveness rule. We admit only the matching neutral
+direct move with known pre-turn action evidence and otherwise supported
+context, including zero accuracy/evasion stages. Recipient-specific
+normal/critical and Helping Hand rolls use the pinned calculator, including
+a hypothetical earlier-observed switch recipient. Protect and existing
+supported turn-order rules remain unchanged. No new status or later-turn
+effects, imported-build paired comparisons or standalone sensitivity are
+simulated for Freeze-Dry. A generic base-type matchup display is not the
+move-specific damage multiplier.
+
+Closed label `freeze_dry` counts conditional, withheld/blocked and selected
+profile inclusion per integrated physical turn, using existing audit
+denominators. The three comparison contracts recognize the neutral move
+and their existing parity checks run against the pinned catalog. A synthetic
+actual HTTP upload exercises Water versus Fire targets and confirms one
+offered/included physical turn with no raw-prefix mismatch; synthetic tests
+check metadata refusal, dual typing, critical ranges, switch routing and
+Helping Hand. No historical/holdout coverage or accuracy measurement was made.

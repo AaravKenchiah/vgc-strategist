@@ -95,3 +95,14 @@ test("neutral metadata and damage use Gen 0 and preserve conditional Levitate, w
   assert.deepEqual(noImport.boards[0].types,["Dragon","Psychic"]);
   assert.equal(noImport.boards[0].imported_set,undefined);
 });
+
+test("Freeze-Dry neutral eligibility requires verified Champions metadata without freeze secondary",()=>{
+  const {verifiedNeutralDirect,NEUTRAL_DIRECT,JOINT_DIRECT}=require("./replay_moves.cjs");
+  const md=gen.moves.get("freezedry");
+  assert.equal(md.category,"Special");assert.equal(md.type,"Ice");assert.equal(md.basePower,70);assert.equal(md.priority??0,0);
+  assert.equal(md.secondaries,undefined);
+  assert.ok(NEUTRAL_DIRECT.has("freezedry"));assert.ok(!JOINT_DIRECT.has("freezedry"));
+  assert.equal(verifiedNeutralDirect(md),true);
+  for(const changed of [{secondaries:true},{secondaries:{}},{type:"Water"},{category:"Physical"},{basePower:90},{priority:1},{target:"allAdjacentFoes"}])
+    assert.equal(verifiedNeutralDirect({...md,...changed}),false);
+});

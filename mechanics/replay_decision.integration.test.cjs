@@ -335,3 +335,20 @@ test("known Flower Veil withholds Grass Speed drops, including possible earlier-
   assert.equal(candidate(reserve,"Scary Face","p2a").status,"conditional");
   assert.equal(reserve.joint_scenarios.enumeration.icy_wind_included,undefined);
 });
+
+test("Freeze-Dry enters from earlier move evidence only and preserves independent sensitivity boundary",()=>{
+  const board={p1a:mon("Ninetales-Alola","Snow Warning"),p2a:mon("Pelipper","Drizzle")};
+  const known={p1:[{species:"Ninetales-Alola",moves:["Protect"]}],p2:[{species:"Pelipper",moves:["Protect"]}]};
+  const turn=(n,events=[])=>({turn:n,start:board,start_context:context,events});
+  const earlier=turn(1,[move("p1a","Ninetales-Alola","Freeze-Dry","p2a")]);
+  const prefix=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2)]});
+  const suffix=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,[move("p2a","Pelipper","Hydro Pump","p1a")]),turn(3)]});
+  assert.ok(!prefix[0].action_evidence.actors[0].actions.some(a=>a.move==="Freeze-Dry"));
+  const action=prefix[1].action_evidence.actors[0].actions.find(a=>a.move==="Freeze-Dry");
+  assert.equal(action.status,"conditional");assert.equal(action.source,"earlier observed");
+  assert.ok(action.reasons.some(x=>x.includes("No freeze secondary")));
+  assert.equal(prefix[1].joint_scenarios.available,true,prefix[1].joint_scenarios.reason);
+  assert.ok(prefix[1].opponent_build_sensitivity.comparisons.every(c=>c.move!=="Freeze-Dry"));
+  for(const key of ["action_evidence","joint_scenarios","opponent_build_sensitivity"])assert.deepEqual(prefix[1][key],suffix[1][key]);
+  assert.ok(prefix[1].choices[0].options.find(o=>o.name==="Freeze-Dry").targets.every(a=>a.damage===null));
+});
