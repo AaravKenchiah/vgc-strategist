@@ -181,12 +181,18 @@ candidate. Electroweb additionally withholds known Lightning Rod, Motor
 Drive, Volt Absorb or Electromorphosis on a current opposing target **or a
 known eligible previously observed reserve**, because those abilities change
 Electric immunity, redirection, healing, Speed or Charge and a switch can
-bring that reserve onto the evaluated board. Uncertain ability reports are
-withheld. Publicly unknown abilities are treated as absent under the neutral
-no-item/no-ability assumption; that is not confirmed absence or reconstructed
-legality. Wind Rider and Wind Power are not applied, because Electroweb is
-not a wind move. Zero damage from immunity, miss or protection does not drop
-Speed. Imported-build pairs and standalone opponent sensitivity remain
-excluded. Snarl remains unsupported because a guaranteed Sp. Atk drop would
-change later damage. This is not reconstructed move legality, a ranking or a
+bring that reserve onto the evaluated board. Reserve ability evidence is
+bound to the opposing side and stable species identity. Earlier mid-turn
+`|-ability|` reveals on that identity are retained in the mechanics-only
+prefix after a later switch-out. An observed ability reveal whose value or
+identity cannot be recovered, an explicit `-endability`, or a later form
+change is treated as unresolved and withheld. Allied abilities are never
+copied across sides. Uncertain ability reports are withheld. Publicly unknown
+abilities are treated as absent under the neutral no-item/no-ability
+assumption; that is not confirmed absence or reconstructed legality. Wind
+Rider and Wind Power are not applied, because Electroweb is not a wind move.
+Zero damage from immunity, miss or protection does not drop Speed.
+Imported-build pairs and standalone opponent sensitivity remain excluded.
+Snarl remains unsupported because a guaranteed Sp. Atk drop would change
+later damage. This is not reconstructed move legality, a ranking or a
 probability.

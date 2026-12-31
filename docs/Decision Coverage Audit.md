@@ -620,7 +620,11 @@ Competitive withholding, mixed-build and sensitivity exclusion, and
 raw-prefix equality. A synthetic producer regression also withholds
 Electroweb when a previously observed Lightning Rod, Motor Drive, Volt
 Absorb or Electromorphosis reserve can switch in, while a publicly unknown
-ability remains a neutral conditional scenario. Separate Node tests compare
-pinned rolls, including Ground-type zero-damage immunity. Snarl remains
-outside the allowlist. Historical/private checkpoints were not accessed;
-historical paired coverage was not remeasured.
+ability remains a neutral conditional scenario. Mirror-board tests keep
+allied Lightning Rod from contaminating an opposing Static Raichu reserve.
+An actual parser replay that reveals Lightning Rod mid-turn and then Volt
+Switches the Raichu out withholds turn-2 Electroweb against that reserve.
+Separate Node tests compare pinned rolls, including Ground-type zero-damage
+immunity. Snarl remains outside the allowlist. Historical/private
+checkpoints were not accessed; historical paired coverage was not
+remeasured.

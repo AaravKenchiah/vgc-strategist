@@ -127,8 +127,8 @@ legal-action reconstruction and browser/device validation.
 
 **December 30 Electroweb:** Neutral Electroweb is now a Speed-drop spread
 candidate beside Icy Wind. Snarl remains excluded. Known Electric immunities
-on current targets or eligible reserves are withheld; publicly unknown
-abilities stay a neutral assumption. Synthetic tests cover calculator rolls,
-Ground immunity, reserve Lightning Rod withholding, mixed-build exclusion
-and prefix invariance. Historical coverage was not remeasured.
+on current targets or eligible opposing reserves are withheld, including
+mid-turn ability reveals that survive a later switch-out. Allied abilities
+are not copied across sides. Publicly unknown abilities stay a neutral
+assumption. Historical coverage was not remeasured.
 See [[Replay Decision Scenarios]] and [[Decision Coverage Audit]].

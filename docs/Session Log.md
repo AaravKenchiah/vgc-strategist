@@ -764,3 +764,19 @@ updated: 2026-12-25
 - Historical/private data, prospective holdout, private models, credentials
   and paid services were not accessed. Mixed builds and sensitivity remain
   withheld.
+
+## December 30 — Electroweb reserve identity and mid-turn ability reveals
+
+- Reserve ability lookup is now limited to opposing-side slots and stable
+  species identity. A mirror board with allied Lightning Rod Raichu no longer
+  withholds Electroweb against an opposing Static Raichu reserve.
+- Mechanics-only parsing now keeps verified mid-turn ability reveals, with
+  species and ability, on the earlier-turn prefix. After Lightning Rod is
+  revealed and Raichu Volt Switches out, turn-2 Electroweb against that
+  reserve is withheld. Unresolved reveals, `-endability`, and later form
+  changes stay uncertain rather than inferred.
+- Red-before: the mirror case incorrectly withheld Electroweb, and the
+  parser replay still offered conditional Electroweb with 15–36 reserve
+  damage. Green-after: both producer tests pass, including suffix invariance.
+- 321/321 JavaScript tests passed. Mechanics and decision-audit Python tests
+  passed. Historical/private data and prospective holdout were not accessed.

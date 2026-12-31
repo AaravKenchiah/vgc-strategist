@@ -227,12 +227,33 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
       const sheetAbility=gen.abilities.get(id(uniqueMember(sheets,other,species)?.ability))?.name;
       if(sheetAbility)known.add(id(sheetAbility));
       for(const prior of priorTurns){
-        if(!Number.isInteger(prior?.turn)||prior.turn<1||prior.turn>=turn.turn||!prior.start)continue;
-        for(const mon of Object.values(prior.start)){
-          if(id(mon?.species)!==id(species))continue;
-          if(mon.observed?.ability_uncertain)uncertain=true;
-          else if(mon.observed?.ability&&gen.abilities.get(id(mon.observed.ability)))
-            known.add(id(mon.observed.ability));
+        if(!Number.isInteger(prior?.turn)||prior.turn<1||prior.turn>=turn.turn)continue;
+        if(prior.start&&typeof prior.start==="object"){
+          for(const [slot,mon] of Object.entries(prior.start)){
+            if(!validSlot(slot)||!slot.startsWith(other)||id(mon?.species)!==id(species))continue;
+            if(mon.observed?.ability_uncertain)uncertain=true;
+            else if(mon.observed?.ability&&gen.abilities.get(id(mon.observed.ability)))
+              known.add(id(mon.observed.ability));
+          }
+        }
+        if(!Array.isArray(prior.events))continue;
+        for(const event of prior.events){
+          if(event?.kind==="form_change"&&validSlot(event.slot)&&event.slot.startsWith(other)&&
+            id(event.species)===id(species)){known.clear();uncertain=true;continue;}
+          if(event?.kind==="ability_uncertain"){
+            if(event.ability_unresolved===true||validSlot(event.slot)&&event.slot.startsWith(other)&&
+              (!event.species||id(event.species)===id(species))){known.clear();uncertain=true;}
+            continue;
+          }
+          if(event?.kind!=="public_reveal"||event.reveal_type!=="ability")continue;
+          if(event.ability_unresolved===true||!validSlot(event.slot)||!event.slot.startsWith(other)||
+            !event.species||!event.ability){
+            if(!validSlot(event?.slot)||event.slot.startsWith(other))uncertain=true;
+            continue;
+          }
+          if(id(event.species)!==id(species))continue;
+          if(gen.abilities.get(id(event.ability))){known.clear();known.add(id(event.ability));uncertain=false;}
+          else {known.clear();uncertain=true;}
         }
       }
       return {uncertain,known};

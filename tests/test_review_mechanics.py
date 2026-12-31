@@ -671,6 +671,57 @@ class MechanicsTests(unittest.TestCase):
             self.assertGreaterEqual(reserve_counts["tracked_unsupported_turns:electroweb"], 1)
             self.assertEqual(reserve_counts["tracked_joint_included_turns:electroweb"], 0)
             self.assertEqual(reserve_counts["prefix_checks_mismatch"], 0)
+            reveal_second = [("Raichu", "", "voltswitch,protect"), ("Milotic", "marvelscale", "protect"),
+                             ("Gengar", "cursedbody", "shadowball"), ("Scizor", "technician", "bulletpunch"),
+                             ("Dragonite", "innerfocus", "dragonclaw"), ("Umbreon", "synchronize", "foulplay")]
+            reveal_log = LOG.split("|turn|1\n")[0].replace("Incineroar", "Jolteon").replace("Arcanine", "Raichu").replace(
+                "|100/100\n", "|10/100\n").replace(
+                "|start\n", "|showteam|p1|" + sheet(reserve_first) + "\n|showteam|p2|" + sheet(reveal_second) + "\n|start\n")
+            reveal_log += """|turn|1
+|move|p1a: Jolteon|Electroweb|p2a: Raichu|[spread] p2a,p2b
+|-ability|p2a: Raichu|Lightning Rod
+|-immune|p2a: Raichu
+|-damage|p2b: Milotic|5/100
+|-unboost|p2b: Milotic|spe|1
+|move|p1b: Rillaboom|Protect|p1b: Rillaboom
+|-singleturn|p1b: Rillaboom|Protect
+|move|p2a: Raichu|Volt Switch|p1a: Jolteon
+|-damage|p1a: Jolteon|9/10
+|switch|p2a: Gengar|Gengar, L50|10/100
+|move|p2b: Milotic|Protect|p2b: Milotic
+|-singleturn|p2b: Milotic|Protect
+|turn|2
+|move|p1a: Jolteon|Electroweb|p2a: Gengar|[spread] p2a,p2b
+|win|Example One
+"""
+            from src.replay_review import review
+            from src.review_mechanics import attach_mechanics
+            parsed = review(reveal_log, "p1")
+            attach_mechanics(parsed, reveal_log)
+            reveal_turn = parsed["turns"][1]["mechanics"]
+            reveal_web = next(a for a in reveal_turn["action_evidence"]["actors"][0]["actions"] if a["move"] == "Electroweb")
+            self.assertNotEqual(reveal_web["status"], "conditional")
+            self.assertNotIn("electroweb_included", reveal_turn["joint_scenarios"].get("enumeration") or {})
+            if reveal_turn["joint_scenarios"].get("available"):
+                for choice in reveal_turn["joint_scenarios"]["choices"]:
+                    if not any(a.get("move") == "Electroweb" for a in choice["your_actions"]):
+                        continue
+                    for response in choice["responses"]:
+                        for row in response["resolved_attacks"]:
+                            if "raichu" in str(row.get("recipient_id", "")).lower():
+                                self.assertTrue(all(n == 0 for n in row["damage_outcomes"]))
+            reveal_counts = Counter()
+            audit_one(reveal_log, reveal_counts)
+            # Turn 1 starts before the mid-turn Lightning Rod reveal, so a
+            # neutral unknown-ability candidate can still be offered there.
+            self.assertNotEqual(reveal_web["status"], "conditional")
+            self.assertEqual(reveal_counts["tracked_unsupported_turns:electroweb"], 1)
+            self.assertEqual(reveal_counts["prefix_checks_mismatch"], 0)
+            changed = reveal_log.replace("|win|Example One\n", "|move|p2a: Gengar|Shadow Ball|p1a: Jolteon\n|-damage|p1a: Jolteon|5/10\n|win|Example One\n")
+            changed_parsed = review(changed, "p1")
+            attach_mechanics(changed_parsed, changed)
+            self.assertEqual(changed_parsed["turns"][1]["mechanics"]["action_evidence"], reveal_turn["action_evidence"])
+            self.assertEqual(changed_parsed["turns"][1]["mechanics"]["joint_scenarios"], reveal_turn["joint_scenarios"])
         finally:
             c.close()
             server.shutdown()
