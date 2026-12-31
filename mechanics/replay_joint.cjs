@@ -2,7 +2,7 @@
 // Bounded, pre-turn-only neutral replay scenarios; not actual legal decisions.
 const {Pokemon,Move,Field,calculate,toID}=require("@smogon/calc");
 const {gen}=require("./review_catalog.cjs");
-const {JOINT_DIRECT,NEUTRAL_DIRECT,verifiedNeutralDirect,JOINT_SPREAD,MISS,SPREAD_MISS,RAIN_ACCURATE,GRAVITY_ACCURATE}=require("./replay_moves.cjs");
+const {JOINT_DIRECT,NEUTRAL_DIRECT,verifiedNeutralDirect,neutralWeatherBall,JOINT_SPREAD,MISS,SPREAD_MISS,RAIN_ACCURATE,GRAVITY_ACCURATE}=require("./replay_moves.cjs");
 const {compareJointActions,MODE:ENGINE_MODE,LIMITS}=require("./joint_actions.cjs");
 const {selectBudgetedProfiles}=require("./profile_selection.cjs");
 const MODE="replay-neutral-joint-v1";
@@ -28,12 +28,13 @@ const ASSUMPTIONS=Object.freeze([
   "No recoil, healing, redirection, retargeting, forced replacement, item/ability triggers, or end-of-turn effects. Future damage rolls remain fixed; these are not predictions of the actual next turn.",
   "At most four deterministically sampled paired choices per side, possibly fewer for the computation bound. Omitted choices and all unknown/unsupported actions are unexamined, not ranked; no opponent response is inferred from this turn's events.",
   "Blizzard has no accuracy miss branch in recorded snow/hail; Thunder and Hurricane have none in rain. Neutral pre-turn Gravity grounds every recipient, removes Flying's Ground immunity, and eliminates accuracy misses for explicitly verified attacks with at least 60% accuracy and zero stages, except Thunder/Hurricane in sun. No Gravity activation, expiration, trapping, entry hazards or new actions are simulated; the observed field is held fixed.",
-  "Neutral Body Press uses the user's hypothetical Defense stat with the observed Defense stage, not Attack. Neutral Foul Play instead uses the opposing recipient's hypothetical Attack stat and recorded Attack stage (zero for a hypothetical reserve entrant); the user's burn applies, not the recipient's. Normal and critical rolls use the pinned Champions calculator. Neutral Psyshock remains a Special attack using the user's hypothetical Sp. Atk and the recipient's hypothetical Defense stat and observed Defense stage, not Sp. Def; Light Screen (not Reflect) applies and there is no physical burn modifier. Imported-build and standalone opponent-sensitivity Body Press, Foul Play and Psyshock are not simulated."
+  "Neutral Body Press uses the user's hypothetical Defense stat with the observed Defense stage, not Attack. Neutral Foul Play instead uses the opposing recipient's hypothetical Attack stat and recorded Attack stage (zero for a hypothetical reserve entrant); the user's burn applies, not the recipient's. Normal and critical rolls use the pinned Champions calculator. Neutral Psyshock remains a Special attack using the user's hypothetical Sp. Atk and the recipient's hypothetical Defense stat and observed Defense stage, not Sp. Def; Light Screen (not Reflect) applies and there is no physical burn modifier. Imported-build and standalone opponent-sensitivity Body Press, Foul Play and Psyshock are not simulated.",
+  "Neutral Weather Ball uses the verified fixed pre-turn ordinary weather: Normal and 50 base power without weather, Fire/Water/Rock/Ice and 100 base power in Sun/Rain/Sandstorm/Snow respectively. No weather changes, item or ability effects, Hail or extreme weather are simulated for Weather Ball; imported-build and standalone opponent sensitivity are withheld."
 ]);
 const MIXED_ASSUMPTIONS=Object.freeze([
   "Conditional mixed-build scenario: matched complete imported active player builds with supported static item/ability effects and pre-turn observations; opponents use hypothetical neutral Serious level-50 zero-SP builds with no held item or ability. Opponent real sets are not inferred.",
   ASSUMPTIONS[1],
-  "Supported attacks and Protect are from conditional pre-turn evidence. New Mega Evolution, Body Press, Foul Play, Psyshock, Feint, Fake Out, Helping Hand, Tailwind, Wide Guard, Quick Guard, Grassy Glide, own reserve switches, Gravity, and unknown/unverified effects are not simulated. Opponent reserve switch recipients, when supported, use neutral builds.",
+  "Supported attacks and Protect are from conditional pre-turn evidence. New Mega Evolution, Body Press, Foul Play, Psyshock, Weather Ball, Feint, Fake Out, Helping Hand, Tailwind, Wide Guard, Quick Guard, Grassy Glide, own reserve switches, Gravity, and unknown/unverified effects are not simulated. Opponent reserve switch recipients, when supported, use neutral builds.",
   "Uses observed stat stages, ordinary weather, one recorded terrain, supported screens, Tailwind and Trick Room. Unsupported persistent context, active builds and dynamic effects withhold the mixed variant.",
   ASSUMPTIONS[4], "Blizzard has no accuracy miss branch in recorded snow/hail; Thunder and Hurricane have none in rain.",ASSUMPTIONS[6],ASSUMPTIONS[7],
   "No recoil, healing, redirection, retargeting, forced replacement, dynamic item/ability triggers, or end-of-turn effects. Supported static build effects are fixed for this hypothetical turn.",
@@ -65,6 +66,8 @@ function sideField(effects){
     isAuroraVeil:effects.includes("Aurora Veil"),isTailwind:effects.includes("Tailwind")};
 }
 function outcomes(attacker,defender,move,context,spreadCount=null,helped=false){
+  const weatherBall=id(move)==="weatherball"?neutralWeatherBall(context.weather):null;
+  if(id(move)==="weatherball"&&(!weatherBall||attacker.build||defender.build))return null;
   const rolls=[];
   for(const critical of [false,true]){
     const a=makeMon(attacker),d=makeMon(defender);
@@ -81,6 +84,7 @@ function outcomes(attacker,defender,move,context,spreadCount=null,helped=false){
     if(!result)return null;
     const values=Array.isArray(result.damage)?result.damage:[result.damage];
     if(!values.length||!values.every(v=>isInt(v,0,LIMITS.damage)))return null;
+    if(weatherBall&&(result.rawDesc?.moveType!==weatherBall.type||values.some(x=>x>0)&&result.rawDesc?.moveBP!==weatherBall.power))return null;
     // A type immunity is zero in either case. For nonzero outcomes verify the
     // calculator actually honored the requested critical-hit branch.
     if(values.some(x=>x>0)&&!!result.rawDesc?.isCritical!==critical)return null;
@@ -256,6 +260,7 @@ function buildReplayJoint(turn,actionEvidence,perspective,options={}){
         const replacementFake=turn.turn>1&&e.first_action_entry===true&&e.entry_evidence==="recorded replacement"&&e.entry_turn===turn.turn;
         if(fakeOut&&(mixed||!openingFake&&!replacementFake))continue;
         if(NEUTRAL_DIRECT.has(mid)&&(mixed||!verifiedNeutralDirect(m)))continue;
+        if(mid==="weatherball"&&!neutralWeatherBall(context.weather))continue;
         if(feint&&(mixed||m.breaksProtect!==true||m.priority!==2))continue;
 
         if(help&&(mixed||e.target_side!=null||e.target_slots!=null||!board.has(e.target_slot)||e.target_slot===a.slot||!e.target_slot.startsWith(a.side)))continue;

@@ -24,14 +24,23 @@ const MISS=new Set(["hydropump","highhorsepower","stoneedge","playrough","focusb
 const GRAVITY_ACCURATE=new Set(["hydropump","highhorsepower","stoneedge","playrough","focusblast",
   "thunder","hurricane","rockslide","heatwave","muddywater","blizzard","aircutter"]);
 // Body Press borrows user Defense; Foul Play borrows target Attack; Psyshock
-// targets Defense rather than Sp. Def. Remain neutral-only until imported/
+// targets Defense rather than Sp. Def; Weather Ball uses fixed weather.
+// Remain neutral-only until imported/
 // static build effects and separate sensitivity are explicitly verified.
-const NEUTRAL_DIRECT=new Set(["bodypress","foulplay","psyshock"]);
+const NEUTRAL_DIRECT=new Set(["bodypress","foulplay","psyshock","weatherball"]);
+// Only published Champions ordinary weather: no Hail/Heavy Rain/Strong
+// Winds fallback and no item/ability suppression in this neutral scenario.
+const WEATHER_BALL_TYPES=Object.freeze({SunnyDay:"Fire",RainDance:"Water",Sandstorm:"Rock",Snowscape:"Ice"});
+function neutralWeatherBall(weather){
+  if(weather===null||weather===""||weather===" ")return {type:"Normal",power:50};
+  return typeof weather==="string"&&Object.hasOwn(WEATHER_BALL_TYPES,weather)?{type:WEATHER_BALL_TYPES[weather],power:100}:null;
+}
 function verifiedNeutralDirect(move){
   return !!move&&(move.priority??0)===0&&
     (move.category==="Physical"&&(move.id==="bodypress"&&move.basePower===80&&move.type==="Fighting"&&move.overrideOffensiveStat==="def"||
      move.id==="foulplay"&&move.basePower===95&&move.type==="Dark"&&move.overrideOffensivePokemon==="target")||
-     move.category==="Special"&&move.id==="psyshock"&&move.basePower===80&&move.type==="Psychic"&&move.overrideDefensiveStat==="def");
+     move.category==="Special"&&(move.id==="psyshock"&&move.basePower===80&&move.type==="Psychic"&&move.overrideDefensiveStat==="def"||
+     move.id==="weatherball"&&move.basePower===50&&move.type==="Normal"&&move.flags?.bullet===1));
 }
 const JOINT_DIRECT=new Set([...DIRECT,...FIXED,...NO_SECONDARY]);
-module.exports={JOINT_DIRECT,NEUTRAL_DIRECT,verifiedNeutralDirect,JOINT_SPREAD,NO_SECONDARY,SPREAD_NO_SECONDARY,MISS,SPREAD_MISS,RAIN_ACCURATE,GRAVITY_ACCURATE};
+module.exports={JOINT_DIRECT,NEUTRAL_DIRECT,verifiedNeutralDirect,neutralWeatherBall,JOINT_SPREAD,NO_SECONDARY,SPREAD_NO_SECONDARY,MISS,SPREAD_MISS,RAIN_ACCURATE,GRAVITY_ACCURATE};
