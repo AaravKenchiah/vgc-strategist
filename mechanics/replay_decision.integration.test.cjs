@@ -492,6 +492,60 @@ test("Electroweb reserve ability evidence stays side-scoped and uses earlier mid
   assert.notEqual(unresolved.action_evidence.actors.find(a=>a.slot==="p1a").actions.find(a=>a.move==="Electroweb")?.status,"conditional");
 });
 
+test("Electroweb withholds a reserve after an observed ability change and keeps same non-conflicting reports",()=>{
+  const turn=(n,start,events=[])=>({turn:n,start,start_context:context,events});
+  const low=m=>({...m,hp_fraction:.1});
+  const change1={p1a:low(mon("Jolteon","Static")),p1b:low(mon("Rillaboom","Grassy Surge")),
+    p2a:{...low(mon("Raichu","Static")),observed:{ability:null,item:"",item_lost_this_entry:false,ability_uncertain:false,entry_turn:1}},
+    p2b:low(mon("Milotic","Marvel Scale"))};
+  const change2={...change1,p2a:low(mon("Gengar","Cursed Body"))};
+  const changeSheets={
+    p1:[{species:"Jolteon",ability:"Static",item:"",moves:["Electroweb","Protect"]},
+      {species:"Rillaboom",ability:"Grassy Surge",item:"",moves:["Protect"]}],
+    p2:[{species:"Raichu",item:"",moves:["Volt Switch","Protect"]},
+      {species:"Gengar",ability:"Cursed Body",item:"",moves:["Shadow Ball"]},
+      {species:"Milotic",ability:"Marvel Scale",item:"",moves:["Protect"]}]
+  };
+  const changeEvents=[
+    {kind:"public_reveal",slot:"p2a",species:"Raichu",reveal_type:"ability",ability:"Lightning Rod"},
+    {kind:"public_reveal",slot:"p1b",species:"Rillaboom",reveal_type:"ability",ability:"Lightning Rod"},
+    {kind:"public_reveal",slot:"p2a",species:"Raichu",reveal_type:"ability",ability:"Static"},
+    {kind:"entry",slot:"p2a",species:"Gengar",hp_fraction:.1,forced_drag:false}
+  ];
+  const changePrefix=analyze({perspective:"p1",sheets:changeSheets,turns:[turn(1,change1,changeEvents),turn(2,change2)]});
+  const changeSuffix=analyze({perspective:"p1",sheets:changeSheets,turns:[turn(1,change1,changeEvents),
+    turn(2,change2,[move("p2a","Gengar","Shadow Ball","p1a")]),turn(3,change2)]});
+  const changeWeb=changePrefix[1].action_evidence.actors.find(a=>a.slot==="p1a").actions.find(a=>a.move==="Electroweb");
+  assert.ok(changeWeb);assert.notEqual(changeWeb.status,"conditional",changeWeb.reasons?.join(","));
+  assert.equal(changePrefix[1].joint_scenarios.enumeration?.electroweb_included,undefined);
+  if(changePrefix[1].joint_scenarios.available){
+    for(const choice of changePrefix[1].joint_scenarios.choices){
+      if(!choice.your_actions.some(a=>a.move==="Electroweb"))continue;
+      for(const resp of choice.responses){
+        for(const row of resp.resolved_attacks.filter(a=>String(a.recipient_id).includes("raichu")))
+          assert.ok(row.damage_outcomes.every(n=>n===0),"changed-ability reserve must not take Electroweb damage");
+      }
+    }
+  }
+  for(const key of ["action_evidence","joint_scenarios","opponent_build_sensitivity"])
+    assert.deepEqual(changePrefix[1][key],changeSuffix[1][key]);
+
+  const same1={p1a:low(mon("Jolteon","Static")),p1b:low(mon("Rillaboom","Grassy Surge")),
+    p2a:low(mon("Raichu","Static")),p2b:low(mon("Milotic","Marvel Scale"))};
+  const same2={...same1,p2a:low(mon("Gengar","Cursed Body"))};
+  const sameSheets={...changeSheets,p2:[{species:"Raichu",ability:"Static",item:"",moves:["Volt Switch","Protect"]},
+    {species:"Gengar",ability:"Cursed Body",item:"",moves:["Shadow Ball"]},
+    {species:"Milotic",ability:"Marvel Scale",item:"",moves:["Protect"]}]};
+  const sameEvents=[
+    {kind:"public_reveal",slot:"p2a",species:"Raichu",reveal_type:"ability",ability:"Static"},
+    {kind:"entry",slot:"p2a",species:"Gengar",hp_fraction:.1,forced_drag:false}
+  ];
+  const same=analyze({perspective:"p1",sheets:sameSheets,turns:[turn(1,same1,sameEvents),turn(2,same2)]})[1];
+  const sameWeb=same.action_evidence.actors.find(a=>a.slot==="p1a").actions.find(a=>a.move==="Electroweb");
+  assert.equal(sameWeb?.status,"conditional",sameWeb?.reasons?.join(","));
+  assert.equal(same.joint_scenarios.enumeration?.electroweb_included,true);
+});
+
 test("Freeze-Dry enters from earlier move evidence only and preserves independent sensitivity boundary",()=>{
   const board={p1a:mon("Ninetales-Alola","Snow Warning"),p2a:mon("Pelipper","Drizzle")};
   const known={p1:[{species:"Ninetales-Alola",moves:["Protect"]}],p2:[{species:"Pelipper",moves:["Protect"]}]};

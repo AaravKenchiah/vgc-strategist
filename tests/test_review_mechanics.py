@@ -722,6 +722,66 @@ class MechanicsTests(unittest.TestCase):
             attach_mechanics(changed_parsed, changed)
             self.assertEqual(changed_parsed["turns"][1]["mechanics"]["action_evidence"], reveal_turn["action_evidence"])
             self.assertEqual(changed_parsed["turns"][1]["mechanics"]["joint_scenarios"], reveal_turn["joint_scenarios"])
+            swap_second = [("Raichu", "", "voltswitch,protect,skillswap"), ("Milotic", "marvelscale", "protect"),
+                           ("Gengar", "cursedbody", "shadowball"), ("Scizor", "technician", "bulletpunch"),
+                           ("Dragonite", "innerfocus", "dragonclaw"), ("Umbreon", "synchronize", "foulplay")]
+            swap_log = LOG.split("|turn|1\n")[0].replace("Incineroar", "Jolteon").replace("Arcanine", "Raichu").replace(
+                "|100/100\n", "|10/100\n").replace(
+                "|start\n", "|showteam|p1|" + sheet(reserve_first) + "\n|showteam|p2|" + sheet(swap_second) + "\n|start\n")
+            swap_log += """|turn|1
+|move|p1a: Jolteon|Electroweb|p2a: Raichu|[spread] p2a,p2b
+|-ability|p2a: Raichu|Lightning Rod
+|-immune|p2a: Raichu
+|-damage|p2b: Milotic|5/100
+|-unboost|p2b: Milotic|spe|1
+|move|p1b: Rillaboom|Skill Swap|p2a: Raichu
+|-activate|p1b: Rillaboom|move: Skill Swap|[of] p2a: Raichu
+|-ability|p1b: Rillaboom|Lightning Rod|[from] move: Skill Swap
+|-ability|p2a: Raichu|Static|[from] move: Skill Swap
+|move|p2a: Raichu|Volt Switch|p1a: Jolteon
+|-damage|p1a: Jolteon|9/10
+|switch|p2a: Gengar|Gengar, L50|10/100
+|move|p2b: Milotic|Protect|p2b: Milotic
+|-singleturn|p2b: Milotic|Protect
+|turn|2
+|move|p1a: Jolteon|Electroweb|p2a: Gengar|[spread] p2a,p2b
+|win|Example One
+"""
+            swap_parsed = review(swap_log, "p1")
+            for turn in swap_parsed["turns"]:
+                for event in turn["events"]:
+                    if event.get("kind") == "public_reveal" and event.get("reveal_type") == "ability":
+                        self.assertEqual(set(event), {"kind", "slot", "reveal_type"})
+                    self.assertNotEqual(event.get("kind"), "ability_uncertain")
+            attach_mechanics(swap_parsed, swap_log)
+            for turn in swap_parsed["turns"]:
+                for event in turn["events"]:
+                    if event.get("kind") == "public_reveal" and event.get("reveal_type") == "ability":
+                        self.assertEqual(set(event), {"kind", "slot", "reveal_type"})
+                    self.assertNotIn("ability", event)
+                    self.assertNotIn("ability_unresolved", event)
+                    self.assertNotEqual(event.get("kind"), "ability_uncertain")
+            swap_turn = swap_parsed["turns"][1]["mechanics"]
+            swap_web = next(a for a in swap_turn["action_evidence"]["actors"][0]["actions"] if a["move"] == "Electroweb")
+            self.assertNotEqual(swap_web["status"], "conditional")
+            self.assertNotIn("electroweb_included", swap_turn["joint_scenarios"].get("enumeration") or {})
+            if swap_turn["joint_scenarios"].get("available"):
+                for choice in swap_turn["joint_scenarios"]["choices"]:
+                    if not any(a.get("move") == "Electroweb" for a in choice["your_actions"]):
+                        continue
+                    for response in choice["responses"]:
+                        for row in response["resolved_attacks"]:
+                            if "raichu" in str(row.get("recipient_id", "")).lower():
+                                self.assertTrue(all(n == 0 for n in row["damage_outcomes"]))
+            swap_counts = Counter()
+            audit_one(swap_log, swap_counts)
+            self.assertEqual(swap_counts["tracked_unsupported_turns:electroweb"], 1)
+            self.assertEqual(swap_counts["prefix_checks_mismatch"], 0)
+            swap_changed = swap_log.replace("|win|Example One\n", "|move|p2a: Gengar|Shadow Ball|p1a: Jolteon\n|-damage|p1a: Jolteon|5/10\n|win|Example One\n")
+            swap_changed_parsed = review(swap_changed, "p1")
+            attach_mechanics(swap_changed_parsed, swap_changed)
+            self.assertEqual(swap_changed_parsed["turns"][1]["mechanics"]["action_evidence"], swap_turn["action_evidence"])
+            self.assertEqual(swap_changed_parsed["turns"][1]["mechanics"]["joint_scenarios"], swap_turn["joint_scenarios"])
         finally:
             c.close()
             server.shutdown()

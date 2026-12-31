@@ -780,3 +780,28 @@ updated: 2026-12-25
   damage. Green-after: both producer tests pass, including suffix invariance.
 - 321/321 JavaScript tests passed. Mechanics and decision-audit Python tests
   passed. Historical/private data and prospective holdout were not accessed.
+
+## December 30 — Electroweb sticky reserve ability changes
+
+- Independent re-review found that a later Skill Swap label could clear an
+  earlier Lightning Rod reveal. After Raichu revealed Lightning Rod, swapped
+  to Static, and Volt Switched out, turn-2 Electroweb was still included and
+  the reserve took 15–36 damage.
+- Eligible opposing reserves now keep sticky observed ability evidence. An
+  ever-known Electric-conflicting ability, or an observed differing or
+  uncertain ability change, withholds Electroweb. Repeated reports of the
+  same non-conflicting ability, and a neutral unknown ability with no
+  observed change, remain allowed. Ability resets are not reconstructed.
+- Red-before: the producer and parser regressions kept Electroweb
+  `conditional` after Lightning Rod, Skill Swap to Static, and the pivot.
+  Green-after: both withhold, prior-start and mirror cases stay green, and
+  suffix invariance holds. Public report serialization still exposes only
+  slot and reveal type on ability-reveal events.
+- 322/322 JavaScript tests passed. Mechanics and decision-audit Python tests
+  passed. Full Python with mechanics enabled: 253 discovered, 237 passed,
+  15 optional skips, and this workspace still sees the pre-existing
+  `test_sprite_pack` symlink/changed-file failure. Public repository index
+  audit: 186 files, 0 flags.
+- Historical/private data, prospective holdout, private models, credentials
+  and paid services were not accessed. Mixed builds and sensitivity remain
+  withheld.

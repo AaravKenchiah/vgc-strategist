@@ -624,6 +624,10 @@ ability remains a neutral conditional scenario. Mirror-board tests keep
 allied Lightning Rod from contaminating an opposing Static Raichu reserve.
 An actual parser replay that reveals Lightning Rod mid-turn and then Volt
 Switches the Raichu out withholds turn-2 Electroweb against that reserve.
+A later parser replay that reveals Lightning Rod, then Skill Swap to Static,
+then Volt Switch, also withholds turn-2 Electroweb; the later Static label
+does not clear the earlier conflict. Public report serialization keeps
+ability-reveal events to slot and reveal type only.
 Separate Node tests compare pinned rolls, including Ground-type zero-damage
 immunity. Snarl remains outside the allowlist. Historical/private
 checkpoints were not accessed; historical paired coverage was not

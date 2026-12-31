@@ -520,6 +520,9 @@ not simulate.
 **Tradeoff:** Mixed imported builds, standalone sensitivity, item/ability
 interactions and later-turn Speed stages remain withheld. Electric
 immunities and Charge are refused rather than modeled, including on known
-eligible reserves that a hypothetical switch could expose. Publicly unknown
-abilities stay a neutral assumption, not inferred identities. See
-[[Replay Decision Scenarios]].
+eligible reserves that a hypothetical switch could expose. Reserve ability
+evidence is sticky for a side-scoped identity: an ever-known Electric
+conflict or an observed differing or uncertain ability change withholds
+Electroweb rather than treating the latest label as the return-state
+ability. Publicly unknown abilities stay a neutral assumption, not inferred
+identities. See [[Replay Decision Scenarios]].

@@ -185,9 +185,13 @@ bring that reserve onto the evaluated board. Reserve ability evidence is
 bound to the opposing side and stable species identity. Earlier mid-turn
 `|-ability|` reveals on that identity are retained in the mechanics-only
 prefix after a later switch-out. An observed ability reveal whose value or
-identity cannot be recovered, an explicit `-endability`, or a later form
-change is treated as unresolved and withheld. Allied abilities are never
-copied across sides. Uncertain ability reports are withheld. Publicly unknown
+identity cannot be recovered, an explicit `-endability`, a later form
+change, or an observed differing ability report on that reserve is treated
+as unresolved and withheld. A later non-conflicting label does not clear an
+earlier known Electric conflict or certify the reserve's return-state
+ability. Repeated reports of the same non-conflicting ability, and a
+neutral unknown ability with no observed change, remain allowed. Allied
+abilities are never copied across sides. Uncertain ability reports are withheld. Publicly unknown
 abilities are treated as absent under the neutral no-item/no-ability
 assumption; that is not confirmed absence or reconstructed legality. Wind
 Rider and Wind Power are not applied, because Electroweb is not a wind move.

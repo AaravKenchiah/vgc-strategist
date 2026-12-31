@@ -223,26 +223,33 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
     // enter after a hypothetical switch. Do not infer unknown reserve abilities.
     const ELECTROWEB_RESERVE_EFFECTS=new Set(["lightningrod","motordrive","voltabsorb","electromorphosis"]);
     const reserveElectricEffect=species=>{
-      let uncertain=false;const known=new Set();
+      // Sticky observed evidence: a later label cannot clear an earlier known
+      // Electric conflict or certify the reserve's return-state ability.
+      let uncertain=false,changed=false;const known=new Set();
+      const remember=abilityName=>{
+        const ability=id(abilityName);
+        if(!ability||!gen.abilities.get(ability)){uncertain=true;return;}
+        if([...known].some(prev=>prev!==ability))changed=true;
+        known.add(ability);
+      };
       const sheetAbility=gen.abilities.get(id(uniqueMember(sheets,other,species)?.ability))?.name;
-      if(sheetAbility)known.add(id(sheetAbility));
+      if(sheetAbility)remember(sheetAbility);
       for(const prior of priorTurns){
         if(!Number.isInteger(prior?.turn)||prior.turn<1||prior.turn>=turn.turn)continue;
         if(prior.start&&typeof prior.start==="object"){
           for(const [slot,mon] of Object.entries(prior.start)){
             if(!validSlot(slot)||!slot.startsWith(other)||id(mon?.species)!==id(species))continue;
             if(mon.observed?.ability_uncertain)uncertain=true;
-            else if(mon.observed?.ability&&gen.abilities.get(id(mon.observed.ability)))
-              known.add(id(mon.observed.ability));
+            else if(mon.observed?.ability)remember(mon.observed.ability);
           }
         }
         if(!Array.isArray(prior.events))continue;
         for(const event of prior.events){
           if(event?.kind==="form_change"&&validSlot(event.slot)&&event.slot.startsWith(other)&&
-            id(event.species)===id(species)){known.clear();uncertain=true;continue;}
+            id(event.species)===id(species)){uncertain=true;continue;}
           if(event?.kind==="ability_uncertain"){
             if(event.ability_unresolved===true||validSlot(event.slot)&&event.slot.startsWith(other)&&
-              (!event.species||id(event.species)===id(species))){known.clear();uncertain=true;}
+              (!event.species||id(event.species)===id(species)))uncertain=true;
             continue;
           }
           if(event?.kind!=="public_reveal"||event.reveal_type!=="ability")continue;
@@ -252,11 +259,10 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
             continue;
           }
           if(id(event.species)!==id(species))continue;
-          if(gen.abilities.get(id(event.ability))){known.clear();known.add(id(event.ability));uncertain=false;}
-          else {known.clear();uncertain=true;}
+          remember(event.ability);
         }
       }
-      return {uncertain,known};
+      return {uncertain:uncertain||changed,known};
     };
     const electrowebReserveBlocked=history.completePrefix&&opponentStableSeen<=4&&!history.unsafeSides.has(other)&&
       [...history.roster].some(([rkey,r])=>{
