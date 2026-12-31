@@ -166,8 +166,8 @@ control. On 390×844 and 375×812 that removed a 70.39 CSS-pixel arena and
 play-control jump after both player slots were replaced. This is a layout
 check, not an FPS claim. See [[UI Design]] and [[Browser Smoke]].
 
-**December 31 stage-indexed special damage:** An isolated neutral Aura
-Sphere table can look up exact current Sp. Atk and Sp. Def stages.
+**Stage-indexed special damage** — Isolated neutral tables for Aura Sphere
+and Dragon Pulse use exact current Sp. Atk and Sp. Def stages.
 Lookup accepts only builder-generated branded tables. Replay decisions,
 mixed builds and public ranking still use the existing pre-turn rolls.
 Snarl remains unsupported. Historical coverage was not remeasured.

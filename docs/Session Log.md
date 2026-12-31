@@ -1002,3 +1002,19 @@ updated: 2026-12-31
   passed 243 of 258 with 15 optional skips (PostgreSQL, ML, boto3
   and pyarrow, Spark). The sprite symlink test passed in this checkout.
   Next step is independent review of the correction on PR #55.
+
+## Dragon Pulse in the isolated stage table
+
+- The pinned Champions catalog verifies Dragon Pulse as Dragon Special,
+  85 BP, ordinary priority and no secondary. Only the isolated builder
+  changed. Snarl, replay candidates, joint actions and mixed builds stayed
+  untouched.
+- Three new Dragon Pulse cases failed on the Aura Sphere restriction at
+  `6828230`. All 17 focused tests now pass. Direct calculator calls verified
+  676 cells across both moves against Garchomp and their respective immune
+  targets. Tests also cover stale stages, unsupported names, roll bounds
+  and arrays from another JavaScript realm.
+- 355/355 JavaScript tests passed. With `VGC_TEST_MECHANICS=1`, Python
+  passed 243 tests including the sprite symlink check. The 15 optional
+  skips require PostgreSQL, ML packages, boto3/pyarrow or Spark.
+  Pending independent review. No live battles or historical data used.

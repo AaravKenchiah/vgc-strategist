@@ -41,9 +41,12 @@ function denseRolls(rolls){
   if(!rolls.every(v=>isInt(v,0,LIMITS.damage)))return null;
   return rolls;
 }
-function verifiedAuraSphere(move){
-  return !!move&&move.id==="aurasphere"&&move.name==="Aura Sphere"&&move.category==="Special"&&
-    move.type==="Fighting"&&move.basePower===80&&(move.priority??0)===0&&
+function verifiedMove(name){
+  if(name!==SUPPORTED_MOVE&&name!=="Dragon Pulse")return false;
+  const [id,type,power]=name===SUPPORTED_MOVE?["aurasphere","Fighting",80]:["dragonpulse","Dragon",85];
+  const move=gen.moves.get(id);
+  return !!move&&move.id===id&&move.name===name&&move.category==="Special"&&
+    move.type===type&&move.basePower===power&&(move.priority??0)===0&&
     (move.target==null||move.target==="any"||move.target==="normal")&&
     (move.secondaries==null||move.secondaries===false);
 }
@@ -64,12 +67,12 @@ function makeMon(species,spa,spd){
   return new Pokemon(gen,species,{level:50,nature:"Serious",ability:"No Ability",item:"",evs:{...ZERO},
     boosts:{atk:0,def:0,spa,spd,spe:0}});
 }
-function rollsFor(attacker,defender,spa,spd){
+function rollsFor(attacker,defender,move,spa,spd){
   const field=new Field({gameType:"Doubles"});
   const rolls=[];
   for(const critical of [false,true]){
     const result=calculate(gen,makeMon(attacker,spa,0),makeMon(defender,0,spd),
-      new Move(gen,SUPPORTED_MOVE,{isCrit:critical}),field);
+      new Move(gen,move,{isCrit:critical}),field);
     if(!result)return null;
     const values=Array.isArray(result.damage)?result.damage:[result.damage];
     if(!denseRolls(values))return null;
@@ -86,8 +89,9 @@ function buildStageSpecialDamageTable(input){
   if(!ownKeysExact(input,BUILD_KEYS)||input.mode!==MODE)return unavailable("Use stage-indexed-neutral-special-v1 mode with exact supported fields.");
   if(input.neutral_confirmed!==true)return unavailable("Confirm the neutral no-item/no-ability assumptions.");
   if(input.fixed_field_confirmed!==true)return unavailable("Confirm the empty fixed field; field changes are unsupported.");
-  if(input.move!==SUPPORTED_MOVE||!verifiedAuraSphere(gen.moves.get("aurasphere")))
-    return unavailable("Only verified neutral Aura Sphere is supported.");
+  const move=input.move;
+  if(!verifiedMove(move))
+    return unavailable("Only verified neutral Aura Sphere and Dragon Pulse are supported.");
   const attacker=neutralSpecies(input.attacker),defender=neutralSpecies(input.defender);
   if(!attacker||!defender)return unavailable("Supply catalog species only; mixed builds, items and abilities are unsupported.");
   if(!emptyContext(input.context))return unavailable("Unsupported or incomplete field context.");
@@ -96,7 +100,7 @@ function buildStageSpecialDamageTable(input){
     for(let spa=STAGE_MIN;spa<=STAGE_MAX;spa++){
       const row=[];
       for(let spd=STAGE_MIN;spd<=STAGE_MAX;spd++){
-        const rolls=rollsFor(attacker,defender,spa,spd);
+        const rolls=rollsFor(attacker,defender,move,spa,spd);
         if(!rolls)return unavailable("Pinned calculator rolls were unavailable for a stage pair.");
         row.push(Object.freeze({attacker_spa:spa,recipient_spd:spd,rolls:Object.freeze([...rolls]),
           immune:rolls.length===1&&rolls[0]===0}));
@@ -107,7 +111,7 @@ function buildStageSpecialDamageTable(input){
     return unavailable("Pinned calculator rejected a stage pair.");
   }
   const table=Object.freeze({
-    available:true,mode:MODE,move:SUPPORTED_MOVE,attacker,defender,
+    available:true,mode:MODE,move,attacker,defender,
     table_shape:TABLE_SHAPE,cells:Object.freeze(cells),
     wired_into_replay_decision_path:false,assumptions:ASSUMPTIONS
   });
