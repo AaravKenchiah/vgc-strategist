@@ -37,16 +37,56 @@ class MechanicsTests(unittest.TestCase):
 
         joint = opening(log)
         self.assertTrue(joint["available"], joint.get("reason"))
-        self.assertEqual({choice["your_actions"][0]["target_slot"] for choice in joint["choices"]},
-                         {"p2a", "p2b"})
-        self.assertEqual(joint, opening(prefix + "|move|p1a: Venusaur|Seed Bomb|p2b: Milotic\n"
-                                       "|turn|2\n|win|Example Two\n"))
+        # Synthetic acceptance cases keyed by Seed Bomb and Flamethrower targets.
+        # Remaining HP of the Seed Bomb target includes possible earlier KO
+        # of Venusaur and both outcomes of Milotic's Protect.
+        expected = {
+            ("p2a", "p1a"): (124, 165),
+            ("p2a", "p1b"): (124, 142),
+            ("p2b", "p1a"): (0, 170),
+            ("p2b", "p1b"): (0, 170),
+        }
+        self.assertEqual(joint["mode"], "replay-neutral-joint-v1")
+        self.assertIn("Hypothetical neutral builds", joint["assumptions"][0])
+        actual = {}
+        pairs = {}
+        response_targets = {}
+        for choice in joint["choices"]:
+            attack = choice["your_actions"][0]
+            self.assertEqual(attack["move"], "Seed Bomb")
+            target = attack["target_slot"]
+            for response in choice["responses"]:
+                fire, guard = response["opponent_actions"]
+                self.assertEqual((fire["move"], guard["move"]), ("Flamethrower", "Protect"))
+                hp = next(row["hp"] for row in response["remaining_hp"] if row["id"] == target)
+                key = (target, fire["target_slot"])
+                self.assertNotIn(key, actual)
+                actual[key] = (hp["min"], hp["max"])
+                reply = response["opponent_choice_id"]
+                self.assertEqual(response_targets.setdefault(reply, fire["target_slot"]), fire["target_slot"])
+                pairs.setdefault(reply, set()).add(choice["choice_id"])
+        self.assertEqual(actual, expected)
+        self.assertCountEqual(response_targets.values(), ["p1a", "p1b"])
+        comparisons = joint["same_response_comparisons"]
+        self.assertCountEqual([c["opponent_choice_id"] for c in comparisons], list(pairs))
+        for c in comparisons:
+            self.assertEqual({c["first_choice_id"], c["second_choice_id"]}, pairs[c["opponent_choice_id"]])
+            for metric in ("hp_exchange", "ko_exchange"):
+                self.assertEqual(c[metric]["relation"], "overlap_or_touch")
+
+        suffix = "|move|p1a: Venusaur|Seed Bomb|p2b: Milotic\n|turn|2\n|win|Example Two\n"
+        self.assertEqual(joint, opening(prefix + suffix))
         counts = Counter()
         audit_one(log, counts)
         self.assertEqual(counts["tracked_joint_included_turns:seed_bomb"], 1)
         self.assertEqual(counts["prefix_checks_joint_available"], 1)
+        revealed = prefix.replace("|turn|1", "|-ability|p2b: Milotic|Sap Sipper\n|turn|1")
+        refused = opening(revealed + "|win|Example One\n")
+        self.assertFalse(refused["available"])
+        self.assertEqual(refused["choices"], [])
+        self.assertEqual(refused, opening(revealed + suffix))
         blocked = Counter()
-        audit_one(log.replace("|turn|1", "|-ability|p2b: Milotic|Sap Sipper\n|turn|1"), blocked)
+        audit_one(revealed + "|win|Example One\n", blocked)
         self.assertEqual(blocked["tracked_withheld_turns:seed_bomb"], 1)
         self.assertGreater(blocked["withheld_action_reason:seed_bomb_opening_unverified"], 0)
         self.assertEqual(blocked["tracked_joint_included_turns:seed_bomb"], 0)
