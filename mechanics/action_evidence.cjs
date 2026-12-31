@@ -272,6 +272,73 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
         const evidence=reserveElectricEffect(r.species);
         return evidence.uncertain||[...evidence.known].some(ability=>ELECTROWEB_RESERVE_EFFECTS.has(ability));
       });
+    // Physical Rock Tomb can hit a switched-in reserve. Known Weak Armor,
+    // Stamina, Clear Body-style prevention, Competitive/White Herb and related
+    // effects change Speed or later Defense and are not simulated. Unknown
+    // abilities/items stay a neutral hypothetical assumption, not inferred.
+    const ROCK_TOMB_CONFLICT_ABILITIES=new Set(["clearbody","whitesmoke","fullmetalbody","mirrorarmor","contrary","simple",
+      "defiant","competitive","shielddust","weakarmor","stamina"]);
+    const ROCK_TOMB_CONFLICT_ITEMS=new Set(["clearamulet","whiteherb","ejectpack","covertcloak"]);
+    const reserveRockTombEffect=species=>{
+      let uncertain=false,changed=false;const abilities=new Set(),items=new Set();
+      const rememberAbility=abilityName=>{
+        const ability=id(abilityName);
+        if(!ability||!gen.abilities.get(ability)){uncertain=true;return;}
+        if([...abilities].some(prev=>prev!==ability))changed=true;
+        abilities.add(ability);
+      };
+      const rememberItem=itemName=>{
+        const item=id(itemName);
+        if(!item)return;
+        if(!gen.items.get(item)){uncertain=true;return;}
+        if([...items].some(prev=>prev!==item))changed=true;
+        items.add(item);
+      };
+      const sheet=uniqueMember(sheets,other,species);
+      const sheetAbility=gen.abilities.get(id(sheet?.ability))?.name;
+      if(sheetAbility)rememberAbility(sheetAbility);
+      if(sheet?.item)rememberItem(sheet.item);
+      for(const prior of priorTurns){
+        if(!Number.isInteger(prior?.turn)||prior.turn<1||prior.turn>=turn.turn)continue;
+        if(prior.start&&typeof prior.start==="object"){
+          for(const [slot,mon] of Object.entries(prior.start)){
+            if(!validSlot(slot)||!slot.startsWith(other)||id(mon?.species)!==id(species))continue;
+            if(mon.observed?.ability_uncertain)uncertain=true;
+            else if(mon.observed?.ability)rememberAbility(mon.observed.ability);
+            if(mon.observed?.item_uncertain)uncertain=true;
+            else if(mon.observed?.item)rememberItem(mon.observed.item);
+          }
+        }
+        if(!Array.isArray(prior.events))continue;
+        for(const event of prior.events){
+          if(event?.kind==="form_change"&&validSlot(event.slot)&&event.slot.startsWith(other)&&
+            id(event.species)===id(species)){uncertain=true;continue;}
+          if(event?.kind==="ability_uncertain"){
+            if(event.ability_unresolved===true||validSlot(event.slot)&&event.slot.startsWith(other)&&
+              (!event.species||id(event.species)===id(species)))uncertain=true;
+            continue;
+          }
+          if(event?.kind!=="public_reveal"||event.reveal_type!=="ability")continue;
+          if(event.ability_unresolved===true||!validSlot(event.slot)||!event.slot.startsWith(other)||
+            !event.species||!event.ability){
+            if(!validSlot(event?.slot)||event.slot.startsWith(other))uncertain=true;
+            continue;
+          }
+          if(id(event.species)!==id(species))continue;
+          rememberAbility(event.ability);
+        }
+      }
+      return {uncertain:uncertain||changed,abilities,items};
+    };
+    const rockTombReserveBlocked=history.completePrefix&&opponentStableSeen<=4&&!history.unsafeSides.has(other)&&
+      [...history.roster].some(([rkey,r])=>{
+        if(!rkey.startsWith(other+":")||activeIds.has(rkey)||history.unstable.has(rkey)||
+          !r.benched||!knownLiving(r)||!gen.species.get(id(r.species))||
+          members(sheets,other).length&&!uniqueMember(sheets,other,r.species))return false;
+        const evidence=reserveRockTombEffect(r.species);
+        return evidence.uncertain||[...evidence.abilities].some(ability=>ROCK_TOMB_CONFLICT_ABILITIES.has(ability))||
+          [...evidence.items].some(item=>ROCK_TOMB_CONFLICT_ITEMS.has(item));
+      });
     const seen=history.moves.get(key)||new Map(),record=history.roster.get(key);
     const ambiguous=history.unstable.has(key)||evidence.filter(x=>x.slot.startsWith(side)&&id(x.mon.species)===id(mon.species)).length!==1||
       members(sheets,side).filter(x=>id(x?.species)===id(mon.species)).length>1;
@@ -422,9 +489,11 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
         if(tomb&&flowerVeilMayProtect(target))
           local.push("Known opposing Flower Veil may protect a Grass target or previously observed Grass switch recipient; Speed drop is withheld.");
         if(tomb&&(target.state?.ability_source==="uncertain"||target.state?.item_source==="uncertain"||
-          ["clearbody","whitesmoke","fullmetalbody","mirrorarmor","contrary","simple","defiant","competitive","shielddust"].includes(id(target.state?.ability))||
+          ["clearbody","whitesmoke","fullmetalbody","mirrorarmor","contrary","simple","defiant","competitive","shielddust","weakarmor","stamina"].includes(id(target.state?.ability))||
           ["clearamulet","whiteherb","ejectpack","covertcloak"].includes(id(target.state?.item))))
           local.push("Rock Tomb target stat-drop prevention, immunity, reflection or triggered effects are not simulated.");
+        if(tomb&&rockTombReserveBlocked)
+          local.push("Rock Tomb known eligible reserve Weak Armor, stat-drop prevention, reflection, item or uncertain ability/item is not simulated.");
         if(helpingHand&&(target.state?.ability_source==="uncertain"||id(target.state?.ability)==="goodasgold"||
            evidence.some(x=>id(x.state?.ability)==="neutralizinggas")))
           local.push("Helping Hand target status-move immunity or suppression is unresolved.");

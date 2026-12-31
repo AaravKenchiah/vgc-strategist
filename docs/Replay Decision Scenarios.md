@@ -215,9 +215,16 @@ The separate neutral-only Speed-direct allowlist admits Rock Tomb with
 verified pre-turn ordinary priority, living opponents, known Speed stages
 and zero accuracy/evasion stages. Known Sheer Force, Shield Dust, Covert
 Cloak, Flower Veil, Clear Body-style prevention, Contrary, Defiant,
-Competitive and related items withhold the affected candidate. A known
-conflict on one opposing target does not by itself withhold Rock Tomb
-against a different eligible recipient. The explicit paired engine requires
+Competitive, Weak Armor, Stamina and related items withhold the affected
+candidate. A known conflict on one opposing target does not by itself
+withhold Rock Tomb against a different current recipient. Known eligible
+opposing reserves are checked with side-scoped stable identity and
+prefix-only sticky ability/item evidence: an ever-known conflicting
+ability or item, or an observed differing or uncertain change, withholds
+Rock Tomb because that reserve can switch onto the evaluated board. A
+later non-conflicting label does not clear an earlier conflict. Allied
+abilities are never copied across sides. Publicly unknown abilities and
+items stay a neutral assumption and are not inferred. The explicit paired engine requires
 caller-confirmed neutral Speed stages and a zero-damage miss branch unless
 fixed Gravity is confirmed. Zero damage, successful Protect and a KO do
 not decrease Speed. Recipient-specific normal/critical and Helping Hand

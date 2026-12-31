@@ -545,6 +545,8 @@ beyond one verified scenario; the second would misstate later turn order.
 
 **Tradeoff:** Mixed imported builds, standalone sensitivity, item/ability
 interactions and later-turn Speed stages remain withheld. A known conflict
-on one target withholds that recipient only. Publicly unknown abilities
-stay a neutral assumption, not inferred identities. See
-[[Replay Decision Scenarios]].
+on one current target withholds that recipient only. Known eligible
+reserve conflicts, including Weak Armor, use side-scoped sticky evidence
+and withhold Rock Tomb rather than modeling mid-turn Defense or Speed
+triggers. Publicly unknown abilities stay a neutral assumption, not
+inferred identities. See [[Replay Decision Scenarios]].

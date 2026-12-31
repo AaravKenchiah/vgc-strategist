@@ -139,7 +139,8 @@ See [[Replay Decision Scenarios]] and [[Decision Coverage Audit]].
 Speed-drop attack beside Icy Wind, Electroweb and Scary Face. A positive
 surviving hit drops the selected recipient’s Speed by one stage; misses,
 Protect and KOs do not. Known Sheer Force, Shield Dust, Covert Cloak,
-Flower Veil and related prevention effects are withheld. Mixed builds and
-standalone sensitivity stay excluded. Snarl and Low Sweep remain
+Flower Veil, Weak Armor and related prevention or trigger effects are
+withheld on the current target or a known eligible reserve. Mixed builds
+and standalone sensitivity stay excluded. Snarl and Low Sweep remain
 unsupported. Historical coverage was not remeasured.
 See [[Replay Decision Scenarios]] and [[Decision Coverage Audit]].

@@ -824,3 +824,22 @@ updated: 2026-12-25
 - Historical/private data, prospective holdout, private models, credentials
   and paid services were not accessed. Historical coverage was not
   remeasured. See [[Replay Decision Scenarios]] and [[Decision Coverage Audit]].
+
+## December 31 — Rock Tomb Weak Armor and reserve conflict refusal
+
+- Independent QA showed OTS-known Weak Armor Armarouge still admitted
+  Rock Tomb: 72–128 damage into 160 HP, with later Speed and Defense wrong
+  after a surviving physical hit. Eligible Clear Body, Competitive+White
+  Herb and Mirror Armor reserves were also unchecked.
+- Rock Tomb now withholds known Weak Armor, Stamina and the existing
+  prevention/item conflicts on the current target or a side-scoped
+  eligible reserve. Sticky prefix-only ability/item evidence is used;
+  unknown abilities stay a neutral assumption, and opposite-side mirrors
+  are not copied.
+- Red-before: the producer fixture kept Weak Armor Rock Tomb
+  `conditional`. Green-after: active Weak Armor, reserve return, known
+  reserve blockers, unknown-ability and mirror cases pass, with suffix
+  invariance and closed audit/HTTP checks.
+- 329/329 JavaScript tests passed. Python with mechanics enabled: 255
+  discovered, 240 passed, 15 optional skips. Historical/private data and
+  prospective holdout were not accessed.

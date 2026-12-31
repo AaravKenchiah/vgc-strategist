@@ -589,6 +589,96 @@ test("Rock Tomb conditional direct evidence is suffix-invariant and explicit kno
   }
 });
 
+test("Rock Tomb withholds Weak Armor and known reserve conflicts without inferring unknown abilities",()=>{
+  const turn=(n,start,events=[])=>({turn:n,start,start_context:context,events});
+  const fainted=species=>({species,hp_fraction:0,fainted:true,status:null,
+    boosts:{atk:0,def:0,spa:0,spd:0,spe:0,accuracy:0,evasion:0},
+    observed:{ability:"Cursed Body",item:"",item_lost_this_entry:false,ability_uncertain:false,entry_turn:1}});
+  const active={p1a:mon("Aerodactyl","Rock Head"),p1b:mon("Incineroar","Blaze"),
+    p2a:mon("Armarouge","Weak Armor"),p2b:fainted("Gengar")};
+  const sheets={
+    p1:[{species:"Aerodactyl",ability:"Rock Head",item:"",moves:["Rock Tomb","Protect"]},
+      {species:"Incineroar",ability:"Blaze",item:"",moves:["Dragon Claw","Protect"]}],
+    p2:[{species:"Armarouge",ability:"Weak Armor",item:"",moves:["Protect"]},
+      {species:"Gengar",ability:"Cursed Body",item:"",moves:["Shadow Ball"]}]
+  };
+  const earlier=turn(1,active,[move("p1a","Aerodactyl","Rock Tomb","p2a")]);
+  const prefix=analyze({perspective:"p1",sheets,turns:[earlier,turn(2,active)]});
+  const suffix=analyze({perspective:"p1",sheets,turns:[earlier,turn(2,active,[move("p1b","Incineroar","Dragon Claw","p2a")]),turn(3,active)]});
+  const tomb=prefix[1].action_evidence.actors.find(a=>a.slot==="p1a").actions.find(a=>a.move==="Rock Tomb"&&a.target_slot==="p2a");
+  assert.ok(tomb);assert.notEqual(tomb.status,"conditional",tomb.reasons?.join(","));
+  assert.match(tomb.reasons.join(" "),/Weak Armor|stat-drop|trigger/i);
+  assert.equal(prefix[1].joint_scenarios.enumeration?.rock_tomb_included,undefined);
+  if(prefix[1].joint_scenarios.available){
+    for(const choice of prefix[1].joint_scenarios.choices)
+      assert.ok(!choice.your_actions.some(a=>a.move==="Rock Tomb"));
+  }
+  for(const key of ["action_evidence","joint_scenarios","opponent_build_sensitivity"])
+    assert.deepEqual(prefix[1][key],suffix[1][key]);
+
+  const reserve1={p1a:mon("Aerodactyl","Rock Head"),p1b:mon("Incineroar","Blaze"),
+    p2a:mon("Armarouge","Weak Armor"),p2b:mon("Pelipper","Drizzle")};
+  const reserve2={...reserve1,p2a:mon("Gengar","Cursed Body")};
+  const reserveSheets={...sheets,p2:[
+    {species:"Armarouge",ability:"Weak Armor",item:"",moves:["Protect"]},
+    {species:"Gengar",ability:"Cursed Body",item:"",moves:["Shadow Ball"]},
+    {species:"Pelipper",ability:"Drizzle",item:"",moves:["Protect"]}]};
+  const switched=[{kind:"entry",slot:"p2a",species:"Gengar",hp_fraction:1,forced_drag:false}];
+  const reservePrefix=analyze({perspective:"p1",sheets:reserveSheets,turns:[turn(1,reserve1,switched),turn(2,reserve2)]});
+  const reserveSuffix=analyze({perspective:"p1",sheets:reserveSheets,turns:[turn(1,reserve1,switched),
+    turn(2,reserve2,[move("p2a","Gengar","Shadow Ball","p1a")]),turn(3,reserve2)]});
+  assert.ok(reservePrefix[1].action_evidence.actors.find(a=>a.slot==="p2a").actions.some(a=>a.kind==="switch"&&a.entrant_species==="Armarouge"&&a.status==="conditional"));
+  for(const slot of ["p2a","p2b"]){
+    const offered=reservePrefix[1].action_evidence.actors.find(a=>a.slot==="p1a").actions.find(a=>a.move==="Rock Tomb"&&a.target_slot===slot);
+    assert.ok(offered);assert.notEqual(offered.status,"conditional",offered.reasons?.join(","));
+    assert.match(offered.reasons.join(" "),/reserve|Weak Armor|stat-drop|trigger/i);
+  }
+  assert.equal(reservePrefix[1].joint_scenarios.enumeration?.rock_tomb_included,undefined);
+  if(reservePrefix[1].joint_scenarios.available){
+    for(const choice of reservePrefix[1].joint_scenarios.choices){
+      if(!choice.your_actions.some(a=>a.move==="Rock Tomb"))continue;
+      for(const resp of choice.responses)
+        for(const row of resp.resolved_attacks.filter(a=>String(a.recipient_id).includes("armarouge")))
+          assert.fail("Weak Armor reserve must not receive modeled Rock Tomb damage");
+    }
+  }
+  for(const key of ["action_evidence","joint_scenarios","opponent_build_sensitivity"])
+    assert.deepEqual(reservePrefix[1][key],reserveSuffix[1][key]);
+
+  for(const [species,ability,item] of [
+    ["Metagross","Clear Body",""],
+    ["Milotic","Competitive","White Herb"],
+    ["Corviknight","Mirror Armor",""]
+  ]){
+    const start1={...reserve1,p2a:mon(species,ability)};
+    if(item)start1.p2a={...start1.p2a,observed:{...start1.p2a.observed,item}};
+    const blockSheets={...reserveSheets,p2:[
+      {species,ability,item,moves:["Protect"]},
+      {species:"Gengar",ability:"Cursed Body",item:"",moves:["Shadow Ball"]},
+      {species:"Pelipper",ability:"Drizzle",item:"",moves:["Protect"]}]};
+    const got=analyze({perspective:"p1",sheets:blockSheets,turns:[turn(1,start1,[{kind:"entry",slot:"p2a",species:"Gengar",hp_fraction:1,forced_drag:false}]),turn(2,{...reserve2,p2b:mon("Pelipper","Drizzle")})] })[1];
+    const offered=got.action_evidence.actors.find(a=>a.slot==="p1a").actions.find(a=>a.move==="Rock Tomb");
+    assert.ok(offered);assert.notEqual(offered.status,"conditional",species+" "+ability);
+    assert.equal(got.joint_scenarios.enumeration?.rock_tomb_included,undefined);
+  }
+
+  const unknown={...active,p2a:{...mon("Armarouge","Weak Armor"),observed:{ability:null,item:"",item_lost_this_entry:false,ability_uncertain:false,entry_turn:1}}};
+  const unknownSheets={...sheets,p2:[{species:"Armarouge",item:"",moves:["Protect"]},{species:"Gengar",ability:"Cursed Body",item:"",moves:["Shadow Ball"]}]};
+  const unknownTurn=analyze({perspective:"p1",sheets:unknownSheets,turns:[turn(1,unknown,[move("p1a","Aerodactyl","Rock Tomb","p2a")]),turn(2,unknown)]})[1];
+  assert.equal(unknownTurn.action_evidence.actors.find(a=>a.slot==="p1a").actions.find(a=>a.move==="Rock Tomb")?.status,"conditional");
+
+  const mirror={p1a:mon("Armarouge","Weak Armor"),p1b:mon("Incineroar","Blaze"),
+    p2a:mon("Gengar","Cursed Body"),p2b:mon("Milotic","Marvel Scale")};
+  const mirrorSheets={
+    p1:[{species:"Armarouge",ability:"Weak Armor",item:"",moves:["Protect"]},
+      {species:"Incineroar",ability:"Blaze",item:"",moves:["Dragon Claw","Rock Tomb"]}],
+    p2:[{species:"Gengar",ability:"Cursed Body",item:"",moves:["Shadow Ball"]},
+      {species:"Milotic",ability:"Marvel Scale",item:"",moves:["Protect"]}]
+  };
+  const mirrored=analyze({perspective:"p1",sheets:mirrorSheets,turns:[turn(1,mirror,[move("p1b","Incineroar","Rock Tomb","p2a")]),turn(2,mirror)]})[1];
+  assert.equal(mirrored.action_evidence.actors.find(a=>a.slot==="p1b").actions.find(a=>a.move==="Rock Tomb"&&a.target_slot==="p2a")?.status,"conditional");
+});
+
 test("Freeze-Dry enters from earlier move evidence only and preserves independent sensitivity boundary",()=>{
   const board={p1a:mon("Ninetales-Alola","Snow Warning"),p2a:mon("Pelipper","Drizzle")};
   const known={p1:[{species:"Ninetales-Alola",moves:["Protect"]}],p2:[{species:"Pelipper",moves:["Protect"]}]};

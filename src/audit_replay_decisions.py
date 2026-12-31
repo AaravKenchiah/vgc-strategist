@@ -107,6 +107,7 @@ ACTOR_REASON_PREFIXES = {
     "Rock Tomb requires living target": "unsupported_recorded_effect_context",
     "Rock Tomb user secondary-effect suppression": "unsupported_recorded_effect_context",
     "Rock Tomb target stat-drop prevention": "unsupported_recorded_effect_context",
+    "Rock Tomb known eligible reserve Weak Armor": "unsupported_recorded_effect_context",
     "Icy Wind requires living actor": "unsupported_recorded_effect_context",
     "Electroweb requires living actor": "unsupported_recorded_effect_context",
     "Icy Wind requires living targets": "unsupported_recorded_effect_context",
