@@ -23,6 +23,7 @@ class MechanicsTimeline(Timeline):
 
     def __init__(self, perspective):
         super().__init__(perspective, mechanics=True)
+        self._opening = True
         self._unknown_weather = False
         self._unknown_field = set()
         self._unknown_side = {side: set() for side in SIDES}
@@ -59,7 +60,19 @@ class MechanicsTimeline(Timeline):
         # effect remains part of the before-action context until that actor moves.
         if kind == "turn":
             self._singleturn.clear()
+        # Only a complete first deployment with explicitly tracked stage
+        # events can certify an opening. Never extend this across a turn.
+        if self._opening and kind != "turn":
+            if kind == "switch":
+                self._opening = slot(args[0]) not in self.active and len(args) == 3
+            elif kind not in ("", "t:", "-boost", "-unboost", "-setboost"):
+                self._opening = False
         super().event_line(kind, args)
+        if kind == "turn":
+            if (self._opening and self.turn["turn"] == 1 and len(self.active) == 4
+                    and not self.unknown_events and self.turn["start_context"]["mechanics_context_complete"]):
+                self.turn["start_context"]["uninterrupted_opening"] = True
+            self._opening = False
         if kind == "-weather":
             self._unknown_weather = args[0] not in WEATHERS and args[0] != "none"
         elif kind in ("-fieldstart", "-fieldend"):

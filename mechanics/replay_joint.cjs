@@ -408,14 +408,16 @@ function buildReplayJoint(turn,actionEvidence,perspective,options={}){
     const tailwind_sides=Object.fromEntries(["p1","p2"].map(s=>[s,context.side_effects[s].includes("Tailwind")]));
     const roster=[...rosterById.values()].sort((a,b)=>a.id.localeCompare(b.id))
       .map(({boosts,status,build,speed_with_tailwind,raw_speed,speed_stage,...a})=>({...a,...((dynamic||speedStages)&&a.slot!==null?{speed_with_tailwind}:{}),...(speedStages&&a.slot!==null?{raw_speed,speed_stage}:{})}));
-    const compared=compareJointActions({mode:ENGINE_MODE,fixed_effects_confirmed:true,
+    const scenario={mode:ENGINE_MODE,fixed_effects_confirmed:true,
       perspective,trick_room:context.field_effects.includes("Trick Room"),roster,
       ...((dynamic||speedStages)?{tailwind_sides}:{}),...(speedStages?{neutral_speed_stages_confirmed:true}:{}),
       ...(icyIncluded?{icy_wind_gravity_confirmed:context.field_effects.includes("Gravity")}:{}),
       ...(electrowebIncluded?{electroweb_gravity_confirmed:context.field_effects.includes("Gravity")}:{}),
       ...(rockTombIncluded?{rock_tomb_gravity_confirmed:context.field_effects.includes("Gravity")}:{}),
       ...(mudShotIncluded?{mud_shot_gravity_confirmed:context.field_effects.includes("Gravity")}:{}),
-      own_choices:own,opponent_choices:other});
+      own_choices:own,opponent_choices:other};
+    if(!mixed)require("./neutral_opening.cjs").bindOpening(scenario,turn,actionEvidence);
+    const compared=compareJointActions(scenario);
     if(!compared.available)return unavailable(compared.reason||"Joint engine declined these scenarios.");
     if(compared.transitions>TRANSITION_CAP)return unavailable("Conditional scenario exceeded the replay transition cap; no partial result.");
     enumeration={...enumeration,own_included:n,opponent_included:m,

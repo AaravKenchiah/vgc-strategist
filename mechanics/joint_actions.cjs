@@ -180,7 +180,8 @@ function normalize(input){
         "Dynamic Tailwind requires consistent exact current and doubled neutral speed (before paralysis rounding).","unsupported_dynamic_order");
     }
   }
-  return {actors,active,own,opp,perspective:input.perspective,trick_room:input.trick_room,initialTailwind};
+  const opening=require("./neutral_opening.cjs").normalizeOpening(actors,input);
+  return {opening,actors,active,own,opp,perspective:input.perspective,trick_room:input.trick_room,initialTailwind};
 }
 function* permutations(xs,prefix=[]){
   if(!xs.length){yield prefix;return;}

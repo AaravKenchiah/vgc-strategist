@@ -595,7 +595,9 @@ function buildActionEvidence(turn,sheets,imported,perspective,priorTurns=[]){
       ...(reserve_evidence.length?{}:{reserve_reason:"No previously entered, observed living, identity-stable reserve can be established."})});
   }
   const available=actors.some(a=>a.actions.some(x=>x.status==="conditional"));
-  return {available,mode:MODE,assumptions:ASSUMPTIONS,actors,
+  const result={available,mode:MODE,assumptions:ASSUMPTIONS,actors,
     ...(!available?{reason:"No bounded conditional candidates are supported by the available pre-turn evidence."}:{})};
+  if(available)require("./neutral_opening.cjs").captureOpening(turn,result,sheets);
+  return result;
 }
 module.exports={buildActionEvidence,MODE};
