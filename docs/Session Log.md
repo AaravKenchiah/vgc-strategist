@@ -1071,3 +1071,20 @@ updated: 2026-12-31
 - Python with mechanics enabled passed 244 tests including sprite symlink
   handling. The 15 optional skips require PostgreSQL, ML, boto3/pyarrow
   or Spark. Independent review pending. No historical or live validation.
+
+## Opening Dragon Pulse
+
+- Four integration checks failed on `d1d56de`. The shared first-action
+  path now verifies Dragon Pulse and separates cached tables by move.
+  Speed ties consume the row only in orders where the attack goes first.
+- A synthetic log through Python `attach_mechanics` and Node review
+  produced 17 distinct damage values for Lucario at SpA −2 against
+  Arcanine-Hisui at SpD +2 and only zero against Clefable. Removing the
+  opening marker preserved public output. Injected mismatched rolls
+  withheld the whole comparison with no choices returned.
+- All 369 JavaScript tests passed, including direct ordinary and critical
+  oracle comparisons, immunity, shared-slot cache isolation, Aura Sphere
+  and prefix controls. No changes to later actions or mixed builds.
+- Mechanics-enabled Python passed 244 tests including the sprite symlink
+  check, with 15 optional PostgreSQL, ML, boto3/pyarrow and Spark skips.
+  Independent review pending. No historical or live validation.

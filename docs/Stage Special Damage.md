@@ -1,9 +1,9 @@
 # Stage-indexed neutral special damage
 
 `mechanics/stage_special_damage.cjs` builds a neutral table for Aura Sphere
-or Dragon Pulse. Only Aura Sphere can use it in the joint engine, under
+or Dragon Pulse. Both moves can use it in the joint engine under
 the opening conditions below. Building a standalone table confers no
-replay authority. Dragon Pulse keeps its existing replay calculation.
+replay authority.
 
 ## Contract
 
@@ -26,7 +26,7 @@ replay authority. Dragon Pulse keeps its existing replay calculation.
 - Lookup accepts only a builder-generated table held in a private WeakSet.
   Cloned, forged, sparse or malformed tables are refused. Returned cells
   and roll arrays are frozen.
-- Ghost immunity is the exact zero-damage row with boolean `immune`.
+- Ghost or Fairy immunity, as applicable, is the exact zero-damage row with boolean `immune`.
   Remaining HP is `max(0, current HP − roll)` for 1 to 32 dense
   nonnegative integer rolls (0–10000). Only plain arrays with the local
   `Array.prototype`, own indices and no extra keys are accepted. This
@@ -70,7 +70,7 @@ turn, occupants, evidence and scenario. A copied scenario cannot carry it.
 The Python producer is trusted to supply the timeline. The JSON marker
 alone cannot authenticate an external log.
 
-## First scheduled Aura Sphere
+## First scheduled Aura Sphere or Dragon Pulse
 
 Only the neutral joint adapter can supply a verified opening. It requires
 empty weather, field and side effects, no context gaps, no status, and
@@ -80,17 +80,19 @@ uncertainty. The neutral scenario explicitly assumes no items or abilities.
 This does not establish the actual hidden builds.
 
 After resolving slots, the engine checks that neither side switched and
-Aura Sphere is the first scheduled move at priority zero, without Helping
-Hand. Even an earlier failed move rules out this path. Existing checks
+Aura Sphere or Dragon Pulse is the first scheduled move at priority zero,
+without Helping Hand. A Speed tie qualifies only in orders where the move
+goes first. Even an earlier failed move rules out this path. Existing checks
 for fainting and protection run before damage. The action uses preview
 indices scoped to this opening, exact slots and canonical forms. The engine
-builds at most one table per ordered pair within the opening.
+builds at most one table per move and ordered slot pair within the opening.
 
 Ordinary and critical rolls are calculated separately and combined as
 distinct values. The selected row must exactly match the neutral adapter's
 independent damage set. A lookup failure or difference withholds the entire
 comparison. Otherwise the engine applies the row to current HP, merging
-overkill outcomes at zero. Ghost immunity leaves HP unchanged.
+overkill outcomes at zero. Ghost immunity to Aura Sphere and Fairy immunity
+to Dragon Pulse leave HP unchanged.
 
 Other actions and unverified openings keep the existing scenario path.
 No miss, Protect, mixed-build or move eligibility rules changed. Post-switch
@@ -106,7 +108,7 @@ independent pinned-calculator oracle.
 ## Validation
 
 ```sh
-node --test mechanics/stage_special_damage.test.cjs
+node --test mechanics/stage_special_damage.test.cjs mechanics/replay_decision.integration.test.cjs
 ```
 
 Synthetic tests compare all 169 stage pairs per move against the pinned

@@ -30,7 +30,7 @@ node --test mechanics/*.test.cjs tests/test_review_frontend.js
 VGC_TEST_MECHANICS=1 python -m unittest discover -s tests -p test_review_mechanics.py -v
 ```
 
-First-action Aura Sphere verification is documented in
+First-action Aura Sphere and Dragon Pulse verification is documented in
 [[Stage Special Damage]]. It is not part of the replay mechanics panel.
 
 Next: validate more mechanics, against known results, including changing item/ability state and opponent-set uncertainty; add pre-turn matchup features and independent calibration; then compare legal paired actions across plausible opponent sets and responses. Keep outcome leakage out of features. No automatic misplay rankings yet.

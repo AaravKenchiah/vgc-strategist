@@ -328,11 +328,11 @@ function profile(own,opp,scenario,budget){
         let rolls=helped?a.helpedRolls:a.rolls;
         // Switches resolve before the scheduled moves. Only index zero
         // can consume opening stages, even if an earlier action failed.
-        if(scenario.opening&&!swaps.length&&index===0&&!helped&&a.priority===0&&a.move==="Aura Sphere"){
-          const verified=require("./neutral_opening.cjs").firstAuraRolls(scenario.opening,actors,a);
+        if(scenario.opening&&!swaps.length&&index===0&&!helped&&a.priority===0&&(a.move==="Aura Sphere"||a.move==="Dragon Pulse")){
+          const verified=require("./neutral_opening.cjs").firstSpecialRolls(scenario.opening,actors,a);
           if(verified!==undefined){
             requireCondition(verified&&verified.length===rolls.length&&verified.every((v,i)=>v===rolls[i]),
-              "Opening Aura Sphere rolls could not be verified.","missing_damage");
+              "Opening "+a.move+" rolls could not be verified.","missing_damage");
             rolls=verified;
           }
         }
