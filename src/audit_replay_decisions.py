@@ -48,6 +48,14 @@ JOINT_REASONS = {
     "At least one living active Pokémon has no supported conditional attack, Protect, Helping Hand, Tailwind, Wide Guard or verified reserve switch.": "actor_has_no_supported_action",
     "At least one living active Pokémon has no supported conditional attack, Protect, Helping Hand, Tailwind, Wide Guard, Quick Guard or verified reserve switch.": "actor_has_no_supported_action",
     "Conditional scenario exceeded the replay transition cap; no partial result.": "scenario_budget",
+    "Too many paired profiles; narrow the supplied choices.": "scenario_budget",
+    "Scenario exceeded transition budget; no partial results.": "scenario_budget",
+    "Scenario exceeded state budget; no partial results.": "scenario_budget",
+    "Scenario exceeded final state budget; no partial results.": "scenario_budget",
+    "Missing target-specific spread damage outcomes for a supplied response or switch entrant.": "unsupported_spread_damage",
+    "Missing target-specific damage outcomes for a supplied response or switch entrant.": "unsupported_reserve_damage",
+    "Missing Helping Hand spread damage outcomes for a supplied recipient.": "unsupported_support_damage",
+    "Missing Helping Hand damage outcomes for a supplied recipient.": "unsupported_support_damage",
     "Fewer than two supported paired choices are known for the selected side.": "fewer_than_two_own_choices",
     "No supported paired opponent response is known before the turn.": "missing_opponent_choices",
     "Conditional damage branches exceed the bounded per-turn scenario budget; no partial result.": "scenario_budget",
@@ -85,6 +93,7 @@ ACTOR_REASON_PREFIXES = {
     "Neutral Feint requires verified protection-breaking priority": "uncertain_support_priority",
     "Quick Guard requires complete living actor": "unsupported_recorded_effect_context",
     "Grassy Glide priority is unresolved": "unsupported_recorded_effect_context",
+    "Weather Ball requires a verified pre-turn ordinary Champions weather state.": "unsupported_weather_ball_context",
     "Earlier directed Encore/Disable/Torment": "possible_move_lock",
     "Earlier Imprison": "possible_imprison",
     "Move is absent": "missing_move_catalog",
@@ -108,12 +117,48 @@ ACTOR_REASON_PREFIXES = {
 }
 
 
+# Closed capability labels. Never derive output keys from arbitrary move,
+# actor, recipient, weather or other stored replay strings. Counters are
+# physical-turn observations (not action counts) and may overlap.
+TRACKED_CAPABILITIES = {
+    ("attack", "Fake Out"): "fake_out",
+    ("attack", "Feint"): "feint",
+    ("attack", "Grassy Glide"): "grassy_glide",
+    ("attack", "Body Press"): "body_press",
+    ("attack", "Foul Play"): "foul_play",
+    ("attack", "Psyshock"): "psyshock",
+    ("attack", "Weather Ball"): "weather_ball",
+    ("support", "Tailwind"): "tailwind",
+    ("support", "Helping Hand"): "helping_hand",
+    ("support", "Wide Guard"): "wide_guard",
+    ("support", "Quick Guard"): "quick_guard",
+}
+TRACKED_MOVE_NAMES = {name: label for (_, name), label in TRACKED_CAPABILITIES.items()}
+NEUTRAL_METADATA_REASONS = {
+    ("Neutral " + name + " requires the pinned move metadata and ordinary priority.").casefold()
+    for name in ("Body Press", "Foul Play", "Psyshock", "Weather Ball")
+}
+
+
+def tracked_capability(action):
+    if not isinstance(action, dict):
+        return None
+    kind, move = action.get("kind"), action.get("move")
+    return TRACKED_CAPABILITIES.get((kind, move)) if isinstance(kind, str) and isinstance(move, str) else None
+
+
 def category(value, allowed):
     return value if isinstance(value,str) and value in allowed else "other"
 
 
+def closed_reason(value, mapping, fallback):
+    return mapping.get(value, fallback) if isinstance(value, str) else fallback
+
+
 def action_reason(value):
     if isinstance(value,str):
+        if value.casefold() in NEUTRAL_METADATA_REASONS:
+            return "uncertain_neutral_move_metadata_or_priority"
         for prefix,key in ACTOR_REASON_PREFIXES.items():
             if value.startswith(prefix):
                 return key
@@ -164,7 +209,7 @@ def deterministic_sample(games):
     return result
 
 
-def count_turn(row, counts):
+def count_turn(row, counts, start_context=None):
     """Count a physical turn once; action instances include distinct targets."""
     evidence,joint = (row[k] for k in KEYS)
     if any(type(v.get("available")) is not bool for v in (evidence,joint)):
@@ -174,12 +219,21 @@ def count_turn(row, counts):
     counts["integrated_turns"]+=1
     counts["evidence_available_turns"]+=int(evidence["available"])
     counts["joint_available_turns"]+=int(joint["available"])
+    field_effects = start_context.get("field_effects") if isinstance(start_context, dict) else None
+    if isinstance(field_effects, list) and "Gravity" in field_effects:
+        counts["recorded_gravity_turns"]+=1
+        counts["recorded_gravity_joint_available_turns"]+=int(joint["available"])
+    tracked_included=set()
+    tracked_conditional=set()
+    tracked_withheld=set()
+    tracked_blocked=set()
+    tracked_unsupported=set()
     if joint["available"] and not evidence["available"]:
         raise ValueError("joint available without evidence")
     if not evidence["available"]:
-        counts["evidence_unavailable:"+EVIDENCE_REASONS.get(evidence.get("reason"),"other")]+=1
+        counts["evidence_unavailable:"+closed_reason(evidence.get("reason"),EVIDENCE_REASONS,"other")]+=1
     if not joint["available"]:
-        counts["joint_unavailable:"+JOINT_REASONS.get(joint.get("reason"),"other_engine_decline")]+=1
+        counts["joint_unavailable:"+closed_reason(joint.get("reason"),JOINT_REASONS,"other_engine_decline")]+=1
     else:
         e=joint["enumeration"]
         counts["joint_included_own_profiles"]+=e["own_included"]
@@ -195,6 +249,16 @@ def count_turn(row, counts):
             return any(a.get("kind")=="support" and a.get("move")=="Tailwind" for a in actions)
         if any(r.get("dynamic_order") is True for c in joint.get("choices",[]) for r in c.get("responses",[])):
             counts["joint_dynamic_order_turns"]+=1
+        for c in joint.get("choices", []):
+            for action in c.get("your_actions", []):
+                label=tracked_capability(action)
+                if label:
+                    tracked_included.add(label)
+            for response in c.get("responses", []):
+                for action in response.get("opponent_actions", []):
+                    label=tracked_capability(action)
+                    if label:
+                        tracked_included.add(label)
         if any(has_tailwind(c.get("your_actions",[])) or
                any(has_tailwind(r.get("opponent_actions",[])) for r in c.get("responses",[]))
                for c in joint.get("choices",[])):
@@ -217,6 +281,11 @@ def count_turn(row, counts):
         counts["actor_instances_with_reserve_evidence"]+=int(bool(a["reserve_evidence"]))
         any_reserves |= bool(a["reserve_evidence"])
         counts["unsupported_move_instances"]+=len(a["unsupported_moves"])
+        for move in a["unsupported_moves"]:
+            name=move.get("move")
+            if isinstance(name, str) and name in TRACKED_MOVE_NAMES:
+                tracked_withheld.add(TRACKED_MOVE_NAMES[name])
+                tracked_unsupported.add(TRACKED_MOVE_NAMES[name])
         for action in a["actions"]:
             status=category(action.get("status"),("conditional","unsupported","blocked"))
             kind=category(action.get("kind"),("attack","protect","switch","support"))
@@ -225,16 +294,31 @@ def count_turn(row, counts):
             counts["action_status:"+status]+=1
             counts["action_kind:"+kind]+=1
             counts["action_source:"+source]+=1
+            tracked=tracked_capability(action)
             if status=="conditional":
+                if tracked:
+                    tracked_conditional.add(tracked)
                 counts["conditional_action_kind:"+kind]+=1
                 if kind=="support" and action.get("move") in ("Tailwind","Helping Hand"):
                     counts["conditional_support:"+action["move"]]+=1
             if status in ("unsupported","blocked"):
+                if tracked:
+                    tracked_withheld.add(tracked)
+                    (tracked_blocked if status=="blocked" else tracked_unsupported).add(tracked)
                 reasons={action_reason(r) for r in action.get("reasons",[])}
                 for reason in reasons:
                     if not reason.startswith("general_"):
                         counts["withheld_action_reason:"+reason]+=1
     counts["turns_with_reserve_evidence"]+=int(any_reserves)
+    if not tracked_included.issubset(tracked_conditional):
+        raise ValueError("tracked joint capability has no conditional pre-turn evidence")
+    for prefix, labels in (("tracked_conditional_turns:", tracked_conditional),
+                           ("tracked_withheld_turns:", tracked_withheld),
+                           ("tracked_blocked_turns:", tracked_blocked),
+                           ("tracked_unsupported_turns:", tracked_unsupported),
+                           ("tracked_joint_included_turns:", tracked_included)):
+        for label in sorted(labels):
+            counts[prefix+label]+=1
 
 
 def prefix_payload(log,perspective,target_turn):
@@ -276,7 +360,7 @@ def audit_one(log,counts):
     for t in report["turns"]:
         if SENSITIVITY_KEY not in t["mechanics"]:
             raise ValueError("missing sensitivity contract")
-        count_turn(t["mechanics"],counts)
+        count_turn(t["mechanics"],counts,start_context=t.get("start_context"))
         band="opening" if t["turn"]<=3 else "middle" if t["turn"]<=6 else "late"
         counts["phase_turns:"+band]+=1
         counts["phase_evidence:"+band]+=int(t["mechanics"]["action_evidence"]["available"])
