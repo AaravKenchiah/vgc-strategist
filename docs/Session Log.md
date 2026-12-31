@@ -868,3 +868,75 @@ updated: 2026-12-31
   This is a layout-stability check, not an FPS benchmark. One run per
   viewport; the 70.39 pixel jump was deterministic on the synthetic
   switch sequence.
+
+## December 31 — neutral Mud Shot Speed-drop direct attack
+
+- Verified Mud Shot in the pinned Champions catalog: Ground Special 55 BP,
+  selected target, ordinary priority 0, guaranteed Speed drop on a
+  connected hit, 95% published accuracy, Flying immunity and Gravity
+  grounding. Added conservative replay-only support beside Rock Tomb.
+  Misses, Protect, Flying immunity and KOs do not drop Speed. Known
+  Levitate, Earth Eater, Air Balloon, Assault Vest, Stamina, Friend Guard
+  and related Ground, special-damage or stage-prevention effects are
+  withheld on the current target or a known eligible reserve. Weak Armor
+  remains allowed because Mud Shot is special. Snarl and Low Sweep remain
+  excluded. Mixed builds and standalone sensitivity stay withheld.
+- Red-before: the focused catalog test found `mudshot` absent from the
+  Speed-direct allowlist, and the replay-joint producer found no Mud Shot
+  candidate (`undefined` instead of `conditional`). Green-after: pinned
+  calculator rolls, Flying immunity, Gravity misses, Grassy Terrain
+  parity, Speed-drop reordering, mixed/sensitivity exclusion, suffix
+  invariance, closed audit and HTTP prefix checks pass.
+- 337/337 JavaScript tests passed. Python with mechanics enabled: 257
+  discovered, 241 passed, 15 optional skips, and this workspace still sees
+  the pre-existing `test_sprite_pack` symlink/changed-file failure.
+- Historical/private data, prospective holdout, private models, credentials
+  and paid services were not accessed. Historical coverage was not
+  remeasured. See [[Replay Decision Scenarios]] and [[Decision Coverage Audit]].
+
+## December 31 — Mud Shot reserve Air Balloon reveal
+
+- Independent QA found that a mid-turn `|-item|` Air Balloon reveal,
+  followed by a same-turn switch-out, left the reserve eligible. Turn-2
+  Mud Shot then modeled 64–114 damage and a Speed drop against
+  `p2-reserve-arcanine`. Prior-start snapshots omitted the revealed item,
+  and item `public_reveal` events lacked owner and item identity.
+- Mechanics timeline events now keep exact earlier item owner and item
+  identity, analogous to ability enrichment. Reserve evidence consumes
+  those strict earlier events. Unbound, lost, changed or ambiguous item
+  reports withhold Mud Shot. Public report serialization still exposes
+  only slot and reveal type. Allied item reveals and a known non-conflict
+  Leftovers reserve remain allowed. Later-turn events do not change the
+  earlier prefix.
+- Red-before: the parser-to-Node fixture kept turn-2 Mud Shot
+  `conditional` after the Air Balloon reveal and switch. Green-after:
+  that fixture withholds turn-2 Mud Shot, Leftovers and allied controls
+  stay conditional, lost/changed item reports withhold, and suffix
+  invariance holds.
+- 338/338 JavaScript tests passed. Python with mechanics enabled: 258
+  discovered, 242 passed, 15 optional skips. The reviewer reported the
+  sprite symlink test passing at this base and head in an isolated
+  harness; this workspace still sees that pre-existing failure and
+  sprites were left unchanged.
+- Historical/private data, prospective holdout, private models, credentials
+  and paid services were not accessed.
+
+## December 31 — Mud Shot Berserk, Disguise, Shuca Berry and Focus Sash
+
+- Independent QA found the Node producer still offered conditional Mud Shot
+  against observed Drampa/Berserk at 55% HP, Mimikyu/Disguise at full HP,
+  and Arcanine holding Shuca Berry or Focus Sash at full HP. Those known
+  effects change received damage, survival, or a later special attack.
+- Mud Shot now withholds those verified known abilities and items on the
+  current target or a known eligible reserve, including exact earlier item
+  reveals. Unknown abilities and items stay a neutral assumption. Rock Tomb
+  and other existing paths are unchanged.
+- Red-before: Drampa/Berserk, Mimikyu/Disguise, Shuca Berry and Focus Sash
+  fixtures kept Mud Shot `conditional`. Green-after: those known current
+  targets and reserves withhold, a conflict on one recipient does not
+  withhold Mud Shot against the other current target, and unknown Drampa
+  remains conditional.
+- 338/338 JavaScript tests passed. Python with mechanics enabled: 258
+  discovered, 242 passed, 15 optional skips. Sprites were left unchanged.
+- Historical/private data, prospective holdout, private models, credentials
+  and paid services were not accessed.

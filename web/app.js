@@ -595,7 +595,7 @@ function matchesRecordedPair(profile,t,roster,own){
 // the pinned catalog; a new verified move must update this contract too.
 const intervalComparisonContract=(()=>{
 const directNames=new Set(["Aerial Ace","Aqua Jet","Aura Sphere","Bullet Punch","Dark Pulse","Dragon Claw","Dragon Pulse","Earth Power","Energy Ball","Extreme Speed","Fake Out","Feint","Fire Punch","Flamethrower","Flash Cannon","Focus Blast","Grassy Glide","High Horsepower","Hurricane","Hydro Pump","Ice Beam","Ice Punch","Ice Shard","Iron Head","Kowtow Cleave","Liquidation","Mach Punch","Moonblast","Play Rough","Poison Jab","Power Gem","Psychic","Quick Attack","Sacred Sword","Scald","Shadow Ball","Shadow Sneak","Sludge Bomb","Smart Strike","Stone Edge","Thunder","Thunder Punch","Thunderbolt","Vacuum Wave"]);
-const neutralNames=new Set(["Body Press","Foul Play","Psyshock","Weather Ball","Freeze-Dry","Rock Tomb"]);
+const neutralNames=new Set(["Body Press","Foul Play","Psyshock","Weather Ball","Freeze-Dry","Rock Tomb","Mud Shot"]);
 const spreadNames=new Set(["Air Cutter","Blizzard","Dazzling Gleam","Electroweb","Heat Wave","Hyper Voice","Icy Wind","Muddy Water","Rock Slide"]);
 const MAX=Object.freeze({choices:16,profiles:64,hp:6000,ko:6});
 const object=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
@@ -658,7 +658,7 @@ function profileKey(actions,own){
             if(a.conditional_flinch!==true||a.effective_priority!==3||!["opening","recorded replacement"].includes(a.entry_scope))return null;
           }else if(a.move==="Feint"){
             fields.push("conditional_protection_break");if(a.conditional_protection_break!==true||a.effective_priority!==2)return null;
-          }else if(a.move==="Rock Tomb"){
+          }else if(a.move==="Rock Tomb"||a.move==="Mud Shot"){
             fields.push("conditional_speed_drop_on_positive_hit");
             if(a.conditional_speed_drop_on_positive_hit!==1||a.effective_priority!==0)return null;
           }
@@ -778,7 +778,9 @@ function jointCoachExample(joint,own,t){
     (actions.some(a=>a?.kind==="attack"&&a.move==="Electroweb"&&a.conditional_speed_drop_on_positive_hit===1)?
     " Conditional Electroweb lowers each surviving hit recipient’s Speed by one stage (minimum -6); protected, missed, immune or zero-damage recipients do not drop. Remaining order may change; execution and hit outcomes are not weighted.":"")+
     (actions.some(a=>a?.kind==="attack"&&a.move==="Rock Tomb"&&a.conditional_speed_drop_on_positive_hit===1)?
-    " Conditional Rock Tomb lowers the surviving hit recipient’s Speed by one stage (minimum -6); a protected, missed or zero-damage recipient does not drop. Remaining order may change; execution and hit outcomes are not weighted.":"");
+    " Conditional Rock Tomb lowers the surviving hit recipient’s Speed by one stage (minimum -6); a protected, missed or zero-damage recipient does not drop. Remaining order may change; execution and hit outcomes are not weighted.":"")+
+    (actions.some(a=>a?.kind==="attack"&&a.move==="Mud Shot"&&a.conditional_speed_drop_on_positive_hit===1)?
+    " Conditional Mud Shot lowers the surviving hit recipient’s Speed by one stage (minimum -6); a protected, missed, immune or zero-damage recipient does not drop. Remaining order may change; execution and hit outcomes are not weighted.":"");
   const choices=(joint.choices||[]).map(c=>({choice:c,own:profile(c?.your_actions,own)})).filter(c=>c.own);
   // Annotate only the already selected report-order pair and aligned response.
   // Recheck the additive server evidence against the actual displayed bounds;

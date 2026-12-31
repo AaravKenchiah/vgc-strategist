@@ -120,6 +120,18 @@ test("Rock Tomb neutral eligibility requires verified Champions Rock physical me
     assert.equal(verifiedNeutralSpeedDirect({...md,...changed}),false);
 });
 
+test("Mud Shot neutral eligibility requires verified Champions Ground special metadata",()=>{
+  const {verifiedNeutralSpeedDirect,NEUTRAL_SPEED_DIRECT,JOINT_DIRECT,NO_SECONDARY}=require("./replay_moves.cjs");
+  const md=gen.moves.get("mudshot"),calcMove=new Move(gen,"Mud Shot");
+  assert.equal(md.category,"Special");assert.equal(md.type,"Ground");assert.equal(md.basePower,55);
+  assert.equal(md.priority??0,0);assert.equal(md.target??"any","any");assert.equal(calcMove.target,"any");assert.equal(md.secondaries,true);
+  assert.notEqual(md.flags?.contact,1);assert.notEqual(md.flags?.wind,1);
+  assert.ok(NEUTRAL_SPEED_DIRECT.has("mudshot"));assert.ok(!JOINT_DIRECT.has("mudshot"));assert.ok(!NO_SECONDARY.has("mudshot"));
+  assert.equal(verifiedNeutralSpeedDirect(md),true);
+  for(const changed of [{type:"Rock"},{category:"Physical"},{basePower:60},{priority:1},{target:"allAdjacentFoes"},{secondaries:false},{flags:{contact:1}},{flags:{wind:1}}])
+    assert.equal(verifiedNeutralSpeedDirect({...md,...changed}),false);
+});
+
 test("Freeze-Dry neutral eligibility requires verified Champions metadata without freeze secondary",()=>{
   const {verifiedNeutralDirect,NEUTRAL_DIRECT,JOINT_DIRECT}=require("./replay_moves.cjs");
   const md=gen.moves.get("freezedry");

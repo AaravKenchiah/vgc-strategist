@@ -642,6 +642,66 @@ test("Icy Wind composes with newly executed Tailwind, paralysis interruption and
 
 const web=(slot,damage_by_target,single_damage_by_target,target_slots=["p2a","p2b"])=>spread(slot,"Electroweb",target_slots,damage_by_target,single_damage_by_target);
 const tomb=(slot,target_slot,damage_by_target)=>atk(slot,"Rock Tomb",target_slot,damage_by_target);
+const shot=(slot,target_slot,damage_by_target)=>atk(slot,"Mud Shot",target_slot,damage_by_target);
+test("Mud Shot drops Speed only on a positive surviving hit and reorders remaining actions",()=>{
+  const roster=[stageMon("a","p1","p1a",100,150),stageMon("b","p1","p1b",100,90),
+    stageMon("c","p2","p2a",100,120),stageMon("d","p2","p2b",100,105)];
+  const own=[choice("shot",shot("p1a","p2a",{c:[0,10]}),atk("p1b","Dragon Claw","p2a",{c:[100]}))];
+  const opp=[choice("attack",atk("p2a","Dragon Claw","p1b",{b:[100]}),atk("p2b","Dragon Claw","p1b",{b:[1]}))];
+  const r=compareJointActions(input(roster,own,opp,speedOpts));assert.equal(r.available,true,r.reason);
+  const q=r.choices[0].responses[0];
+  assert.equal(q.resolved_attacks.find(a=>a.slot==="p1a").speed_stage_drop_on_positive_hit,1);
+  assert.ok(q.feasible_move_orders.some(x=>x.indexOf("p2a")<x.indexOf("p1b")));
+  assert.ok(q.feasible_move_orders.some(x=>x.indexOf("p1b")<x.indexOf("p2a")));
+  assert.equal(compareJointActions(input(roster,[choice("bad",shot("p1a","p2a",{c:[10]}),guard("p1b"))],
+    [choice("targets",atk("p2a","Dragon Claw","p1a",{a:[1]}),atk("p2b","Dragon Claw","p1b",{b:[1]}))],speedOpts)).available,false);
+  const grounded=compareJointActions(input(roster,[choice("ok",shot("p1a","p2a",{c:[10]}),guard("p1b"))],
+    [choice("targets",atk("p2a","Dragon Claw","p1a",{a:[1]}),atk("p2b","Dragon Claw","p1b",{b:[1]}))],
+    {...speedOpts,mud_shot_gravity_confirmed:true}));
+  assert.equal(grounded.available,true,grounded.reason);
+  const protectedHit=compareJointActions(input(roster,[choice("guarded",shot("p1a","p2a",{c:[10]}),atk("p1b","Dragon Claw","p2b",{d:[1]}))],
+    [choice("protect",guard("p2a"),atk("p2b","Dragon Claw","p1b",{b:[1]}))],
+    {...speedOpts,mud_shot_gravity_confirmed:true}));
+  assert.equal(protectedHit.available,true,protectedHit.reason);
+  assert.ok(protectedHit.choices[0].responses[0].feasible_move_orders.every(x=>x.indexOf("p2a")<x.indexOf("p1b")||!x.includes("p2a")));
+  const immune=compareJointActions(input(roster,[choice("immune",shot("p1a","p2b",{d:[0]}),atk("p1b","Dragon Claw","p2a",{c:[1]}))],
+    [choice("targets",atk("p2a","Dragon Claw","p1a",{a:[1]}),atk("p2b","Dragon Claw","p1b",{b:[1]}))],
+    {...speedOpts,mud_shot_gravity_confirmed:true}));
+  assert.equal(immune.available,true,immune.reason);
+  assert.deepEqual(hp(immune.choices[0].responses[0],"d"),{min:100,max:100});
+  const ko=compareJointActions(input(roster,[choice("ko",shot("p1a","p2a",{c:[100]}),atk("p1b","Dragon Claw","p2b",{d:[1]}))],
+    [choice("targets",atk("p2a","Dragon Claw","p1b",{b:[100]}),atk("p2b","Dragon Claw","p1b",{b:[1]}))],
+    {...speedOpts,mud_shot_gravity_confirmed:true}));
+  assert.equal(ko.available,true,ko.reason);
+  assert.deepEqual(hp(ko.choices[0].responses[0],"c"),{min:0,max:0});
+  assert.ok(hp(ko.choices[0].responses[0],"b").min>0);
+  const floor=[stageMon("a","p1","p1a",100,150),stageMon("b","p1","p1b",100,90),
+    stageMon("c","p2","p2a",100,100,-6),stageMon("d","p2","p2b",100,25)];
+  const atFloor=compareJointActions(input(floor,[choice("floor",shot("p1a","p2a",{c:[10]}),guard("p1b"))],
+    [choice("targets",atk("p2a","Dragon Claw","p1a",{a:[1]}),atk("p2b","Dragon Claw","p1b",{b:[1]}))],
+    {...speedOpts,mud_shot_gravity_confirmed:true}));
+  assert.equal(atFloor.available,true,atFloor.reason);
+  const tied=[stageMon("a","p1","p1a",100,120),stageMon("b","p1","p1b",100,90),
+    stageMon("c","p2","p2a",100,120),stageMon("d","p2","p2b",100,105)];
+  const tie=compareJointActions(input(tied,[choice("tie",shot("p1a","p2a",{c:[10]}),guard("p1b"))],
+    [choice("targets",atk("p2a","Dragon Claw","p1a",{a:[1]}),atk("p2b","Dragon Claw","p1b",{b:[1]}))],
+    {...speedOpts,mud_shot_gravity_confirmed:true}));
+  assert.equal(tie.available,true,tie.reason);assert.ok(tie.choices[0].responses[0].feasible_move_orders.length>=2);
+  const tr=[stageMon("a","p1","p1a",100,40),stageMon("b","p1","p1b",100,75),
+    stageMon("c","p2","p2a",100,100),stageMon("d","p2","p2b",100,120)];
+  const trick=compareJointActions(input(tr,[choice("shot",shot("p1a","p2a",{c:[0,10]}),atk("p1b","Dragon Claw","p2a",{c:[100]}))],
+    [choice("attack",atk("p2a","Dragon Claw","p1b",{b:[100]}),atk("p2b","Dragon Claw","p1a",{a:[1]}))],
+    {...speedOpts,trick_room:true}));
+  assert.equal(trick.available,true,trick.reason);
+  assert.ok(trick.choices[0].responses[0].feasible_move_orders.some(x=>x.indexOf("p2a")<x.indexOf("p1b")));
+  assert.ok(trick.choices[0].responses[0].feasible_move_orders.some(x=>x.indexOf("p1b")<x.indexOf("p2a")));
+  const switched=compareJointActions(input([...roster,mon("e","p2",null,100)],
+    [choice("switchhit",shot("p1a","p2a",{c:[10],e:[15]}),guard("p1b"))],
+    [choice("swap",swap("p2a","e"),atk("p2b","Dragon Claw","p1b",{b:[1]}))],
+    {...speedOpts,mud_shot_gravity_confirmed:true}));
+  assert.equal(switched.available,true,switched.reason);
+  assert.equal(switched.choices[0].responses[0].resolved_attacks.find(a=>a.slot==="p1a").recipient_id,"e");
+});
 test("Rock Tomb drops Speed only on a positive surviving hit and reorders remaining actions",()=>{
   const roster=[stageMon("a","p1","p1a",100,150),stageMon("b","p1","p1b",100,90),
     stageMon("c","p2","p2a",100,120),stageMon("d","p2","p2b",100,105)];

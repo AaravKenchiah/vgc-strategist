@@ -52,14 +52,17 @@ JOINT_REASONS = {
     "At least one living active Pokémon has no supported conditional attack, Protect, Helping Hand, Tailwind, Wide Guard, Quick Guard, Scary Face, Icy Wind or verified reserve switch.": "actor_has_no_supported_action",
     "At least one living active Pokémon has no supported conditional attack, Protect, Helping Hand, Tailwind, Wide Guard, Quick Guard, Scary Face, Icy Wind, Electroweb or verified reserve switch.": "actor_has_no_supported_action",
     "At least one living active Pokémon has no supported conditional attack, Protect, Helping Hand, Tailwind, Wide Guard, Quick Guard, Scary Face, Icy Wind, Electroweb, Rock Tomb or verified reserve switch.": "actor_has_no_supported_action",
+    "At least one living active Pokémon has no supported conditional attack, Protect, Helping Hand, Tailwind, Wide Guard, Quick Guard, Scary Face, Icy Wind, Electroweb, Rock Tomb, Mud Shot or verified reserve switch.": "actor_has_no_supported_action",
     "Icy Wind exceeds the verified neutral Speed-stage cross-check range.": "unsupported_speed_stage_range",
     "Electroweb exceeds the verified neutral Speed-stage cross-check range.": "unsupported_speed_stage_range",
     "Rock Tomb exceeds the verified neutral Speed-stage cross-check range.": "unsupported_speed_stage_range",
+    "Mud Shot exceeds the verified neutral Speed-stage cross-check range.": "unsupported_speed_stage_range",
     "Neutral Speed-drop spread exceeds the verified neutral Speed-stage cross-check range.": "unsupported_speed_stage_range",
     "Neutral Speed-drop attack exceeds the verified neutral Speed-stage cross-check range.": "unsupported_speed_stage_range",
     "Icy Wind requires a per-recipient zero-damage miss branch without confirmed fixed Gravity.": "unsupported_spread_damage",
     "Electroweb requires a per-recipient zero-damage miss branch without confirmed fixed Gravity.": "unsupported_spread_damage",
     "Rock Tomb requires a per-recipient zero-damage miss branch without confirmed fixed Gravity.": "unsupported_reserve_damage",
+    "Mud Shot requires a per-recipient zero-damage miss branch without confirmed fixed Gravity.": "unsupported_reserve_damage",
     "Scary Face exceeds the verified neutral Speed-stage cross-check range.": "unsupported_speed_stage_range",
     "Conditional scenario exceeded the replay transition cap; no partial result.": "scenario_budget",
     "Too many paired profiles; narrow the supplied choices.": "scenario_budget",
@@ -103,11 +106,18 @@ ACTOR_REASON_PREFIXES = {
     "Neutral Icy Wind requires pinned spread damage": "uncertain_neutral_move_metadata_or_priority",
     "Neutral Electroweb requires pinned spread damage": "uncertain_neutral_move_metadata_or_priority",
     "Neutral Rock Tomb requires pinned direct damage": "uncertain_neutral_move_metadata_or_priority",
+    "Neutral Mud Shot requires pinned direct damage": "uncertain_neutral_move_metadata_or_priority",
     "Rock Tomb requires living actor": "unsupported_recorded_effect_context",
     "Rock Tomb requires living target": "unsupported_recorded_effect_context",
     "Rock Tomb user secondary-effect suppression": "unsupported_recorded_effect_context",
     "Rock Tomb target stat-drop prevention": "unsupported_recorded_effect_context",
     "Rock Tomb known eligible reserve Weak Armor": "unsupported_recorded_effect_context",
+    "Mud Shot requires living actor": "unsupported_recorded_effect_context",
+    "Mud Shot requires living target": "unsupported_recorded_effect_context",
+    "Mud Shot user secondary-effect suppression": "unsupported_recorded_effect_context",
+    "Mud Shot target stat-drop prevention": "unsupported_recorded_effect_context",
+    "Mud Shot known eligible reserve Ground immunity": "unsupported_recorded_effect_context",
+    "Mud Shot known Friend Guard": "unsupported_recorded_effect_context",
     "Icy Wind requires living actor": "unsupported_recorded_effect_context",
     "Electroweb requires living actor": "unsupported_recorded_effect_context",
     "Icy Wind requires living targets": "unsupported_recorded_effect_context",
@@ -171,6 +181,7 @@ TRACKED_CAPABILITIES = {
     ("attack", "Icy Wind"): "icy_wind",
     ("attack", "Electroweb"): "electroweb",
     ("attack", "Rock Tomb"): "rock_tomb",
+    ("attack", "Mud Shot"): "mud_shot",
     ("support", "Helping Hand"): "helping_hand",
     ("support", "Wide Guard"): "wide_guard",
     ("support", "Quick Guard"): "quick_guard",
@@ -268,7 +279,7 @@ def decision_rows(value):
 COMPARISON_DIRECT_MOVES = frozenset({
     "Aerial Ace","Aqua Jet","Aura Sphere","Bullet Punch","Dark Pulse","Dragon Claw","Dragon Pulse","Earth Power","Energy Ball","Extreme Speed","Fake Out","Feint","Fire Punch","Flamethrower","Flash Cannon","Focus Blast","Grassy Glide","High Horsepower","Hurricane","Hydro Pump","Ice Beam","Ice Punch","Ice Shard","Iron Head","Kowtow Cleave","Liquidation","Mach Punch","Moonblast","Play Rough","Poison Jab","Power Gem","Psychic","Quick Attack","Sacred Sword","Scald","Shadow Ball","Shadow Sneak","Sludge Bomb","Smart Strike","Stone Edge","Thunder","Thunder Punch","Thunderbolt","Vacuum Wave"
 })
-COMPARISON_NEUTRAL_MOVES = frozenset({"Body Press","Foul Play","Psyshock","Weather Ball","Freeze-Dry","Rock Tomb"})
+COMPARISON_NEUTRAL_MOVES = frozenset({"Body Press","Foul Play","Psyshock","Weather Ball","Freeze-Dry","Rock Tomb","Mud Shot"})
 COMPARISON_SPREAD_MOVES = frozenset({"Air Cutter","Blizzard","Dazzling Gleam","Electroweb","Heat Wave","Hyper Voice","Icy Wind","Muddy Water","Rock Slide"})
 
 
@@ -345,7 +356,7 @@ def comparison_profile_key(actions,side):
                         fields|={"conditional_protection_break"}
                         if a.get("conditional_protection_break") is not True or priority!=2:
                             return None
-                    elif name=="Rock Tomb":
+                    elif name in ("Rock Tomb","Mud Shot"):
                         fields|={"conditional_speed_drop_on_positive_hit"}
                         if type(a.get("conditional_speed_drop_on_positive_hit")) is not int or a["conditional_speed_drop_on_positive_hit"]!=1 or priority!=0:
                             return None

@@ -32,7 +32,7 @@ Opponent-only spreads with **guaranteed** Sp. Atk drops on successful hits
 (for example Snarl) remain excluded; optional secondaries
 are still conditioned on not triggering for allowlisted spreads.
 Neutral Icy Wind and Electroweb are separate Speed-drop spread candidates,
-and neutral Rock Tomb is a separate single-target Speed-drop attack.
+neutral Rock Tomb and Mud Shot are separate single-target Speed-drop attacks.
 None of these are members of the optional no-secondary-proc allowlist.
 The damage reference uses a doubles field throughout, with the reduced
 spread damage when two opposing occupants are alive at execution and
@@ -232,6 +232,51 @@ rolls, including a hypothetical earlier-observed switch recipient, use the
 pinned calculator. Remaining order is recomputed with the existing exact
 Speed, Tailwind, paralysis, priority and Trick Room model, including the
 conservative 999 cross-check bound.
+
+Imported-build pairs and standalone opponent sensitivity remain excluded.
+Snarl, Low Sweep and other guaranteed Speed-drop attacks are not added by
+this change. This is not reconstructed move legality, a ranking or a
+probability.
+
+## Neutral Mud Shot Speed-drop direct alternative (synthetic only)
+
+[Champions Mud Shot](https://www.smogon.com/dex/champions/moves/mud-shot/)
+is Ground-type Special damage (55 BP, priority 0), 95% base accuracy,
+selected-target, and a guaranteed one-stage Speed decrease on a connected
+hit. The pinned Champions calculator confirms the damage and targeting;
+published Champions references establish accuracy and the guaranteed Speed
+drop. It is not a contact or wind move. Flying typing is a Ground immunity
+with zero damage unless recorded Gravity grounds the recipient.
+
+The separate neutral-only Speed-direct allowlist admits Mud Shot with
+verified pre-turn ordinary priority, living opponents, known Speed stages
+and zero accuracy/evasion stages. Known Sheer Force, Shield Dust, Covert
+Cloak, Flower Veil, Clear Body-style prevention, Contrary, Defiant,
+Competitive, Stamina, Levitate, Earth Eater, Air Balloon, Assault Vest,
+Friend Guard, Berserk, Disguise, Shuca Berry, Focus Sash and related
+Ground, special-damage, survival or trigger/prevention effects withhold
+the affected candidate. Weak Armor is physical-only and
+does not by itself withhold Mud Shot. A known conflict on one opposing
+target does not by itself withhold Mud Shot against a different current
+recipient. Known eligible opposing reserves are checked with side-scoped
+stable identity and prefix-only sticky ability/item evidence: an ever-known
+conflicting ability or item, or an observed differing or uncertain change,
+withholds Mud Shot because that reserve can switch onto the evaluated
+board. A later non-conflicting label does not clear an earlier conflict.
+A mid-turn item reveal on that identity is retained from the strict
+earlier event prefix even if the holder later switches out. Unbound,
+lost, changed or ambiguous reserve item reports withhold Mud Shot rather
+than inferring that the item is absent. Allied abilities are never copied
+across sides. Publicly unknown abilities
+and items stay a neutral assumption and are not inferred. The explicit
+paired engine requires caller-confirmed neutral Speed stages and a
+zero-damage miss branch unless fixed Gravity is confirmed. Zero damage,
+successful Protect, Flying immunity and a KO do not decrease Speed.
+Recipient-specific normal/critical and Helping Hand rolls, including a
+hypothetical earlier-observed switch recipient, use the pinned calculator.
+Remaining order is recomputed with the existing exact Speed, Tailwind,
+paralysis, priority and Trick Room model, including the conservative 999
+cross-check bound.
 
 Imported-build pairs and standalone opponent sensitivity remain excluded.
 Snarl, Low Sweep and other guaranteed Speed-drop attacks are not added by
