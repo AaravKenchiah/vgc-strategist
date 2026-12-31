@@ -967,3 +967,57 @@ test("Scary Face replay stage speed matches pinned Champions calculation with pa
   const bad={...t,start:{...t.start,p2a:{...t.start.p2a,boosts:{...allBoosts,evasion:1}}}};
   assert.equal(buildReplayJoint(bad,e,"p1").available,false);
 });
+
+test("Icy Wind roll tables match pinned normal/critical damage for each recipient count and Gravity misses",()=>{
+  const {buildActionEvidence}=require("./action_evidence.cjs");
+  const t=base();t.start={p1a:mon("Gengar"),p1b:mon("Clefable"),p2a:mon("Arcanine",.1),p2b:mon("Milotic",.1)};
+  const sheet={p1:[{species:"Gengar",moves:["Icy Wind","Protect"],ability:"Cursed Body",item:""},
+    {species:"Clefable",moves:["Helping Hand"],ability:"Magic Guard",item:""}],
+    p2:[{species:"Arcanine",moves:["Protect"],ability:"Intimidate",item:""},
+      {species:"Milotic",moves:["Protect"],ability:"Marvel Scale",item:""}]};
+  const md=new Move(gen,"Icy Wind");
+  assert.equal(md.bp,55);assert.equal(md.type,"Ice");assert.equal(md.category,"Special");assert.equal(md.target,"allAdjacentFoes");assert.equal(md.priority,0);
+  for(const gravity of [false,true]){
+    t.start_context.field_effects=gravity?["Gravity"]:[];
+    const e=buildActionEvidence(t,sheet,new Map(),"p1");
+    const action=e.actors[0].actions.find(a=>a.move==="Icy Wind");
+    assert.equal(action?.status,"conditional",action?.reasons?.join(","));
+    assert.equal(action.conditional_priority,0);assert.deepEqual(action.target_slots,["p2a","p2b"]);
+    assert.ok(!action.reasons.some(x=>x.includes("no-secondary")));
+    const result=buildReplayJoint(t,e,"p1");assert.equal(result.available,true,result.reason);
+    assert.equal(result.enumeration.icy_wind_included,true);assert.ok(result.transitions<=TRANSITION_CAP);
+    const wind=result.choices.find(c=>c.your_actions.some(a=>a.move==="Icy Wind"));
+    const rows=wind.responses[0].resolved_attacks;
+    assert.equal(rows.length,2);
+    for(const row of rows){
+      const species=t.start[row.target_slot].species;
+      for(const count of [1,2])for(const helped of [false,true]){
+        const expected=[false,true].flatMap(isCrit=>calculate(gen,neutral("Gengar"),neutral(species),
+          new Move(gen,"Icy Wind",{isCrit,...(count===1?{overrides:{target:"any"}}:{})}),
+          new Field({gameType:"Doubles",isGravity:gravity,attackerSide:{isHelpingHand:helped}})).damage);
+        const wanted=[...new Set([...expected,...(gravity?[]:[0])])].sort((a,b)=>a-b);
+        const table=helped?row.helped_damage_outcomes_by_living_target_count:row.damage_outcomes_by_living_target_count;
+        assert.deepEqual(table[count],wanted);
+      }
+      assert.equal(row.speed_stage_drop_on_positive_hit,1);
+    }
+    assert.deepEqual(buildReplayJoint(t,e,"p1"),result);
+  }
+});
+test("Icy Wind is withheld from mixed builds and standalone direct sensitivity",()=>{
+  const {buildActionEvidence}=require("./action_evidence.cjs");
+  const {buildOpponentSensitivity}=require("./opponent_sensitivity.cjs");
+  const t=base();t.start={p1a:mon("Pelipper"),p2a:mon("Arcanine")};t.start_context.weather="RainDance";
+  const sheet={p1:[{species:"Pelipper",moves:["Icy Wind","Hydro Pump","Protect"],ability:"Drizzle",item:""}],
+    p2:[{species:"Arcanine",moves:["Protect"],ability:"Intimidate",item:""}]};
+  const imported=new Map([["pelipper",{species:"Pelipper",level:50,nature:"Timid",sp:{hp:2,atk:0,def:0,spa:32,spd:0,spe:32},item:"",ability:"Drizzle",moves:["Icy Wind","Hydro Pump","Protect"]}]]);
+  const e=buildActionEvidence(t,sheet,imported,"p1");
+  const neutralResult=buildReplayJoint(t,e,"p1");assert.equal(neutralResult.available,true,neutralResult.reason);assert.equal(neutralResult.enumeration.icy_wind_included,true);
+  const n=neutralResult.choices.find(c=>c.your_actions[0].move==="Icy Wind").responses[0].resolved_attacks[0];
+  assert.deepEqual(Object.keys(n.damage_outcomes_by_living_target_count),["1"]);
+  const mixed=buildReplayJoint(t,e,"p1",{mixed:true,imported});assert.equal(mixed.available,true,mixed.reason);
+  assert.ok(!mixed.choices.some(c=>c.your_actions.some(a=>a.move==="Icy Wind")));
+  assert.equal(mixed.enumeration.icy_wind_included,undefined);
+  const sensitivity=buildOpponentSensitivity(t,e,"p1",imported);assert.equal(sensitivity.available,true,sensitivity.reason);
+  assert.ok(sensitivity.comparisons.every(c=>c.move!=="Icy Wind"));
+});

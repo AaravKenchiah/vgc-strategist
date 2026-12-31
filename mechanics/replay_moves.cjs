@@ -13,8 +13,18 @@ const NO_SECONDARY=new Set(["moonblast","earthpower","shadowball","psychic","thu
 // Spread is restricted to fixed-hit opponent-only moves; do not include
 // moves with guaranteed stat changes, allied targets, or HP-dependent power.
 const JOINT_SPREAD=new Set(["dazzlinggleam","hypervoice","rockslide","heatwave","muddywater","blizzard","aircutter"]);
+// Separate neutral dynamic Speed-only spread branch. Never add known guaranteed
+// stat drops to the optional no-secondary-proc allowlist or the shared
+// imported-build spread allowlist.
+const NEUTRAL_SPEED_SPREAD=new Set(["icywind"]);
+// https://www.smogon.com/dex/champions/moves/icy-wind/
+// Pinned calculator metadata confirms damage/targeting, not accuracy or the
+// exact guaranteed drop; those two rules are verified separately.
+const verifiedNeutralSpeedSpread=move=>!!move&&move.id==="icywind"&&move.type==="Ice"&&
+  move.category==="Special"&&move.basePower===55&&(move.priority??0)===0&&move.target==="allAdjacentFoes"&&
+  move.secondaries===true&&move.flags?.wind===1;
 const SPREAD_NO_SECONDARY=new Set(["rockslide","heatwave","muddywater","blizzard"]);
-const SPREAD_MISS=new Set(["rockslide","heatwave","muddywater","blizzard","aircutter"]);
+const SPREAD_MISS=new Set(["rockslide","heatwave","muddywater","blizzard","aircutter","icywind"]);
 // Thunder and Hurricane have an accuracy-dependent miss branch outside rain.
 const RAIN_ACCURATE=new Set(["thunder","hurricane"]);
 const MISS=new Set(["hydropump","highhorsepower","stoneedge","playrough","focusblast",...RAIN_ACCURATE]);
@@ -22,7 +32,7 @@ const MISS=new Set(["hydropump","highhorsepower","stoneedge","playrough","focusb
 // Gravity multiplies evasion by 0.6. Thunder/Hurricane in sun instead use 50%.
 // Keep this separate from MISS so newly added moves cannot inherit a guarantee.
 const GRAVITY_ACCURATE=new Set(["hydropump","highhorsepower","stoneedge","playrough","focusblast",
-  "thunder","hurricane","rockslide","heatwave","muddywater","blizzard","aircutter"]);
+  "thunder","hurricane","rockslide","heatwave","muddywater","blizzard","aircutter","icywind"]);
 // Body Press borrows user Defense; Foul Play borrows target Attack; Psyshock
 // targets Defense rather than Sp. Def; Weather Ball uses fixed weather.
 // Remain neutral-only until imported/
@@ -43,4 +53,4 @@ function verifiedNeutralDirect(move){
      move.id==="weatherball"&&move.basePower===50&&move.type==="Normal"&&move.flags?.bullet===1));
 }
 const JOINT_DIRECT=new Set([...DIRECT,...FIXED,...NO_SECONDARY]);
-module.exports={JOINT_DIRECT,NEUTRAL_DIRECT,verifiedNeutralDirect,neutralWeatherBall,JOINT_SPREAD,NO_SECONDARY,SPREAD_NO_SECONDARY,MISS,SPREAD_MISS,RAIN_ACCURATE,GRAVITY_ACCURATE};
+module.exports={JOINT_DIRECT,NEUTRAL_DIRECT,verifiedNeutralDirect,neutralWeatherBall,JOINT_SPREAD,NEUTRAL_SPEED_SPREAD,verifiedNeutralSpeedSpread,NO_SECONDARY,SPREAD_NO_SECONDARY,MISS,SPREAD_MISS,RAIN_ACCURATE,GRAVITY_ACCURATE};

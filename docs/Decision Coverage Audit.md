@@ -479,3 +479,67 @@ prospective coverage or accuracy measurement was
 performed. Unit tests exercise the stage floor and repeated drops, ties,
 Trick Room, Protect, interruption, switch routing, Tailwind/paralysis
 interaction and exact pinned-calculator Speed parity.
+
+## Neutral Icy Wind Speed-control spread alternative (synthetic only)
+
+[Champions Icy Wind](https://www.smogon.com/dex/champions/moves/icy-wind/)
+is Ice-type Special damage (55 BP, priority 0), 95% base accuracy,
+opponent-only spread targeting, and a guaranteed one-stage Speed decrease
+on a connected hit. The pinned Champions calculator confirms the damage,
+targeting, wind flag and presence of a secondary effect; the published
+move rule establishes its accuracy and guaranteed Speed drop. It is **not**
+one of the optional no-secondary-effect branches.
+
+The separate neutral-only allowlist admits a candidate with verified pre-turn
+ordinary priority, living opponents, known stages and zero accuracy/evasion
+stages. It withholds known secondary suppression, stat-drop prevention,
+wind immunity or triggering, reflection, or related item/ability effects
+(e.g. Sheer Force, Shield Dust, Wind Rider, Contrary, Competitive,
+White Herb or reported Covert Cloak labels); reports of absent-in-pinned-
+catalog effects are conservatively withheld rather than asserted to be
+Champions-available. Known living opposing Flower Veil withholds Icy Wind
+or the affected Scary Face target if a Grass recipient is present or a
+previously observed living Grass reserve could enter while a different
+known active protector remains. No preview-only participation or unknown
+ability is inferred. Flower Veil is documented for [Champions Florges](https://www.smogon.com/dex/champions/pokemon/florges/);
+[Shield Dust](https://www.smogon.com/dex/champions/abilities/shield-dust/)
+prevents even guaranteed damaging-move secondaries, and [Sheer Force](https://www.smogon.com/dex/champions/abilities/sheer-force/)
+suppresses them on the user (neither is applied as a status Scary Face
+secondary-effect rule). Unknown builds are not inferred. The neutral
+scenario assumes no abilities or items. The explicit paired engine requires
+caller-confirmed neutral Speed stages and a zero-damage branch in each
+recipient-specific roll table unless fixed Gravity is explicitly confirmed.
+In the actual replay adapter fixed recorded Gravity with zero stages makes
+the 95%-accurate move connect in this narrow scenario; otherwise each target
+can miss independently. Zero damage, successful Protect and Wide Guard
+do not decrease Speed; a fainted recipient has no Speed-dependent remaining
+action. Retain the existing fixed one-/two-living-target normal/critical
+damage rolls, including separately calculated Helping Hand rolls and
+switch-entrant recipient rolls. All affected recipients resolve together
+before the next move is ordered; each surviving positive hit drops only
+that recipient's Speed stage, clamped at -6.
+
+This uses the existing exact raw Speed, stage, Tailwind, paralysis, priority
+and Trick Room ordering model, including ties and the conservative 999
+verified cross-check bound, without claiming an in-game speed cap.
+Neither imported-build paired simulation nor standalone opponent sensitivity
+admits Icy Wind. No current-turn observations are used to construct choices,
+no stage is carried into an inferred future turn, no branch receives odds,
+and no Speed-dependent damage moves are added. Unsupported effects and
+profiles outside the existing computation budget remain omitted/refused.
+
+The closed label `icy_wind` follows the existing integrated physical-turn
+denominator. Synthetic actual HTTP/Node/parser/audit tests verify two
+conditional and included turns, including independent zero-miss roll values
+before fixed Gravity and no miss values afterward; recorded later pre-turn
+Speed is -1 for the hit opponent and unchanged for the protected opponent.
+A known Competitive-ability variant withholds both turns; a high-Speed
+variant offers two, includes one, and counts one
+`unsupported_speed_stage_range` joint decline. Tests also compare exact
+pinned normal/critical, one-/two-recipient and Helping Hand damage tables,
+and exercise dynamic order in independent miss, protection, interruption,
+KO, switch, stage floor, repeated drops, Tailwind, Trick Room and paralysis
+branches. A full-HP fabricated board exceeds the conservative budget; the
+constrained synthetic acceptance case uses low HP, not a claim that ordinary
+battles now all support Icy Wind. No historical/prospective data, measured
+historical coverage gain, or model-performance claim.

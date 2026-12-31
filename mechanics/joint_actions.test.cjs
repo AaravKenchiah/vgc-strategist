@@ -528,3 +528,114 @@ test("Scary Face refuses unresolved Speed above the pinned 999 cross-check bound
     assert.equal(legacy.available,true,legacy.reason);
   }
 });
+
+const icy=(slot,damage_by_target,single_damage_by_target,target_slots=["p2a","p2b"])=>spread(slot,"Icy Wind",target_slots,damage_by_target,single_damage_by_target);
+const speedOpts={tailwind_sides:{p1:false,p2:false},neutral_speed_stages_confirmed:true};
+test("Icy Wind independently misses or drops each surviving recipient and reorders the whole spread attack",()=>{
+  const roster=[stageMon("a","p1","p1a",100,150),stageMon("b","p1","p1b",100,90),
+    stageMon("c","p2","p2a",100,120),stageMon("d","p2","p2b",100,105)];
+  const own=[choice("wind",icy("p1a",{c:[0,10],d:[0,10]},{c:[0,20],d:[0,20]}),atk("p1b","Dragon Claw","p2a",{c:[100]}))];
+  const opp=[choice("attack",atk("p2a","Dragon Claw","p1b",{b:[100]}),atk("p2b","Dragon Claw","p1b",{b:[1]}))];
+  const r=compareJointActions(input(roster,own,opp,speedOpts));assert.equal(r.available,true,r.reason);
+  const q=r.choices[0].responses[0];
+  const expected=[["p1a","p1b","p2a","p2b"],["p1a","p2b","p1b","p2a"],["p1a","p2a","p1b","p2b"],["p1a","p2a","p2b","p1b"]];
+  assert.deepEqual(q.feasible_move_orders.map(x=>x.join(",")).sort(),expected.map(x=>x.join(",")).sort());
+  assert.deepEqual(hp(q,"b"),{min:0,max:99});assert.deepEqual(hp(q,"c"),{min:0,max:100});
+  const hits=q.resolved_attacks.filter(a=>a.slot==="p1a");
+  assert.equal(hits.length,2);assert.ok(hits.every(a=>a.speed_stage_drop_on_positive_hit===1));
+});
+
+test("Icy Wind respects Protect, Wide Guard, interruption and per-action living target count",()=>{
+  const roster=[stageMon("a","p1","p1a",100,150),stageMon("b","p1","p1b",100,90),
+    stageMon("c","p2","p2a",100,120),stageMon("d","p2","p2b",100,105)];
+  const wind=icy("p1a",{c:[0,10],d:[0,10]},{c:[0,20],d:[0,20]});
+  const own=[choice("wind",wind,atk("p1b","Dragon Claw","p2a",{c:[100]}))];
+  const foe=atk("p2a","Dragon Claw","p1b",{b:[100]});
+  const run=(my,opp)=>{const r=compareJointActions(input(roster,my,[opp],speedOpts));assert.equal(r.available,true,r.reason);return r.choices[0].responses[0]};
+  const guardResult=run(own,choice("protect",foe,guard("p2b")));
+  assert.deepEqual(hp(guardResult,"d"),{min:100,max:100});
+  assert.equal(guardResult.feasible_move_orders.length,2);assert.deepEqual(hp(guardResult,"b"),{min:0,max:100});
+  const wide={kind:"support",eligible:true,slot:"p2b",move:"Wide Guard",target_side:"p2",effective_priority:3};
+  const wideResult=run(own,choice("wide",foe,wide));
+  assert.deepEqual(wideResult.feasible_move_orders,[["p2b","p1a","p2a","p1b"]]);
+  assert.deepEqual(hp(wideResult,"c"),{min:100,max:100});assert.deepEqual(hp(wideResult,"d"),{min:100,max:100});
+  const fake={...atk("p2b","Fake Out","p1a",{a:[1]},3),opening_entry_confirmed:true};
+  const interrupted=run(own,choice("fake",foe,fake));
+  assert.deepEqual(interrupted.feasible_move_orders,[["p2b","p1a","p2a","p1b"]]);
+  assert.deepEqual(hp(interrupted,"c"),{min:100,max:100});
+  const single=run([choice("one",wind,atk("p1b","Extreme Speed","p2a",{c:[100]},2))],choice("one",foe,atk("p2b","Dragon Claw","p1b",{b:[1]})));
+  assert.deepEqual(hp(single,"c"),{min:0,max:0});assert.deepEqual(hp(single,"d"),{min:80,max:100});
+});
+test("Icy Wind switches route recipient-specific rolls, Helping Hand selects boosted spread rolls, and zero remains a miss",()=>{
+  const roster=[stageMon("a","p1","p1a",100,150),stageMon("b","p1","p1b",100,90),
+    stageMon("c","p2","p2a",100,120),stageMon("d","p2","p2b",100,105),mon("e","p2",null,100)];
+  const wind={...icy("p1a",{c:[0,10],d:[0,10],e:[0,15]},{c:[0,20],d:[0,20],e:[0,30]}),
+    helped_damage_by_target:{c:[0,30],d:[0,30],e:[0,40]},helped_single_damage_by_target:{c:[0,50],d:[0,50],e:[0,60]}};
+  const helper={kind:"support",eligible:true,slot:"p1b",move:"Helping Hand",target_slot:"p1a",effective_priority:5};
+  const r=compareJointActions(input(roster,[choice("help",wind,helper)],
+    [choice("swap",swap("p2a","e"),guard("p2b"))],speedOpts));
+  assert.equal(r.available,true,r.reason);const q=r.choices[0].responses[0];
+  assert.deepEqual(hp(q,"e"),{min:60,max:100});assert.deepEqual(hp(q,"c"),{min:100,max:100});assert.deepEqual(hp(q,"d"),{min:100,max:100});
+  assert.equal(q.resolved_attacks.find(x=>x.target_slot==="p2a").recipient_id,"e");
+  assert.deepEqual(q.resolved_attacks.find(x=>x.target_slot==="p2a").helped_damage_outcomes_by_living_target_count[2],[0,40]);
+  const malformed={...wind,helped_damage_by_target:{...wind.helped_damage_by_target,e:[40]}};
+  const bad=compareJointActions(input(roster,[choice("help",malformed,helper)],[choice("swap",swap("p2a","e"),guard("p2b"))],speedOpts));
+  assert.equal(bad.available,false);assert.equal(bad.code,"missing_damage");
+});
+test("Icy Wind compounds Speed drops, respects the stage floor and branches zero damage separately",()=>{
+  const roster=[stageMon("a","p1","p1a",100,150),stageMon("b","p1","p1b",100,100),
+    stageMon("c","p2","p2a",100,120),stageMon("d","p2","p2b",100,75)];
+  const wind=slot=>icy(slot,{c:[10],d:[0]},{c:[20],d:[0]});
+  const opts={...speedOpts,icy_wind_gravity_confirmed:true};
+  const opp=[choice("targets",atk("p2a","Dragon Claw","p1a",{a:[1]}),atk("p2b","Dragon Claw","p1b",{b:[1]}))];
+  const r=compareJointActions(input(roster,[choice("double",wind("p1a"),wind("p1b"))],opp,opts));
+  assert.equal(r.available,true,r.reason);
+  assert.deepEqual(r.choices[0].responses[0].feasible_move_orders,[["p1a","p1b","p2b","p2a"]]); // c 120->80->60, d stays75
+  const floor=[...roster.slice(0,2),stageMon("c","p2","p2a",100,100,-6),stageMon("d","p2","p2b",100,25)];
+  const atFloor=compareJointActions(input(floor,[choice("floor",wind("p1a"),guard("p1b"))],opp,opts));
+  assert.equal(atFloor.available,true,atFloor.reason);assert.equal(atFloor.choices[0].responses[0].feasible_move_orders.length,2);
+  assert.equal(compareJointActions(input(roster,[choice("bad",wind("p1a"),guard("p1b"))],opp,speedOpts)).available,false);
+  assert.equal(compareJointActions(input(roster,[choice("bad",wind("p1a"),guard("p1b"))],opp,{...opts,icy_wind_gravity_confirmed:"yes"})).available,false);
+});
+test("Icy Wind order retains Trick Room, fixed priority and exact odd paralysis/Tailwind rounding",()=>{
+  const wind=icy("p1a",{c:[0,10],d:[0,10]},{c:[0,20],d:[0,20]});
+  const own=[choice("wind",wind,atk("p1b","Dragon Claw","p2a",{c:[100]}))];
+  const opp=[choice("targets",atk("p2a","Dragon Claw","p1b",{b:[100]}),atk("p2b","Dragon Claw","p1a",{a:[1]}))];
+  const tr=[stageMon("a","p1","p1a",100,40),stageMon("b","p1","p1b",100,75),stageMon("c","p2","p2a",100,100),stageMon("d","p2","p2b",100,120)];
+  const r=compareJointActions(input(tr,own,opp,{...speedOpts,trick_room:true}));assert.equal(r.available,true,r.reason);
+  assert.ok(r.choices[0].responses[0].feasible_move_orders.some(x=>x.indexOf("p2a")<x.indexOf("p1b")));
+  assert.ok(r.choices[0].responses[0].feasible_move_orders.some(x=>x.indexOf("p1b")<x.indexOf("p2a")));
+  const tw=[stageMon("a","p1","p1a",100,250),stageMon("b","p1","p1b",100,75),
+    stageMon("c","p2","p2a",100,101,0,true,true),stageMon("d","p2","p2b",100,55)];
+  // d also has starting Tailwind. c: 101 then floor(101*2/3)=67 after drop.
+  tw[3]=stageMon("d","p2","p2b",100,55,0,false,true);
+  const actual=compareJointActions(input(tw,own,opp,{...speedOpts,tailwind_sides:{p1:false,p2:true}}));
+  assert.equal(actual.available,true,actual.reason);
+  assert.ok(actual.choices[0].responses[0].feasible_move_orders.some(x=>x.indexOf("p2a")<x.indexOf("p1b")));
+  assert.ok(actual.choices[0].responses[0].feasible_move_orders.some(x=>x.indexOf("p1b")<x.indexOf("p2a")));
+  const tooFast=[...tw.slice(0,2),stageMon("c","p2","p2a",100,250,6,true,true),tw[3]];
+  const refused=compareJointActions(input(tooFast,own,opp,{...speedOpts,tailwind_sides:{p1:false,p2:true}}));
+  assert.equal(refused.available,false);assert.match(refused.reason,/cross-check range/);
+});
+
+test("Icy Wind composes with newly executed Tailwind, paralysis interruption and Scary Face",()=>{
+  const roster=[stageMon("a","p1","p1a",100,301,0,true),stageMon("b","p1","p1b",100,75),
+    stageMon("c","p2","p2a",100,101,0,true),stageMon("d","p2","p2b",100,160)];
+  const wind=icy("p1a",{c:[10],d:[10]},{c:[20],d:[20]});
+  const own=[choice("wind",wind,atk("p1b","Dragon Claw","p2a",{c:[100]}))];
+  const opp=[choice("tailwind",atk("p2a","Dragon Claw","p1b",{b:[100]}),tailwind("p2b"))];
+  const r=compareJointActions(input(roster,own,opp,{...speedOpts,icy_wind_gravity_confirmed:true}));
+  assert.equal(r.available,true,r.reason);const q=r.choices[0].responses[0];
+  // c after newly activated Tailwind (101); after connected Icy Wind
+  // floor(101*2/3)=67. If setter is fully paralyzed, c retains 101.
+  assert.deepEqual(q.feasible_move_orders.map(x=>x.join(",")).sort(),
+    ["p2b,p1a,p1b,p2a","p2b,p1a,p2a,p1b"].sort());
+  assert.deepEqual(hp(q,"d"),{min:90,max:100});
+  const together=[stageMon("a","p1","p1a",100,150),stageMon("b","p1","p1b",100,100),
+    stageMon("c","p2","p2a",100,120),stageMon("d","p2","p2b",100,75)];
+  const same=compareJointActions(input(together,[choice("both",icy("p1a",{c:[10],d:[0]},{c:[20],d:[0]}),scary("p1b","p2a"))],
+    [choice("attacks",atk("p2a","Dragon Claw","p1a",{a:[1]}),atk("p2b","Dragon Claw","p1b",{b:[1]}))],
+    {...speedOpts,icy_wind_gravity_confirmed:true}));
+  assert.equal(same.available,true,same.reason);
+  assert.deepEqual(same.choices[0].responses[0].feasible_move_orders,[["p1a","p1b","p2b","p2a"]]); // 120 -> 80 -> 48
+});
