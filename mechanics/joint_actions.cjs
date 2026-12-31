@@ -17,7 +17,7 @@ const ASSUMPTIONS=Object.freeze([
   "Single-target attacks target the supplied opposing active slot after switches; a fainted target is not retargeted. Opponent-only spread attacks target all living opposing occupants. Damage outcomes are supplied separately for every possible recipient identity and, for spread, alive target count.",
   "Each supplied discrete damage outcome is possible; zero can represent a miss or other no-damage outcome. No odds, roll weights, or hit probabilities are inferred.",
   "Protect can succeed or fail as explicitly supplied; a successful Protect blocks supported direct attacks except verified neutral Feint. Neutral Feint at +2 bypasses target Protect and Quick Guard, and a positive hit removes target Protect and target-side Quick/Wide Guard for the turn. Zero damage due to immunity or prevention does not remove them. No consecutive-use odds are inferred. Neutral Wide Guard blocks supported spread attacks against its side after successful execution; it has no direct-attack protection and no stacking. Neutral Quick Guard separately blocks supported opposing attacks with positive effective priority after execution, except verified neutral Feint; ordinary attacks are unaffected.",
-  "Speed within each effective priority bracket is ordered by supplied intervals and Trick Room; either tie order is allowed. Tailwind setup in the neutral exact-speed case dynamically reorders remaining actions in the same priority bracket, with Trick Room respected; it does not stack. Neutral priority-0 Scary Face lowers a living unprotected opposing target’s Speed stage by two (floor -6) only with caller-confirmed neutral no-item/no-ability assumptions, exact raw speeds and zero accuracy/evasion stages; remaining order is recalculated including Tailwind and paralysis. Neutral Icy Wind at priority 0 independently uses each opposing recipient’s supplied hit/miss rolls; each positive hit on a surviving target drops Speed by one stage (floor -6). Speed changes apply before the next move, after the whole spread attack. Scheduled order includes skipped action placeholders. Fainted actors do not act. A caller-marked paralyzed actor has already-adjusted effective speed supplied and can fail to execute any attempted move or proceed; no odds. Switches are not prevented by paralysis.",
+  "Speed within each effective priority bracket is ordered by supplied intervals and Trick Room; either tie order is allowed. Tailwind setup in the neutral exact-speed case dynamically reorders remaining actions in the same priority bracket, with Trick Room respected; it does not stack. Neutral priority-0 Scary Face lowers a living unprotected opposing target’s Speed stage by two (floor -6) only with caller-confirmed neutral no-item/no-ability assumptions, exact raw speeds and zero accuracy/evasion stages; remaining order is recalculated including Tailwind and paralysis. Neutral Icy Wind or Electroweb at priority 0 independently uses each opposing recipient’s supplied hit/miss rolls; each positive hit on a surviving target drops Speed by one stage (floor -6). Speed changes apply before the next move, after the whole spread attack. Scheduled order includes skipped action placeholders. Fainted actors do not act. A caller-marked paralyzed actor has already-adjusted effective speed supplied and can fail to execute any attempted move or proceed; no odds. Switches are not prevented by paralysis.",
   "Damage outcome sets stay fixed through a turn except selecting between supplied one-target and two-target spread rolls and Helping Hand boosted rolls. Helping Hand targets a living ally and boosts only its later attack in this turn. Attacks with optional secondary effects are conditioned on not triggering. No recoil, healing, allied-target spread, status, non-Speed stat changes, other dynamic effects, redirection, or end-of-turn mechanics. First-action-entry Fake Out flinches on positive damage under the explicitly neutral, no-flinch-immunity assumptions. Other flinch triggers are not modeled.",
   "Results are conditional HP/KO envelopes over the supplied profiles, not exhaustive game outcomes, win probabilities or move grades. Counts of distinct states are not frequencies. Same-response interval comparisons distinguish strict endpoint separation from overlap/touch for each raw exchange metric independently; omitted ambiguous profiles, independent outcome envelopes and response-specific gaps are not rankings, odds or paired random outcomes."
 ]);
@@ -31,7 +31,9 @@ const identifier=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,48}$/.test(x);
 // Champions Scary Face: https://www.smogon.com/dex/champions/moves/scary-face/
 // Speed stage first, then Tailwind and paralysis; both rounding points matter.
 const stageEffectiveSpeed=(raw,stage,tailwind,paralyzed)=>Math.max(1,Math.floor(Math.max(1,Math.floor(stage>=0?raw*(2+stage)/2:raw*2/(2-stage)))*(tailwind?2:1)/(paralyzed?2:1)));
-const speedStageAction=a=>a.kind==="support"&&a.move==="Scary Face"||a.kind==="attack"&&a.move==="Icy Wind";
+const speedDropSpreadMove=move=>move==="Icy Wind"||move==="Electroweb";
+const speedStageAction=a=>a.kind==="support"&&a.move==="Scary Face"||a.kind==="attack"&&speedDropSpreadMove(a.move);
+const gravityFlag=move=>move==="Electroweb"?"electroweb_gravity_confirmed":"icy_wind_gravity_confirmed";
 const sortNumbers=xs=>[...new Set(xs)].sort((a,b)=>a-b);
 function normalize(input){
   requireCondition(input?.mode===MODE,"Use explicit-paired-actions-v1 mode, not a replay.");
@@ -116,8 +118,11 @@ function normalize(input){
         if(spread){
           requireCondition(a.target_slot==null&&Array.isArray(a.target_slots)&&JSON.stringify([...a.target_slots].sort())===JSON.stringify(target_slots),"Spread must target every currently occupied opposing slot.");
         }else requireCondition(a.target_slots==null&&a.single_damage_by_target==null&&a.helped_single_damage_by_target==null&&slot(a.target_slot)&&active.has(a.target_slot)&&!a.target_slot.startsWith(s),"Attack must select a currently occupied enemy slot.");
-        if(icy)requireCondition(input.icy_wind_gravity_confirmed===undefined||typeof input.icy_wind_gravity_confirmed==="boolean",
-          "Icy Wind requires explicit boolean fixed-Gravity evidence or miss outcomes.","unsupported_move");
+        if(icy){
+          const flag=gravityFlag(m.name);
+          requireCondition(input[flag]===undefined||typeof input[flag]==="boolean",
+            m.name+" requires explicit boolean fixed-Gravity evidence or miss outcomes.","unsupported_move");
+        }
         const readDamage=values=>{
           requireCondition(object(values),"Supply damage outcomes by recipient ID, including relevant switch entrants.");
           const damage=new Map();
@@ -125,8 +130,8 @@ function normalize(input){
             const index=byId.get(recipient);
             requireCondition(index!==undefined&&actors[index].side!==s,"Damage recipient must be a known enemy roster member.");
             requireCondition(Array.isArray(rolls)&&rolls.length>=1&&rolls.length<=LIMITS.rolls&&rolls.every(x=>int(x,0,LIMITS.damage)),"Supply one to 128 nonnegative integer damage outcomes for each recipient.");
-            if(icy&&input.icy_wind_gravity_confirmed!==true)requireCondition(rolls.includes(0),
-              "Icy Wind requires a per-recipient zero-damage miss branch without confirmed fixed Gravity.","missing_damage");
+            if(icy&&input[gravityFlag(m.name)]!==true)requireCondition(rolls.includes(0),
+              m.name+" requires a per-recipient zero-damage miss branch without confirmed fixed Gravity.","missing_damage");
             damage.set(index,sortNumbers(rolls));
           }
           requireCondition(damage.size>=1,"Missing recipient damage outcomes.");
@@ -147,8 +152,9 @@ function normalize(input){
   requireCondition(own.length*opp.length<=LIMITS.profile_pairs,"Too many paired profiles; narrow the supplied choices.","limit");
   const dynamic=[...own,...opp].some(c=>c.actions.some(a=>a.kind==="support"&&a.move==="Tailwind"));
   const speedStages=[...own,...opp].some(c=>c.actions.some(speedStageAction));
-  const hasIcy=[...own,...opp].some(c=>c.actions.some(a=>a.kind==="attack"&&a.move==="Icy Wind"));
-  const stageName=hasIcy?"Icy Wind":"Scary Face";
+  const speedDropMoves=[...own,...opp].flatMap(c=>c.actions.filter(a=>a.kind==="attack"&&speedDropSpreadMove(a.move)).map(a=>a.move));
+  const uniqueSpeedDrops=[...new Set(speedDropMoves)];
+  const stageName=uniqueSpeedDrops.length===1?uniqueSpeedDrops[0]:uniqueSpeedDrops.length>1?"Neutral Speed-drop spread":"Scary Face";
   let initialTailwind=0;
   if(dynamic||speedStages){
     // The interval-order solver cannot safely infer correlated dynamic order.
@@ -299,9 +305,10 @@ function profile(own,opp,scenario,budget){
             const t=hits[i],rolls=living.length===1?(helped?t.helped_single:t.single):(helped?t.helped:t.rolls);
             for(const remaining of new Set(rolls.map(d=>Math.max(0,s.hp[t.target]-d)))){
               const changed=[...hp];changed[t.target]=remaining;
-              // Icy Wind changes only Speed, never fixed damage rolls. Each
-              // surviving recipient has its own hit/miss outcome. The next
-              // move is scheduled only after all recipients have resolved.
+              // Neutral Speed-drop spreads change only Speed, never fixed
+              // damage rolls. Each surviving recipient has its own hit/miss
+              // outcome. The next move is scheduled only after all recipients
+              // have resolved.
               let nextStages=stages;
               if(a.icy&&remaining>0&&remaining<s.hp[t.target]){
                 nextStages=[...stages];nextStages[t.target]=Math.max(-6,nextStages[t.target]-1);

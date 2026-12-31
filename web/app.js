@@ -596,7 +596,7 @@ function matchesRecordedPair(profile,t,roster,own){
 const intervalComparisonContract=(()=>{
 const directNames=new Set(["Aerial Ace","Aqua Jet","Aura Sphere","Bullet Punch","Dark Pulse","Dragon Claw","Dragon Pulse","Earth Power","Energy Ball","Extreme Speed","Fake Out","Feint","Fire Punch","Flamethrower","Flash Cannon","Focus Blast","Grassy Glide","High Horsepower","Hurricane","Hydro Pump","Ice Beam","Ice Punch","Ice Shard","Iron Head","Kowtow Cleave","Liquidation","Mach Punch","Moonblast","Play Rough","Poison Jab","Power Gem","Psychic","Quick Attack","Sacred Sword","Scald","Shadow Ball","Shadow Sneak","Sludge Bomb","Smart Strike","Stone Edge","Thunder","Thunder Punch","Thunderbolt","Vacuum Wave"]);
 const neutralNames=new Set(["Body Press","Foul Play","Psyshock","Weather Ball","Freeze-Dry"]);
-const spreadNames=new Set(["Air Cutter","Blizzard","Dazzling Gleam","Heat Wave","Hyper Voice","Icy Wind","Muddy Water","Rock Slide"]);
+const spreadNames=new Set(["Air Cutter","Blizzard","Dazzling Gleam","Electroweb","Heat Wave","Hyper Voice","Icy Wind","Muddy Water","Rock Slide"]);
 const MAX=Object.freeze({choices:16,profiles:64,hp:6000,ko:6});
 const object=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
 const opaqueId=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,48}$/.test(x);
@@ -647,7 +647,7 @@ function profileKey(actions,own){
           if(!Array.isArray(a.target_slots)||a.target_slots.length<1||a.target_slots.length>2||
             !a.target_slots.every(enemy)||!distinct(a.target_slots))return null;
           normalized.target_slots=[...a.target_slots].sort();
-          if(a.move==="Icy Wind"){
+          if(a.move==="Icy Wind"||a.move==="Electroweb"){
             fields.push("conditional_speed_drop_on_positive_hit");
             if(a.conditional_speed_drop_on_positive_hit!==1||a.effective_priority!==0)return null;
           }
@@ -770,8 +770,10 @@ function jointCoachExample(joint,own,t){
     " Conditional Quick Guard shields its side from supported positive-priority attacks if it executes in time, not ordinary attacks.":"")+
     (actions.some(a=>a?.kind==="support"&&a.move==="Scary Face")?
     " Conditional Scary Face may lower the unprotected opposing recipient’s Speed by two stages (minimum -6) and reorder remaining same-priority actions; no activation odds or later-turn effect is inferred.":"")+
-    (actions.some(a=>a?.kind==="attack"&&a.conditional_speed_drop_on_positive_hit===1)?
-    " Conditional Icy Wind lowers each surviving hit recipient’s Speed by one stage (minimum -6); protected, missed or zero-damage recipients do not drop. Remaining order may change; execution and hit outcomes are not weighted.":"");
+    (actions.some(a=>a?.kind==="attack"&&a.move==="Icy Wind"&&a.conditional_speed_drop_on_positive_hit===1)?
+    " Conditional Icy Wind lowers each surviving hit recipient’s Speed by one stage (minimum -6); protected, missed or zero-damage recipients do not drop. Remaining order may change; execution and hit outcomes are not weighted.":"")+
+    (actions.some(a=>a?.kind==="attack"&&a.move==="Electroweb"&&a.conditional_speed_drop_on_positive_hit===1)?
+    " Conditional Electroweb lowers each surviving hit recipient’s Speed by one stage (minimum -6); protected, missed, immune or zero-damage recipients do not drop. Remaining order may change; execution and hit outcomes are not weighted.":"");
   const choices=(joint.choices||[]).map(c=>({choice:c,own:profile(c?.your_actions,own)})).filter(c=>c.own);
   // Annotate only the already selected report-order pair and aligned response.
   // Recheck the additive server evidence against the actual displayed bounds;
@@ -1606,7 +1608,7 @@ function renderJointScenarios(t,requested=null){
         a.move==="Scary Face"?"Conditional opposing-target support; lowers Speed by two stages if executed on a living unprotected target (minimum -6), potentially changing remaining same-priority order":
         "Conditional allied support; activation and effect depend on the response");
       if(a.conditional_flinch===true)notes.push("Conditional "+(a.entry_scope==="recorded replacement"?"first-action-after-recorded-replacement":"opening-turn")+" flinch on positive damage before the target acts, assuming no flinch immunity");
-      if(a.conditional_speed_drop_on_positive_hit===1)notes.push("Conditional Icy Wind: each surviving unprotected recipient with positive damage loses one Speed stage; misses and zero damage do not drop Speed (minimum -6)");
+      if(a.conditional_speed_drop_on_positive_hit===1)notes.push("Conditional "+a.move+": each surviving unprotected recipient with positive damage loses one Speed stage; misses and zero damage do not drop Speed (minimum -6)");
       if(a.conditional_protection_break===true)notes.push("Conditional Feint: positive hit removes target Protect and target-side Quick/Wide Guard, not a partner's Protect");
       if(notes.length)item.append(el("p",notes.join(" · "),"hint"));
       list.append(item);

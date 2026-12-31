@@ -127,7 +127,7 @@ test("browser exact public-action validator stays in parity with every pinned ad
       ...(id==="fakeout"?{conditional_flinch:true,entry_scope:"opening"}:{}),...(id==="feint"?{conditional_protection_break:true}:{})})),
       ...neutral.map(id=>atk(actor,gen.moves.get(id).name,opp)),
       ...spread.map(id=>({kind:"attack",slot:actor,actor_id:actor,move:gen.moves.get(id).name,effective_priority:0,
-        target_slots:[opp,enemyB],...(id==="icywind"?{conditional_speed_drop_on_positive_hit:1}:{})})),
+        target_slots:[opp,enemyB],...(["icywind","electroweb"].includes(id)?{conditional_speed_drop_on_positive_hit:1}:{})})),
       protect(actor),{kind:"switch",slot:actor,actor_id:actor,entrant_id:"reserve"},
       ...["Tailwind","Wide Guard","Quick Guard"].map(move=>({kind:"support",slot:actor,actor_id:actor,move,effective_priority:move==="Tailwind"?0:3,target_side:side})),
       {kind:"support",slot:actor,actor_id:actor,move:"Helping Hand",effective_priority:5,target_slot:partner},

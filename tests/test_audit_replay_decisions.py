@@ -417,7 +417,7 @@ for(const side of ["p1","p2"]){
       ...(id==="fakeout"?{conditional_flinch:true,entry_scope:"opening"}:{}),...(id==="feint"?{conditional_protection_break:true}:{})})),
     ...neutral.map(id=>({...base,move:gen.moves.get(id).name})),
     ...spread.map(id=>({kind:"attack",slot,actor_id,move:gen.moves.get(id).name,effective_priority:0,
-      target_slots:[target_slot,otherB],...(id==="icywind"?{conditional_speed_drop_on_positive_hit:1}:{})})),
+      target_slots:[target_slot,otherB],...(["icywind","electroweb"].includes(id)?{conditional_speed_drop_on_positive_hit:1}:{})})),
     {kind:"protect",slot,actor_id,move:"Protect",effective_priority:4,success_outcomes:[true,false]},
     {kind:"switch",slot,actor_id,entrant_id:"reserve"},
     ...["Tailwind","Wide Guard","Quick Guard"].map(move=>({kind:"support",slot,actor_id,move,effective_priority:move==="Tailwind"?0:3,target_side:side})),
@@ -432,6 +432,8 @@ for(const side of ["p1","p2"]){
   append([{kind:"attack",slot,actor_id,move:"NON_CATALOG_SYNTHETIC"}]);
   append([{...base,move:"Icy Wind"}]);
   append([{kind:"attack",slot,actor_id,move:"Icy Wind",effective_priority:0,target_slots:[target_slot,target_slot],conditional_speed_drop_on_positive_hit:1}]);
+  append([{...base,move:"Electroweb"}]);
+  append([{kind:"attack",slot,actor_id,move:"Electroweb",effective_priority:0,target_slots:[target_slot,target_slot],conditional_speed_drop_on_positive_hit:1}]);
   append([{kind:"protect",slot,actor_id,move:"Protect",effective_priority:4,success_outcomes:[true,true]}]);
 }
 process.stdout.write(JSON.stringify({direct:names(direct),neutral:names(neutral),spread:names(spread),fixtures}));

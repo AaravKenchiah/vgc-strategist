@@ -54,7 +54,7 @@ function profileKey(actions,own){
           if(!Array.isArray(a.target_slots)||a.target_slots.length<1||a.target_slots.length>2||
             !a.target_slots.every(enemy)||!distinct(a.target_slots))return null;
           normalized.target_slots=[...a.target_slots].sort();
-          if(a.move==="Icy Wind"){
+          if(a.move==="Icy Wind"||a.move==="Electroweb"){
             fields.push("conditional_speed_drop_on_positive_hit");
             if(a.conditional_speed_drop_on_positive_hit!==1||a.effective_priority!==0)return null;
           }

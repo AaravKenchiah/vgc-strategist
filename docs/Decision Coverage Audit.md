@@ -606,3 +606,18 @@ actual HTTP upload exercises Water versus Fire targets and confirms one
 offered/included physical turn with no raw-prefix mismatch; synthetic tests
 check metadata refusal, dual typing, critical ranges, switch routing and
 Helping Hand. No historical/holdout coverage or accuracy measurement was made.
+
+## Neutral Electroweb (synthetic only)
+
+[Champions Electroweb](https://www.smogon.com/dex/champions/moves/electroweb/)
+is Electric Special 55 BP, 95% accuracy, priority 0, all adjacent foes, and
+always lowers Speed by one stage on a connected hit. It is not a wind move.
+The closed label `electroweb` counts conditional, withheld/blocked and
+selected-profile inclusion per integrated physical turn. Synthetic actual
+HTTP/Node/parser/audit tests verify two offered and included turns, miss
+values before fixed Gravity and none afterward, Lightning Rod withholding,
+Competitive withholding, mixed-build and sensitivity exclusion, and
+raw-prefix equality. Separate Node tests compare pinned rolls, including
+Ground-type zero-damage immunity. Snarl remains outside the allowlist.
+Historical/private checkpoints were not accessed; historical paired coverage
+was not remeasured.

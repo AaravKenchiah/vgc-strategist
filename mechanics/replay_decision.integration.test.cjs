@@ -336,6 +336,44 @@ test("known Flower Veil withholds Grass Speed drops, including possible earlier-
   assert.equal(reserve.joint_scenarios.enumeration.icy_wind_included,undefined);
 });
 
+test("Electroweb conditional spread evidence is suffix-invariant and Electric immunities are withheld",()=>{
+  const board={p1a:mon("Rotom-Wash","Levitate"),p1b:mon("Rillaboom","Grassy Surge"),
+    p2a:mon("Arcanine","Intimidate"),p2b:mon("Milotic","Marvel Scale")};
+  board.p2a.hp_fraction=.1;board.p2b.hp_fraction=.1;
+  const known={p1:[{species:"Rotom-Wash",moves:["Protect"]},{species:"Rillaboom",moves:["Protect"]}],
+    p2:[{species:"Arcanine",moves:["Protect"]},{species:"Milotic",moves:["Protect"]}]};
+  const turn=(n,events=[],start=board)=>({turn:n,start,start_context:context,events});
+  const earlier=turn(1,[move("p1a","Rotom-Wash","Electroweb","p2a")]);
+  const prefix=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2)]});
+  const suffix=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,[move("p2b","Milotic","Hydro Pump","p1a")]),turn(3)]});
+  assert.ok(!prefix[0].action_evidence.actors[0].actions.some(a=>a.move==="Electroweb"));
+  const candidate=prefix[1].action_evidence.actors[0].actions.find(a=>a.move==="Electroweb");
+  assert.equal(candidate?.status,"conditional",candidate?.reasons?.join(","));
+  assert.equal(candidate?.source,"earlier observed");assert.deepEqual(candidate.target_slots,["p2a","p2b"]);
+  assert.equal(prefix[1].joint_scenarios.available,true,prefix[1].joint_scenarios.reason);
+  assert.equal(prefix[1].joint_scenarios.enumeration.electroweb_included,true);
+  for(const key of ["action_evidence","joint_scenarios","opponent_build_sensitivity"])
+    assert.deepEqual(prefix[1][key],suffix[1][key]);
+  for(const changed of [
+    {...board,p1a:mon("Rotom-Wash","Sheer Force")},
+    {...board,p2a:mon("Arcanine","Lightning Rod")},
+    {...board,p2a:mon("Arcanine","Motor Drive")},
+    {...board,p2a:mon("Arcanine","Volt Absorb")},
+    {...board,p2a:mon("Arcanine","Electromorphosis")},
+    {...board,p2b:mon("Milotic","Competitive")},
+    {...board,p2a:mon("Rillaboom","Grassy Surge"),p2b:mon("Florges","Flower Veil")},
+    {...board,p2a:{...board.p2a,observed:{...board.p2a.observed,item:"Covert Cloak"}}}
+  ]){
+    const r=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,[],changed)]})[1];
+    const offered=r.action_evidence.actors[0].actions.find(a=>a.move==="Electroweb");
+    assert.ok(offered);assert.notEqual(offered.status,"conditional");
+    assert.equal(r.joint_scenarios.enumeration.electroweb_included,undefined);
+  }
+  const windRider={...board,p2a:mon("Arcanine","Wind Rider")};
+  const rider=analyze({perspective:"p1",sheets:known,turns:[earlier,turn(2,[],windRider)]})[1];
+  assert.equal(rider.action_evidence.actors[0].actions.find(a=>a.move==="Electroweb")?.status,"conditional");
+});
+
 test("Freeze-Dry enters from earlier move evidence only and preserves independent sensitivity boundary",()=>{
   const board={p1a:mon("Ninetales-Alola","Snow Warning"),p2a:mon("Pelipper","Drizzle")};
   const known={p1:[{species:"Ninetales-Alola",moves:["Protect"]}],p2:[{species:"Pelipper",moves:["Protect"]}]};

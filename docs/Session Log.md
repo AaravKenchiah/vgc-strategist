@@ -725,3 +725,22 @@ updated: 2026-12-25
   actual synthetic browser navigation/playback, and narrow/landscape layout.
   Optional ML/Spark integration tests require absent XGBoost/PySpark packages;
   no model, mechanics, cloud or private asset changes. See [[UI Design]].
+
+## December 30 — neutral Electroweb Speed-drop spread
+
+- Added conservative replay-only Electroweb support beside Icy Wind: 55 BP
+  Electric Special spread, 95% accuracy, guaranteed Speed drop on a positive
+  surviving hit, Gravity miss handling, Ground immunity as zero damage, and
+  withholding of known Electric immunities/Charge. Snarl remains excluded
+  because a guaranteed Sp. Atk drop would change later damage. Mixed builds
+  and standalone sensitivity stay withheld. Hidden information stays
+  uncertain; no move is called best.
+- Synthetic Node, HTTP upload, closed audit and raw-prefix checks cover
+  calculator parity, suffix invariance, Competitive/Lightning Rod refusal
+  and prefix equality. Historical/private checkpoints, prospective holdout
+  data, private models, credentials and paid services were not accessed.
+- 319/319 JavaScript tests passed. Python with mechanics enabled: 253
+  discovered, 237 passed, 15 optional skips, and one pre-existing
+  `test_sprite_pack` symlink/changed-file failure that also fails on
+  `setup/replay-data`. Public repository index audit run after staging.
+  See [[Replay Decision Scenarios]] and [[Decision Coverage Audit]].
