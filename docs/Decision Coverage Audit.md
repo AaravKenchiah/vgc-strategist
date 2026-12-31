@@ -376,3 +376,60 @@ critical rolls, clear-weather Ghost immunity versus rain damage, protected
 targets, recipient-specific switch calculations, Helping Hand ordering,
 earlier-only evidence and a synthetic loopback HTTP replay with recorded
 weather onset and end. Historical paired coverage was not remeasured.
+
+## December 31 closed capability coverage counters (synthetic validation only)
+
+The existing historical audit now additionally records once per **integrated
+physical turn** (the existing p1-only review, examining both sides together)
+the following fixed, closed-label counts for Fake Out, Feint, Grassy Glide,
+Body Press, Foul Play, Psyshock, Weather Ball, Tailwind, Helping Hand, Wide
+Guard and Quick Guard:
+
+- `tracked_conditional_turns:<label>`: at least one pre-turn conditional
+  candidate of that capability.
+- `tracked_blocked_turns:<label>`: at least one candidate explicitly blocked.
+- `tracked_unsupported_turns:<label>`: at least one unsupported candidate
+  or unsupported declared/earlier-observed move; `tracked_withheld_turns`
+  is the union of blocked/unsupported, not their sum.
+- `tracked_joint_included_turns:<label>`: at least one compared joint own
+  choice or shared opposing response actually contains that capability. This
+  is an evaluated profile, not proof that the action executes, is legal,
+  optimal, beneficial, or the only available alternative. A tracked included
+  capability without any conditional pre-turn evidence fails the audit.
+
+The denominator for these counters is `integrated_turns`; conditional and
+included can also be compared to measure the represented fraction of
+**offered capability-turns**, not unique decisions. Counters overlap between
+statuses where multiple actors/targets have different evidence; repeated
+actors, targets and profiles are not counted again for the same capability
+and status on one physical turn. A missing count is zero. The separate
+`recorded_gravity_turns` denominator counts integrated physical turns
+with recorded Gravity at their start; `recorded_gravity_joint_available_turns`
+counts the subset with any supported pair, not the number of attacks that
+benefit from Gravity. Weather Ball unsupported-weather, verified neutral
+metadata/priority, runtime budget and known recipient-damage declines map
+to fixed refusal categories. Unknown and non-string refusal reasons still map to catch-all labels
+without echoing input; malformed action name/kind values do not create keys.
+Only exact display labels and their fixed packed Showdown ID aliases (for
+example `Helping Hand` / `helpinghand`) map to capability labels and neutral
+metadata reason categories. Malformed individual unsupported-move entries
+retain their legacy length count but contribute no inferred tracked label;
+malformed structural actor/action/profile/response shapes abort with a
+generic error rather than report partial counts. Previous aggregate keys
+remain available.
+
+The deterministic three-turn **synthetic-only** production-path test calls
+the actual parser, Node mechanics adapter and raw-prefix audit on fabricated
+public-format inputs. It checks two conditional/included Weather Ball turns,
+one withheld turn under an intentionally unsupported Hail context, and one
+Gravity-context turn with an available pair. Two available joint prefix
+checks matched. A second two-turn synthetic open-sheet fixture uses the packed ID
+`helpinghand`: it verifies one conditional Helping Hand turn and one
+unsupported turn after the partner faints, with no blocked turn. A separate
+fixture checks repeated/blocked/unsupported/included counts, exact closed
+reason mapping, malformed shapes and unknown-label censorship.
+Use `VGC_TEST_MECHANICS=1 python -m unittest discover -s tests -p test_audit_replay_decisions.py -v`
+after installing the pinned mechanics dependency to reproduce these checks.
+No historical or prospective data was accessed or measured for this update;
+this is a reporting/validation improvement, not an accuracy, historical
+coverage-increase, or performance claim.
