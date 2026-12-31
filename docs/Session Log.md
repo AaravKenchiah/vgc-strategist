@@ -1120,3 +1120,13 @@ updated: 2026-12-31
   displayed Seed Bomb in paired choices at 390×844 and 1440×900 without
   horizontal page overflow. No historical or live evaluation. See
   [[Replay Decision Scenarios]]. Independent review pending.
+
+## Upload recovery after a size rejection
+
+- At 1440×900 and 390×844, submitting a synthetic file one byte over
+  8 MiB left the previous uploaded replay visible on turn 2. The size
+  check now clears the review and its perspective input through the same
+  handler as a failed review request.
+- Chromium regression uses the local mechanics server and synthetic demo.
+  After rejection, switching to Player 2 and uploading again shows the win
+  from turn 1. No model, private replay, physical phone or deployment tested.

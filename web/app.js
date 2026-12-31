@@ -54,20 +54,25 @@ async function submitReplay(input) {
     if(data.mechanics?.team_matched)$("team-badge").textContent="Roster matched";
     else if(input.demo&&$("team-text").value?.trim())$("team-badge").textContent="Team not used in example";
   } catch (e) {
-    report = null; current = null; $("results").hidden = true; syncWorkspaceNav();
-    resetRosterBadge();
-    setStatus(e instanceof Error ? e.message : "Review unavailable.",true);
+    rejectReplay(e instanceof Error ? e.message : "Review unavailable.");
   } finally {
     loading(false);
     if(!report&&setupHadFocus&&setupFocus.isConnected!==false&&document.activeElement===document.body)setupFocus.focus();
   }
+}
+function rejectReplay(message){
+  closeSpeciesStats();
+  stopPlayback();
+  report = null; current = null; $("results").hidden = true; syncWorkspaceNav();
+  resetRosterBadge();
+  setStatus(message,true);
 }
 $("upload").addEventListener("submit",async e => {
   e.preventDefault();
   if(syntheticPreview)return;
   const file = $("file").files[0];
   if (!file) {setStatus("Choose a completed replay file first.",true);return;}
-  if (file.size > 8 * 1024 * 1024) {setStatus("Replay file exceeds the 8 MiB limit.",true);return;}
+  if (file.size > 8 * 1024 * 1024) {rejectReplay("Replay file exceeds the 8 MiB limit.");return;}
   const ext = file.name.toLowerCase().split(".").pop();
   const format = ext === "json" ? "json" : ["html","htm"].includes(ext) ? "html" : "log";
   try { await submitReplay({format,content:await file.text(),demo:false}); }
