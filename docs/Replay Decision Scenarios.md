@@ -283,10 +283,10 @@ Snarl, Low Sweep and other guaranteed Speed-drop attacks are not added by
 this change. This is not reconstructed move legality, a ranking or a
 probability.
 
-## Isolated stage-indexed special damage (not wired)
+## Opening Aura Sphere
 
-Replay joint damage still uses turn-start stages. A separate internal
-Aura Sphere table can look up exact current Sp. Atk and Sp. Def rows for
-synthetic callers; it is not consulted by this adapter. Snarl remains
-unsupported because a guaranteed Sp. Atk drop would still need that
-lookup inside the joint engine. See [[Stage Special Damage]].
+On verified neutral openings without switches, a first scheduled Aura
+Sphere can consume the exact Sp. Atk and Sp. Def row. A mismatch with
+the independent pre-turn calculation withholds the comparison. Later
+actions retain the existing rolls. Snarl remains unsupported.
+See [[Stage Special Damage]] for the full conditions.

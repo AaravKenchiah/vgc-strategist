@@ -1005,3 +1005,97 @@ test("opening evidence cannot follow a clone, replacement, form change or unknow
     assert.equal(consume(turn,buildActionEvidence(turn,ambiguous,new Map(),"p1")),null);
   }
 });
+
+function auraOpening(target="Tyranitar"){
+  const turn=t(1);
+  turn.start_context={...context,mechanics_context_complete:true,mechanics_context_gaps:[],uninterrupted_opening:true};
+  turn.start={};
+  const teams=structuredClone(openingSheets);
+  for(const [slot,species,moves] of [
+    ["p1a","Lucario",["Aura Sphere","Protect"]],["p1b","Dragonite",["Dragon Claw"]],
+    ["p2a",target,["Flamethrower"]],["p2b","Incineroar",["Flamethrower"]]
+  ]){
+    const member=mon(species,null);
+    member.observed.item=null;
+    member.hp_fraction=slot==="p2a"?1:0.01;
+    turn.start[slot]=member;
+    teams[slot.slice(0,2)][slot.endsWith("a")?0:1]={species,moves};
+  }
+  teams.p1[4]={species:"Garchomp",moves:[]};
+  turn.start.p1a.boosts.spa=-2;
+  turn.start.p2a.boosts.spd=2;
+  return {perspective:"p1",turns:[turn],sheets:teams};
+}
+
+test("first neutral Aura Sphere consumes the exact opening row and preserves replay results",t=>{
+  const stage=require("./stage_special_damage.cjs");
+  const lookup=t.mock.method(stage,"lookupStageSpecialDamage");
+  const replay=auraOpening();
+  const result=analyze(replay)[0].joint_scenarios;
+  assert.ok(result.available,result.reason);
+  const hit=lookup.mock.calls.find(c=>c.arguments[3].defender.slot==="p2a");
+  assert.ok(hit,"the selected recipient must consume a verified opening row");
+  assert.deepEqual(hit.arguments.slice(1,3),[-2,2]);
+  const {Pokemon,Move,Field,calculate}=require("@smogon/calc");
+  const {gen}=require("./review_catalog.cjs");
+  const options={level:50,nature:"Serious",ability:"No Ability",item:"",evs:{hp:0,atk:0,def:0,spa:0,spd:0,spe:0}};
+  const branches=[false,true].map(isCrit=>calculate(gen,
+    new Pokemon(gen,"Lucario",{...options,boosts:{spa:-2}}),
+    new Pokemon(gen,"Tyranitar",{...options,boosts:{spd:2}}),
+    new Move(gen,"Aura Sphere",{isCrit}),new Field({gameType:"Doubles"})).damage);
+  assert.notDeepEqual(branches[0],branches[1]);
+  assert.deepEqual(hit.result.rolls,[...new Set(branches.flat())].sort((a,b)=>a-b));
+  const suffix=structuredClone(replay);
+  suffix.turns[0].events=[{kind:"entry",slot:"p2a",species:"Gengar",hp_fraction:1}];
+  const future=structuredClone(suffix.turns[0]);
+  future.turn=2;
+  future.start.p1a.boosts.spa=6;
+  suffix.turns.push(future);
+  assert.deepEqual(analyze(suffix)[0].joint_scenarios,result);
+  const legacy=structuredClone(replay);
+  delete legacy.turns[0].start_context.uninterrupted_opening;
+  const count=lookup.mock.callCount();
+  assert.deepEqual(analyze(legacy)[0].joint_scenarios,result);
+  assert.equal(lookup.mock.callCount(),count);
+});
+
+test("opening verification failure withholds the entire comparison",t=>{
+  const stage=require("./stage_special_damage.cjs");
+  t.mock.method(stage,"lookupStageSpecialDamage",()=>({available:true,rolls:[9999]}));
+  const result=analyze(auraOpening())[0].joint_scenarios;
+  assert.equal(result.available,false);
+  assert.match(result.reason,/Aura Sphere rolls could not be verified/);
+  assert.deepEqual(result.choices,[]);
+});
+
+test("prior actions and nonempty or uncertain context bypass opening damage",t=>{
+  const lookup=t.mock.method(require("./stage_special_damage.cjs"),"lookupStageSpecialDamage");
+  for(const change of [
+    r=>r.sheets.p1[1].moves=["Extreme Speed"],
+    r=>r.sheets.p2[0].moves=["Protect"],
+    r=>r.turns[0].start_context.weather="RainDance",
+    r=>r.turns[0].start_context.side_effects={p1:[],p2:["Light Screen"]},
+    r=>r.turns[0].start.p1a.status="par",
+    r=>r.sheets.p1[0].item="Life Orb",
+    r=>r.sheets.p1[0].moves=["Dragon Pulse","Protect"]
+  ]){
+    const replay=auraOpening();
+    change(replay);
+    const result=analyze(replay)[0].joint_scenarios;
+    assert.ok(result.available,result.reason);
+    assert.equal(lookup.mock.callCount(),0);
+  }
+});
+
+test("opening Aura Sphere keeps Ghost immunity and clips overkill at current HP",t=>{
+  const lookup=t.mock.method(require("./stage_special_damage.cjs"),"lookupStageSpecialDamage");
+  const replay=auraOpening("Chandelure");
+  const result=analyze(replay)[0].joint_scenarios;
+  assert.ok(result.available,result.reason);
+  const hit=lookup.mock.calls.find(c=>c.arguments[3].defender.slot==="p2a");
+  assert.deepEqual(hit.result.rolls,[0]);
+  const ko=result.choices.find(c=>c.your_actions.some(a=>a.move==="Aura Sphere"&&a.target_slot==="p2b"));
+  assert.ok(ko);
+  for(const response of ko.responses)
+    assert.deepEqual(response.remaining_hp.find(x=>x.id==="p2b").hp,{min:0,max:0});
+});

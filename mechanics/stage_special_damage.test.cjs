@@ -1,8 +1,6 @@
 "use strict";
 const {test}=require("node:test");
 const assert=require("node:assert/strict");
-const fs=require("node:fs");
-const path=require("node:path");
 const {Pokemon,Move,Field,calculate}=require("@smogon/calc");
 const {gen}=require("./review_catalog.cjs");
 const {
@@ -55,7 +53,7 @@ test("supported Aura Sphere table is a finite 13 by 13 exact-roll grid",()=>{
     assert.equal(new Set(cell.rolls).size,cell.rolls.length);
   }
   assert.equal(cells,169);
-  assert.ok(table.assumptions.some(x=>x.includes("not wired")));
+  assert.ok(table.assumptions.some(x=>x.includes("first-action Aura Sphere")));
   assert.ok(table.assumptions.every(x=>!/best move|probability|odds/i.test(x)));
 });
 
@@ -253,13 +251,7 @@ test("stale comparison is diagnostic and prefix helper is a caller-marked snapsh
   assert.equal(selected.observed_replay_prefix,false);
 });
 
-test("existing replay joint path stays unwired and still withholds Snarl",()=>{
-  const joint=fs.readFileSync(path.join(__dirname,"replay_joint.cjs"),"utf8");
-  const engine=fs.readFileSync(path.join(__dirname,"joint_actions.cjs"),"utf8");
-  const review=fs.readFileSync(path.join(__dirname,"review.cjs"),"utf8");
-  for(const src of [joint,engine,review]){
-    assert.equal(src.includes("stage_special_damage"),false);
-  }
+test("replay joint path still withholds Snarl",()=>{
   const {buildReplayJoint}=require("./replay_joint.cjs");
   const allBoosts={atk:0,def:0,spa:0,spd:0,spe:0,accuracy:0,evasion:0};
   const mon=(species,hp_fraction=1)=>({species,hp_fraction,fainted:false,status:null,boosts:{...allBoosts}});
