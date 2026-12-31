@@ -50,6 +50,7 @@ Completed: repository setup, tested replay ETL, PostgreSQL relational model, ana
 - [[Fresh Holdout|Frozen prospective matchup evaluation]]
 - [[Prospective Collection|Date-gated private prospective collection]]
 - [[Joint Action Scenarios|Explicit paired-action scenario sandbox]]
+- [[Stage Special Damage|Isolated stage-indexed neutral special damage]]
 - [[Replay Decision Scenarios|Conditional pre-turn replay comparison]]
 - [[Decision Coverage Audit|Historical coverage and pre-turn invariance audit]]
 - [[UI Design|Replay workspace design and accessibility]]
@@ -164,3 +165,9 @@ Chromium playback now keep exact-form type labels and the base-stat
 control. On 390×844 and 375×812 that removed a 70.39 CSS-pixel arena and
 play-control jump after both player slots were replaced. This is a layout
 check, not an FPS claim. See [[UI Design]] and [[Browser Smoke]].
+
+**December 31 stage-indexed special damage:** An isolated neutral Aura
+Sphere table can look up exact current Sp. Atk and Sp. Def stages instead
+of stale pre-turn rolls. It is not wired into replay decisions, mixed
+builds or public ranking. Snarl remains unsupported. Historical coverage
+was not remeasured. See [[Stage Special Damage]].

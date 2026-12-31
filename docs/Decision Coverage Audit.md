@@ -680,3 +680,11 @@ reveal remain allowed. Lost or changed reserve item reports fail closed.
 Snarl and Low Sweep remain outside the
 allowlist. Historical/private checkpoints were not accessed; historical
 paired coverage was not remeasured.
+
+## December 31 isolated stage-indexed special damage (synthetic only)
+
+Private M-D raw checkpoints are not present in this environment, so the
+fixed historical sample was **not** rerun. Synthetic Node tests verify
+the unwired Aura Sphere stage table against the pinned calculator,
+including stale-versus-current Sp. Atk rows and Snarl refusal.
+**Historical paired coverage was not measured** for this change.

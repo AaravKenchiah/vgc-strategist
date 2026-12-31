@@ -940,3 +940,28 @@ updated: 2026-12-31
   discovered, 242 passed, 15 optional skips. Sprites were left unchanged.
 - Historical/private data, prospective holdout, private models, credentials
   and paid services were not accessed.
+
+## December 31 — isolated stage-indexed neutral special damage
+
+- Added `mechanics/stage_special_damage.cjs`: a pure 13×13 table for
+  verified neutral Aura Sphere, indexed by exact attacker Sp. Atk and
+  recipient Sp. Def stages. Lookup selects the current row and does not
+  interpolate. Mixed builds, items, abilities, field changes, Snarl and
+  other moves are rejected before calculation. The adapter is not wired
+  into the replay decision path, so existing neutral and mixed scenarios
+  stay unchanged and Snarl remains withheld.
+- Red-before: `stage_special_damage.test.cjs` failed with
+  `Cannot find module './stage_special_damage.cjs'`. Green-after: 9/9
+  focused tests passed, including pinned-oracle parity at −6, −2, −1, 0,
+  +1, +2 and +6, Ghost immunity, integer HP floor, stale-versus-current
+  Sp. Atk −1 rolls, and prior/current/future prefix controls.
+- Table shape check: 169 cells, 4,092 stored roll values, 0 non-integer
+  rolls. Five Lucario/Garchomp builds on this 4-core host had median
+  16.72 ms (range 14.77–36.05 ms). This is a finite bounded-shape check,
+  not a speedup claim.
+- 347/347 JavaScript tests passed. Python with mechanics enabled: 258
+  discovered, 242 passed, 15 optional skips, and this workspace still
+  sees the pre-existing `test_sprite_pack` symlink/changed-file failure.
+- Historical/private data, prospective holdout, private models, credentials
+  and paid services were not accessed. Historical coverage was not
+  remeasured. See [[Stage Special Damage]].

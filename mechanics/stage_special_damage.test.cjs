@@ -1,0 +1,198 @@
+"use strict";
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
+const {Pokemon,Move,Field,calculate}=require("@smogon/calc");
+const {gen}=require("./review_catalog.cjs");
+const {
+  MODE,TABLE_SHAPE,STAGE_MIN,STAGE_MAX,SUPPORTED_MOVE,
+  buildStageSpecialDamageTable,lookupStageSpecialDamage,
+  remainingHpOutcomes,currentStagesFromPrefix,compareStaleAndCurrent
+}=require("./stage_special_damage.cjs");
+
+const ZERO={hp:0,atk:0,def:0,spa:0,spd:0,spe:0};
+const STAGES=[-6,-2,-1,0,1,2,6];
+const emptyField={weather:null,field_effects:[],side_effects:{p1:[],p2:[]}};
+const input=(extra={})=>({
+  mode:MODE,neutral_confirmed:true,fixed_field_confirmed:true,
+  attacker:{species:"Lucario"},defender:{species:"Garchomp"},
+  move:SUPPORTED_MOVE,context:emptyField,...extra
+});
+const neutral=(name,boosts={})=>new Pokemon(gen,name,{level:50,nature:"Serious",
+  ability:"No Ability",item:"",evs:{...ZERO},boosts:{atk:0,def:0,spa:0,spd:0,spe:0,...boosts}});
+function oracleRolls(attacker,defender,move,spa,spd){
+  const field=new Field({gameType:"Doubles"});
+  const rolls=[false,true].flatMap(isCrit=>calculate(gen,
+    neutral(attacker,{spa}),neutral(defender,{spd}),
+    new Move(gen,move,{isCrit}),field).damage);
+  return [...new Set(rolls)].sort((a,b)=>a-b);
+}
+function built(extra={}){
+  const table=buildStageSpecialDamageTable(input(extra));
+  assert.equal(table.available,true,table.reason);
+  return table;
+}
+
+test("supported Aura Sphere table is a finite 13 by 13 exact-roll grid",()=>{
+  const table=built();
+  assert.equal(table.mode,MODE);
+  assert.equal(table.move,"Aura Sphere");
+  assert.equal(table.wired_into_replay_decision_path,false);
+  assert.deepEqual(TABLE_SHAPE,{spa_stages:13,spd_stages:13,cells:169,stage_min:STAGE_MIN,stage_max:STAGE_MAX});
+  assert.equal(table.cells.length,13);
+  assert.ok(table.cells.every(row=>row.length===13));
+  let cells=0;
+  for(let spa=STAGE_MIN;spa<=STAGE_MAX;spa++)for(let spd=STAGE_MIN;spd<=STAGE_MAX;spd++){
+    const cell=table.cells[spa-STAGE_MIN][spd-STAGE_MIN];
+    cells++;
+    assert.equal(cell.attacker_spa,spa);
+    assert.equal(cell.recipient_spd,spd);
+    assert.ok(Array.isArray(cell.rolls)&&cell.rolls.length>=1&&cell.rolls.length<=32);
+    assert.ok(cell.rolls.every(v=>Number.isSafeInteger(v)&&v>=0&&v<=10000));
+    assert.deepEqual(cell.rolls,[...cell.rolls].sort((a,b)=>a-b));
+    assert.equal(new Set(cell.rolls).size,cell.rolls.length);
+  }
+  assert.equal(cells,169);
+  assert.ok(table.assumptions.some(x=>x.includes("not wired")));
+  assert.ok(table.assumptions.every(x=>!/best move|probability|odds/i.test(x)));
+});
+
+test("exact current stages match the pinned calculator across representative SpA and SpD rows",()=>{
+  const table=built();
+  for(const spa of STAGES)for(const spd of STAGES){
+    const row=lookupStageSpecialDamage(table,spa,spd);
+    assert.equal(row.available,true,row.reason);
+    assert.equal(row.attacker_spa,spa);
+    assert.equal(row.recipient_spd,spd);
+    assert.equal(row.interpolated,false);
+    assert.deepEqual(row.rolls,oracleRolls("Lucario","Garchomp","Aura Sphere",spa,spd));
+  }
+});
+
+test("lookup uses the exact stage row and does not interpolate neighboring damage",()=>{
+  const table=built();
+  const low=lookupStageSpecialDamage(table,-2,0).rolls;
+  const mid=lookupStageSpecialDamage(table,-1,0).rolls;
+  const high=lookupStageSpecialDamage(table,0,0).rolls;
+  assert.deepEqual(mid,oracleRolls("Lucario","Garchomp","Aura Sphere",-1,0));
+  assert.notDeepEqual(mid,low);
+  assert.notDeepEqual(mid,high);
+  const interpolatedMin=Math.round((low[0]+high[0])/2);
+  assert.notEqual(mid[0],interpolatedMin);
+  assert.equal(lookupStageSpecialDamage(table,-1.5,0).available,false);
+  assert.equal(lookupStageSpecialDamage(table,7,0).available,false);
+  assert.equal(lookupStageSpecialDamage(table,0,-7).available,false);
+});
+
+test("Ghost immunity is an exact zero-damage row at every stage",()=>{
+  const table=built({defender:{species:"Gengar"}});
+  for(const spa of STAGES)for(const spd of [-6,0,6]){
+    const row=lookupStageSpecialDamage(table,spa,spd);
+    assert.equal(row.available,true,row.reason);
+    assert.deepEqual(row.rolls,[0]);
+    assert.equal(row.immune,true);
+    assert.deepEqual(row.rolls,oracleRolls("Lucario","Gengar","Aura Sphere",spa,spd));
+  }
+});
+
+test("remaining HP uses exact integer floor after each verified roll",()=>{
+  const table=built();
+  const row=lookupStageSpecialDamage(table,0,0);
+  const hp=neutral("Garchomp").maxHP();
+  const remaining=remainingHpOutcomes(hp,row.rolls);
+  assert.equal(remaining.available,true,remaining.reason);
+  assert.deepEqual(remaining.remaining_hp, [...new Set(row.rolls.map(d=>Math.max(0,hp-d)))].sort((a,b)=>a-b));
+  assert.ok(remaining.remaining_hp.every(v=>Number.isSafeInteger(v)&&v>=0&&v<=hp));
+  const ko=remainingHpOutcomes(row.rolls[0],row.rolls);
+  assert.ok(ko.remaining_hp.includes(0));
+  assert.equal(remainingHpOutcomes(0,row.rolls).available,false);
+  assert.equal(remainingHpOutcomes(hp,[1.5]).available,false);
+});
+
+test("stale pre-change SpA rolls differ from current-stage lookup after a one-stage drop",()=>{
+  const table=built();
+  const comparison=compareStaleAndCurrent(table,{attacker_spa:0,recipient_spd:0},{attacker_spa:-1,recipient_spd:0});
+  assert.equal(comparison.available,true,comparison.reason);
+  assert.deepEqual(comparison.stale.rolls,oracleRolls("Lucario","Garchomp","Aura Sphere",0,0));
+  assert.deepEqual(comparison.current.rolls,oracleRolls("Lucario","Garchomp","Aura Sphere",-1,0));
+  assert.notDeepEqual(comparison.stale.rolls,comparison.current.rolls);
+  assert.equal(comparison.stale_matches_current,false);
+  const same=compareStaleAndCurrent(table,{attacker_spa:0,recipient_spd:0},{attacker_spa:0,recipient_spd:0});
+  assert.equal(same.stale_matches_current,true);
+});
+
+test("current prefix stages are used and prior or future prefixes are refused",()=>{
+  const table=built();
+  const current={scope:"current",turn:3,attacker_spa:-1,recipient_spd:2};
+  const selected=currentStagesFromPrefix(current);
+  assert.equal(selected.available,true,selected.reason);
+  assert.deepEqual({attacker_spa:selected.attacker_spa,recipient_spd:selected.recipient_spd},{attacker_spa:-1,recipient_spd:2});
+  const looked=lookupStageSpecialDamage(table,selected.attacker_spa,selected.recipient_spd);
+  assert.deepEqual(looked.rolls,oracleRolls("Lucario","Garchomp","Aura Sphere",-1,2));
+
+  const prior=currentStagesFromPrefix({scope:"prior",turn:3,attacker_spa:0,recipient_spd:0});
+  assert.equal(prior.available,false);
+  assert.match(prior.reason,/current/i);
+
+  const futureTurn=currentStagesFromPrefix({scope:"current",turn:3,attacker_spa:-1,recipient_spd:2,later_turn:{turn:4,attacker_spa:2,recipient_spd:-2}});
+  assert.equal(futureTurn.available,false);
+  assert.match(futureTurn.reason,/future|later/i);
+
+  const futureEvents=currentStagesFromPrefix({scope:"current",turn:3,attacker_spa:-1,recipient_spd:2,events:[{move:"Nasty Plot"}]});
+  assert.equal(futureEvents.available,false);
+
+  const futureScope=currentStagesFromPrefix({scope:"future",turn:4,attacker_spa:2,recipient_spd:0});
+  assert.equal(futureScope.available,false);
+});
+
+test("unsupported or invalid context is rejected before calculation",()=>{
+  const cases=[
+    input({mode:"replay-neutral-joint-v1"}),
+    input({neutral_confirmed:false}),
+    input({fixed_field_confirmed:false}),
+    input({move:"Snarl"}),
+    input({move:"Dragon Pulse"}),
+    input({move:"Psyshock"}),
+    input({move:"Mud Shot"}),
+    input({attacker:{species:"Lucario",item:"Choice Specs"}}),
+    input({defender:{species:"Garchomp",ability:"Levitate"}}),
+    input({attacker:{species:"Lucario",nature:"Modest"}}),
+    input({attacker:{species:"Lucario",sp:{hp:0,atk:0,def:0,spa:32,spd:0,spe:0}}}),
+    input({attacker:{species:"Lucario",build:{nature:"Modest"}}}),
+    input({attacker:{species:"Missingno"}}),
+    input({context:{...emptyField,weather:"SunnyDay"}}),
+    input({context:{...emptyField,field_effects:["Electric Terrain"]}}),
+    input({context:{...emptyField,side_effects:{p1:["Light Screen"],p2:[]}}}),
+    input({context:{weather:null,field_effects:[],side_effects:{p1:[],p2:[]},mechanics_context_complete:false}}),
+    {mode:MODE}
+  ];
+  for(const bad of cases){
+    const table=buildStageSpecialDamageTable(bad);
+    assert.equal(table.available,false,JSON.stringify(bad));
+    assert.equal(table.cells,undefined);
+  }
+});
+
+test("existing replay joint path stays unwired and still withholds Snarl",()=>{
+  const joint=fs.readFileSync(path.join(__dirname,"replay_joint.cjs"),"utf8");
+  const engine=fs.readFileSync(path.join(__dirname,"joint_actions.cjs"),"utf8");
+  const review=fs.readFileSync(path.join(__dirname,"review.cjs"),"utf8");
+  for(const src of [joint,engine,review]){
+    assert.equal(src.includes("stage_special_damage"),false);
+  }
+  const {buildReplayJoint}=require("./replay_joint.cjs");
+  const allBoosts={atk:0,def:0,spa:0,spd:0,spe:0,accuracy:0,evasion:0};
+  const mon=(species,hp_fraction=1)=>({species,hp_fraction,fainted:false,status:null,boosts:{...allBoosts}});
+  const t={turn:3,start:{p1a:mon("Incineroar"),p2a:mon("Rillaboom",.4)},
+    start_context:{weather:null,field_effects:[],side_effects:{p1:[],p2:[]}}};
+  const e={available:true,mode:"preturn-conditional-evidence",actors:[
+    {slot:"p1a",species:"Incineroar",actions:[
+      {kind:"attack",move:"Snarl",target_slots:["p2a"],source:"team sheet",status:"conditional"},
+      {kind:"protect",move:"Protect",target_slot:"p1a",source:"team sheet",status:"conditional"}]},
+    {slot:"p2a",species:"Rillaboom",actions:[
+      {kind:"protect",move:"Protect",target_slot:"p2a",source:"team sheet",status:"conditional"}]}
+  ]};
+  const r=buildReplayJoint(t,e,"p1");
+  assert.equal(r.available,false);
+});

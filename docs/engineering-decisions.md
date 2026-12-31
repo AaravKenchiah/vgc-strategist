@@ -602,3 +602,25 @@ the existing report.
 **Tradeoff:** Catalog facts remain species/form records, not hidden battle
 information. If the report never observed that exact form, the slot still
 shows no types or base-stat button. See [[UI Design]].
+
+## December 31 — isolated stage-indexed neutral special damage
+
+**Decision:** Add a separate internal 13×13 Aura Sphere damage table keyed
+by exact current attacker Sp. Atk and recipient Sp. Def stages. Do not
+wire it into replay decisions, joint scenarios, mixed builds, Snarl or
+public ranking.
+
+**Why:** The joint engine still reuses pre-turn damage rolls. A later
+Sp. Atk or Sp. Def change would make those rolls stale. An exact
+stage-indexed lookup is the bounded prerequisite for any future
+same-turn special-damage update. Interpolating neighboring rows would
+not be verified calculator math.
+
+**Alternative:** Enable Snarl now, or recompute every joint-engine attack
+from live stages. Both would change existing scenarios and widen scope
+before the isolated table is verified.
+
+**Tradeoff:** Only neutral Aura Sphere on an empty field is supported.
+The adapter is synthetic-only and does not improve historical coverage.
+Snarl and other guaranteed stat-changing moves remain excluded. See
+[[Stage Special Damage]].

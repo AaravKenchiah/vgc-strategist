@@ -134,3 +134,10 @@ or subsequent-turn field state is inferred. The original interval-order
 solver stays in use for static profiles. A conservative factorial bound by
 priority group and branch products retains the 20,000-transition cap; expensive
 profiles can be omitted. Mixed imported builds do not gain dynamic Tailwind.
+
+## Isolated stage-indexed special damage
+
+A separate internal Aura Sphere table can look up exact current attacker
+Sp. Atk and recipient Sp. Def stages. The paired-action engine still uses
+caller-supplied fixed damage outcomes and does not read that table. Snarl
+remains unsupported. See [[Stage Special Damage]].
