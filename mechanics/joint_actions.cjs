@@ -262,7 +262,7 @@ function profile(own,opp,scenario,budget){
   const hp0=actors.map(a=>a.hp),outcomes=new Map();
   const tick=()=>requireCondition(++budget.transitions<=LIMITS.transitions,"Scenario exceeded transition budget; no partial results.","limit");
   for(const order of orders){
-    let openingProtector=null;
+    let openingProtector=null,secondProtector=null;
     const initialTailwind=dynamic?scenario.initialTailwind:0;
     // Benched entrants start at zero stages; irrelevant supplied reserve
     // fields are excluded, including malformed values.
@@ -281,6 +281,10 @@ function profile(own,opp,scenario,budget){
           // One initial state. With no paralysis both successors come only
           // from this executed Protect and differ solely in the guard bit.
           if(index===0&&!actors[a.actor].paralyzed)openingProtector=a.actor;
+          // All first-Protect successors have identical HP and status.
+          // A guard bit cannot interrupt the second self-directed Protect.
+          if(index===1&&openingProtector!==null&&order[0].priority===4&&a.priority===4&&
+            !actors[a.actor].paralyzed&&s.hp===hp0&&s.stages===stages)secondProtector=a.actor;
           for(const success of a.success)add(s.hp,success?s.guard|(1<<a.actor):s.guard,s.flinch,s.help);
           continue;
         }
@@ -343,8 +347,12 @@ function profile(own,opp,scenario,budget){
         const afterSeed=index===1&&prior.move==="Seed Bomb"&&
           prior.kind==="attack"&&prior.priority===0&&s.hp[prior.target]>0&&s.hp[prior.target]<hp0[prior.target]&&
           new Set([prior.actor,prior.target,a.actor,a.target]).size===4;
-        if(scenario.opening&&!swaps.length&&(index===0||afterProtect||afterSeed)&&!helped&&a.priority===0&&
+        const afterTwo=index===2&&secondProtector!==null&&a.move==="Aura Sphere"&&
+          s.hp===hp0&&s.stages===stages&&new Set([openingProtector,secondProtector,a.actor,a.target]).size===4;
+        if(scenario.opening&&!swaps.length&&(index===0||afterProtect||afterSeed||afterTwo)&&!helped&&a.priority===0&&
           (a.move==="Aura Sphere"||a.move==="Dragon Pulse")){
+          if(afterTwo&&require("./neutral_opening.cjs").isCleanOpening(scenario.opening))
+            requireCondition(orders.length===1,"Third Aura Sphere has ambiguous order.","unsupported_move");
           const verified=require("./neutral_opening.cjs").firstSpecialRolls(scenario.opening,actors,a);
           if(verified!==undefined){
             requireCondition(verified&&verified.length===rolls.length&&verified.every((v,i)=>v===rolls[i]),

@@ -289,7 +289,9 @@ On verified neutral openings without switches, a first scheduled Aura
 Sphere or Dragon Pulse can consume the exact Sp. Atk and Sp. Def row. A mismatch with
 the independent pre-turn calculation withholds the comparison. Both moves
 also qualify second after another occupant executes Protect or after a
-nonlethal Seed Bomb hit between the other two occupants. Other later
+nonlethal Seed Bomb hit between the other two occupants. Aura Sphere
+alone qualifies third after those two occupants execute Protect in a
+unique order. Ambiguity withholds that comparison. Other later
 actions retain the existing rolls. Snarl remains unsupported.
 See [[Stage Special Damage]] for the full conditions.
 

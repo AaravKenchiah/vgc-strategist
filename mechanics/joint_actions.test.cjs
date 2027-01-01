@@ -756,3 +756,11 @@ test("same-response comparisons distinguish strict interval separation from over
   ]);
   assert.deepEqual(result.choices[0].across_supplied_responses.hp_exchange,{min:-10,max:20});
 });
+
+test("one occupant cannot supply both opening Protect actions",()=>{
+  const result=compareJointActions(input(testRoster(),
+    [choice("attack",atk("p1a","Aura Sphere","p2a",{c:[25]}),guard("p1b"))],
+    [choice("duplicate",guard("p2b"),guard("p2b"))]));
+  assert.equal(result.available,false);
+  assert.match(result.reason,/one explicitly eligible action/);
+});

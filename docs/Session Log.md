@@ -1202,3 +1202,12 @@ either as the recorded play, the visible prompt now says so. The existing
 shared-response and target checks still determine which rows appear.
 Chromium at 1440×900 and 390×844 showed the distinction with and without
 a logged Fake Out target. Neither fixture caused horizontal page overflow.
+
+## Third Aura Sphere after two Protects
+
+The synthetic replay produced eight verified Tyranitar lookups at −2 SpA
+and +2 SpD across two responses and four guard outcomes. Changing the
+suffix preserved the comparison. Tyranitar ended at 0–123 HP when targeted.
+Targeting Milotic instead retained ordinary Protect handling and 94–170 HP.
+The new path excludes recipients who attempted Protect. Tied orders and
+mismatched rows withheld the whole eligible comparison. See [[Stage Special Damage]].
