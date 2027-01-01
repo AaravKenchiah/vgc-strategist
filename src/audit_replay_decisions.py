@@ -169,6 +169,8 @@ ACTOR_REASON_PREFIXES = {
 # actor, recipient, weather or other stored replay strings. Counters are
 # physical-turn observations (not action counts) and may overlap.
 TRACKED_CAPABILITIES = {
+    ("attack", "Aura Sphere"): "aura_sphere",
+    ("attack", "Dragon Pulse"): "dragon_pulse",
     ("attack", "Fake Out"): "fake_out",
     ("attack", "Feint"): "feint",
     ("attack", "Grassy Glide"): "grassy_glide",
@@ -493,6 +495,28 @@ def validate_decision_shape(row):
     return validate_response_comparisons(joint)
 
 
+def count_retargets(joint, rows, counts):
+    """Only validated same-response pairs differing by one direct target."""
+    profiles={c["choice_id"]:{a["slot"]:a for a in c["your_actions"]} for c in joint["choices"]}
+    found=False
+    labels=set()
+    for pair in rows:
+        left=profiles[pair["first_choice_id"]]
+        right=profiles[pair["second_choice_id"]]
+        changed=[slot for slot in left if left[slot]!=right[slot]]
+        if len(changed)!=1:
+            continue
+        a,b=left[changed[0]],right[changed[0]]
+        if a["kind"]=="attack" and "target_slot" in b and dict(a,target_slot=b["target_slot"])==b:
+            found=True
+            if label:=tracked_capability(a):
+                labels.add(label)
+    if found:
+        counts["joint_same_response_retarget_turns"]+=1
+        for label in sorted(labels):
+            counts["tracked_retarget_turns:"+label]+=1
+
+
 def count_turn(row, counts, start_context=None):
     """Count a physical turn once; action instances include distinct targets."""
     interval_rows=validate_decision_shape(row)
@@ -531,9 +555,10 @@ def count_turn(row, counts, start_context=None):
         if interval_rows:
             counts["joint_same_response_comparison_turns"]+=1
             counts["joint_same_response_comparison_rows"]+=len(interval_rows)
-            for row in interval_rows:
+            count_retargets(joint,interval_rows,counts)
+            for pair in interval_rows:
                 for metric in ("hp_exchange","ko_exchange"):
-                    rel=row[metric]["relation"]
+                    rel=pair[metric]["relation"]
                     label="strict_separation" if rel in ("first_strictly_higher","second_strictly_higher") else rel
                     counts["joint_same_response_"+metric+":"+label]+=1
         # Closed predicate: do not collect action identities or strings beyond
@@ -635,10 +660,12 @@ def prefix_payload(log,perspective,target_turn):
     return {"perspective":perspective,"sheets":sheets,"turns":turns}
 
 
-def audit_one(log,counts):
+def audit_one(log,counts,*,perspective="p1"):
+    if perspective not in ("p1","p2"):
+        raise ValueError("invalid audit perspective")
     counts["selected_games"]+=1
     try:
-        report=review(log,"p1")
+        report=review(log,perspective)
     except ParseError:
         counts["review_rejected_games"]+=1
         return
@@ -664,7 +691,7 @@ def audit_one(log,counts):
     # turn where we actually display paired scenarios. A successful midpoint
     # comparison alone can otherwise miss every nonempty scenario result.
     for selected in prefix_check_targets(report["turns"]):
-        check_prefix(log, selected, counts)
+        check_prefix(log, selected, counts, perspective=perspective)
 
 
 def prefix_check_targets(turns):
@@ -682,14 +709,14 @@ def prefix_check_targets(turns):
     return [turns[i] for i in sorted(selected)]
 
 
-def check_prefix(log, selected, counts):
+def check_prefix(log, selected, counts, *, perspective="p1"):
     joint_available = selected["mechanics"]["joint_scenarios"]["available"]
     sensitivity_available=bool(selected["mechanics"].get(SENSITIVITY_KEY,{}).get("available"))
     counts["prefix_checks_sensitivity_attempted"]+=int(sensitivity_available)
     counts["prefix_checks_attempted"]+=1
     counts["prefix_checks_joint_attempted"]+=int(joint_available)
     try:
-        payload=prefix_payload(log,"p1",selected["turn"])
+        payload=prefix_payload(log,perspective,selected["turn"])
         prefix=run_calculator(payload)
         if (not isinstance(prefix,list) or len(prefix)!=len(payload["turns"])
                 or prefix[-1]["turn"]!=selected["turn"]):

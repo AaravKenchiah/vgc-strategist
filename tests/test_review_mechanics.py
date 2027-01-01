@@ -46,6 +46,15 @@ class MechanicsTests(unittest.TestCase):
         joint = opening("|win|Example One\n")
         self.assertTrue(joint["available"], joint.get("reason"))
         self.assertEqual(joint, opening("|move|p2b: Milotic|Protect|p2b: Milotic\n|turn|2\n|win|Example Two\n"))
+        from collections import Counter
+        from src.audit_replay_decisions import audit_one
+        counts = Counter()
+        audit_one(prefix + "|win|Example One\n", counts)
+        label = move.lower().replace(" ", "_")
+        self.assertEqual(counts["tracked_joint_included_turns:" + label], 1)
+        self.assertEqual(counts["tracked_retarget_turns:" + label], 1)
+        self.assertEqual(counts["prefix_checks_joint_available"], 1)
+        self.assertNotIn("Lucario", str(counts))
         self.assertEqual(len(joint["choices"]), 2)
         for choice in joint["choices"]:
             attack, ally = choice["your_actions"]
