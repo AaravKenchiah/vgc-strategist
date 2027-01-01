@@ -26,7 +26,16 @@ SENSITIVITY_KEY = "opponent_build_sensitivity"
 
 # Closed reason vocabulary: never echo unknown output/exception text, private
 # species/move names, replay identifiers, or logs into aggregate audit artifacts.
+BUDGET_STAGES = {
+    "Conditional scenario exceeded the replay transition cap; no partial result.": "replay_transitions",
+    "Too many paired profiles; narrow the supplied choices.": "profile_pairs",
+    "Scenario exceeded transition budget; no partial results.": "engine_transitions",
+    "Scenario exceeded state budget; no partial results.": "intermediate_states",
+    "Scenario exceeded final state budget; no partial results.": "final_states",
+    "Conditional damage branches exceed the bounded per-turn scenario budget; no partial result.": "selection_bound",
+}
 JOINT_REASONS = {
+    **dict.fromkeys(BUDGET_STAGES, "scenario_budget"),
     "No aligned conditional pre-turn action evidence.": "no_conditional_evidence",
     "Unknown or unsupported recorded weather, field or side effect in this turn.": "unsupported_field_context",
     "Incomplete active board.": "incomplete_board",
@@ -64,18 +73,12 @@ JOINT_REASONS = {
     "Rock Tomb requires a per-recipient zero-damage miss branch without confirmed fixed Gravity.": "unsupported_reserve_damage",
     "Mud Shot requires a per-recipient zero-damage miss branch without confirmed fixed Gravity.": "unsupported_reserve_damage",
     "Scary Face exceeds the verified neutral Speed-stage cross-check range.": "unsupported_speed_stage_range",
-    "Conditional scenario exceeded the replay transition cap; no partial result.": "scenario_budget",
-    "Too many paired profiles; narrow the supplied choices.": "scenario_budget",
-    "Scenario exceeded transition budget; no partial results.": "scenario_budget",
-    "Scenario exceeded state budget; no partial results.": "scenario_budget",
-    "Scenario exceeded final state budget; no partial results.": "scenario_budget",
     "Missing target-specific spread damage outcomes for a supplied response or switch entrant.": "unsupported_spread_damage",
     "Missing target-specific damage outcomes for a supplied response or switch entrant.": "unsupported_reserve_damage",
     "Missing Helping Hand spread damage outcomes for a supplied recipient.": "unsupported_support_damage",
     "Missing Helping Hand damage outcomes for a supplied recipient.": "unsupported_support_damage",
     "Fewer than two supported paired choices are known for the selected side.": "fewer_than_two_own_choices",
     "No supported paired opponent response is known before the turn.": "missing_opponent_choices",
-    "Conditional damage branches exceed the bounded per-turn scenario budget; no partial result.": "scenario_budget",
     "Conditional scenario construction or calculation failed; no result inferred.": "construction_failed",
 }
 EVIDENCE_REASONS = {
@@ -542,7 +545,11 @@ def count_turn(row, counts, start_context=None):
     if not evidence["available"]:
         counts["evidence_unavailable:"+closed_reason(evidence.get("reason"),EVIDENCE_REASONS,"other")]+=1
     if not joint["available"]:
-        counts["joint_unavailable:"+closed_reason(joint.get("reason"),JOINT_REASONS,"other_engine_decline")]+=1
+        reason=joint.get("reason")
+        counts["joint_unavailable:"+closed_reason(reason,JOINT_REASONS,"other_engine_decline")]+=1
+        stage=closed_reason(reason,BUDGET_STAGES,None)
+        if stage:
+            counts["joint_budget_stage:"+stage]+=1
     else:
         e=joint["enumeration"]
         counts["joint_included_own_profiles"]+=e["own_included"]

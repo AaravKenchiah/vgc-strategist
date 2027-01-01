@@ -144,6 +144,8 @@ class DecisionAuditTests(unittest.TestCase):
         for side, turns, rows, retarget in (("p1",3,11,3),("p2",4,33,1)):
             counts=Counter()
             audit_one(log,counts,perspective=side)
+            self.assertEqual(counts["joint_unavailable:scenario_budget"],int(side=="p2"))
+            self.assertEqual(counts["joint_budget_stage:selection_bound"],int(side=="p2"))
             self.assertEqual(counts["reviewed_turns"],6)
             self.assertEqual(counts["integrated_turns"],6)
             self.assertEqual(counts["joint_same_response_comparison_turns"],turns)
@@ -154,6 +156,43 @@ class DecisionAuditTests(unittest.TestCase):
             self.assertEqual(counts["prefix_checks_joint_available"],turns)
             self.assertEqual(counts["prefix_checks_matched"],counts["prefix_checks_attempted"])
             self.assertNotIn("Example One",str(counts))
+
+    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires pinned calculator")
+    def test_public_turn_five_refuses_before_simulation_without_suffix(self):
+        from src.audit_replay_decisions import review, attach_mechanics
+        log=(Path(__file__).resolve().parents[1]/"web/public-demo.log").read_text()
+        for side,own,other in (("p1",1,24),("p2",24,1)):
+            report=review(log,side)
+            attach_mechanics(report,log)
+            turn=report["turns"][4]
+            joint=turn["mechanics"]["joint_scenarios"]
+            self.assertEqual(turn["turn"],5)
+            self.assertFalse(joint["available"])
+            self.assertEqual(joint["choices"],[])
+            self.assertEqual(joint["enumeration"],dict(own_total=own,opponent_total=other,
+                own_included=0,opponent_included=0,omitted_own=own,omitted_opponent=other))
+            counts=Counter()
+            count_turn(turn["mechanics"],counts)
+            check_prefix(log,turn,counts,perspective=side)
+            self.assertEqual(counts["prefix_checks_matched"],1)
+            self.assertEqual(counts["joint_budget_stage:selection_bound"],int(side=="p2"))
+            self.assertEqual(counts["joint_unavailable:fewer_than_two_own_choices"],int(side=="p1"))
+
+    def test_budget_stages_are_exact_closed_subcounts(self):
+        for reason,stage in (
+            ("Too many paired profiles; narrow the supplied choices.","profile_pairs"),
+            ("Scenario exceeded transition budget; no partial results.","engine_transitions"),
+            ("Scenario exceeded state budget; no partial results.","intermediate_states"),
+            ("Scenario exceeded final state budget; no partial results.","final_states"),
+            ("Conditional scenario exceeded the replay transition cap; no partial result.","replay_transitions"),
+            ("Scenario exceeded state budget; no partial results. PRIVATE",None)):
+            counts=Counter()
+            count_turn({"action_evidence":{"available":True,"mode":"preturn-conditional-evidence","actors":[]},
+                        "joint_scenarios":{"available":False,"mode":"replay-neutral-joint-v1","reason":reason}},counts)
+            self.assertEqual(counts["joint_unavailable:scenario_budget"],int(stage is not None))
+            self.assertEqual({k:v for k,v in counts.items() if k.startswith("joint_budget_stage:")},
+                             {"joint_budget_stage:"+stage:1} if stage else {})
+            self.assertNotIn("PRIVATE",str(counts))
 
     def test_special_withholding_uses_only_exact_aliases(self):
         actor={"actions":[{"kind":"attack","move":m,"status":"blocked"}

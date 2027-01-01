@@ -738,3 +738,33 @@ and profile enumeration. Separate synthetic openings after two Protects
 exercise each Special move with one qualifying turn each. None of these
 counts measures accuracy, strategic value or historical prevalence.
 The historical command retains P1 only and the original exclusive cutoff.
+
+## Locating budget refusals
+
+Each `joint_unavailable:scenario_budget` turn increments one closed
+`joint_budget_stage:` subcount. Keep the original denominator and do not
+add subcounts to the total. The stages distinguish the replay selector
+(`selection_bound`), engine input (`profile_pairs`), engine work
+(`engine_transitions`, `intermediate_states`, `final_states`) and the
+post-simulation replay check (`replay_transitions`). Unknown text remains
+unclassified.
+
+On the tracked synthetic example, P2 turn 5 fails at `selection_bound`.
+There are 24 own profiles and one shared Rock Slide / Protect response.
+Removing spread profiles leaves no response. The cheapest two choices
+each switch one slot. With one order apiece, the selector sorts the
+distinct clipped branch counts largest first and sums prefix products
+plus the final product again for outcome collection.
+
+| Other action | Branch counts | Conservative work bound |
+| --- | --- | ---: |
+| Dragon Claw into P1A | 306 × 10 × 2 | 306 + 3,060 + 6,120 + 6,120 = 15,606 |
+| Flamethrower into P1B | 324 × 11 × 2 | 324 + 3,564 + 7,128 + 7,128 = 18,144 |
+
+A local trace of `profileBound` and exhaustive pair sums found the same
+minimum of 33,750 across the 120 fallback pairs and all 276 possible
+pairs. The replay cap is 20,000. These are bounds, not observed transition
+counts. Simulation never starts. Runtime state caching cannot affect this
+decision. A future change would need a proven tighter bound accounting for
+execution order and guard branches, including failed Protect. P1 instead
+has only one own choice. Both directions withhold all profiles.
