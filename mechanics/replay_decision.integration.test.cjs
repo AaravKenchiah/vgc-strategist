@@ -1349,3 +1349,62 @@ test(`second ${move} requires a surviving Seed Bomb hit on the other pair`,t=>{
   assert.equal(refused.reason,`Opening ${move} rolls could not be verified.`);
   assert.deepEqual(refused.choices,[]);
 });
+
+test("third Aura Sphere verifies all four Protect outcomes only for the untouched pair",t=>{
+  const stage=require("./stage_special_damage.cjs");
+  const lookup=t.mock.method(stage,"lookupStageSpecialDamage");
+  const replay=specialOpening("Aura Sphere");
+  replay.sheets.p1[0].moves=["Aura Sphere"];
+  replay.sheets.p1[1].moves=replay.sheets.p2[1].moves=["Protect"];
+  const joint=r=>analyze(r)[0].joint_scenarios;
+  const result=joint(replay);
+  assert.ok(result.available,result.reason);
+  const choice=result.choices.find(c=>c.your_actions[0].target_slot==="p2a");
+  assert.equal(lookup.mock.callCount(),4*choice.responses.length);
+  const {gen}=require("./review_catalog.cjs");
+  const {Pokemon,Move,Field,calculate}=require("@smogon/calc");
+  const mon=(name,boosts)=>new Pokemon(gen,name,{level:50,nature:"Serious",ability:"No Ability",boosts});
+  const rolls=[false,true].flatMap(isCrit=>calculate(gen,mon("Lucario",{spa:-2}),mon("Tyranitar",{spd:2}),
+    new Move(gen,"Aura Sphere",{isCrit}),new Field({gameType:"Doubles"})).damage);
+  for(const c of lookup.mock.calls){
+    assert.deepEqual(c.arguments.slice(1,3),[-2,2]);
+    assert.equal(c.arguments[3].defender.slot,"p2a");
+    assert.deepEqual(c.result.rolls,[...new Set(rolls)].sort((a,b)=>a-b));
+  }
+  for(const response of choice.responses){
+    const target=response.remaining_hp.find(a=>a.id==="p2a");
+    assert.deepEqual(target.hp,{min:Math.max(0,target.max_hp-Math.max(...rolls)),max:target.max_hp-Math.min(...rolls)});
+  }
+  const changeSpecies=(slot,name)=>{
+    const other=structuredClone(replay);
+    other.turns[0].start[slot].species=other.sheets.p2[slot==="p2a"?0:1].species=name;
+    return other;
+  };
+  const count=lookup.mock.callCount();
+  const immune=joint(changeSpecies("p2a","Chandelure"));
+  assert.ok(immune.available,immune.reason);
+  assert.ok(lookup.mock.callCount()>count);
+  for(const c of lookup.mock.calls.slice(count))assert.deepEqual(c.result.rolls,[0]);
+  for(const change of [
+    r=>r.sheets.p1[0].moves=["Dragon Pulse"],
+    r=>r.turns[0].start.p1b.status="par",
+    r=>r.turns[0].start.p2a.observed.entry_turn=0,
+    r=>r.sheets.p2[0].species="Tyranitar-Mega",
+    r=>r.turns[0].start_context.weather="RainDance",
+    r=>r.sheets.p1[1].item="Leftovers",
+    r=>delete r.turns[0].start_context.uninterrupted_opening,
+  ]){
+    const other=structuredClone(replay);
+    change(other);
+    const before=lookup.mock.callCount();
+    joint(other);
+    assert.equal(lookup.mock.callCount(),before,String(change));
+  }
+  lookup.mock.mockImplementation(()=>({available:true,rolls:[9999]}));
+  for(const other of [changeSpecies("p2b","Venusaur"),changeSpecies("p2a","Arcanine-Hisui"),replay]){
+    const refused=joint(other);
+    assert.equal(refused.available,false);
+    assert.deepEqual(refused.choices,[]);
+    assert.match(refused.reason,other===replay?/rolls could not be verified/:/ambiguous order/);
+  }
+});
