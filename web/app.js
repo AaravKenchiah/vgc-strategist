@@ -121,12 +121,16 @@ function clearPlaybackEffects(){
     activePlaybackEffect=null;
   }
 }
+const reducedMotion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
 function syncIdleMotion(){
-  $("boards").classList.toggle("idle-loop",idleMotion);
-  $("boards").classList.toggle("motion-paused",!idleMotion);
-  $("idle-motion").setAttribute("aria-pressed",String(idleMotion));
-  $("idle-motion").textContent=idleMotion?"Idle on":"Idle off";
+  const enabled=idleMotion&&!reducedMotion?.matches;
+  $("boards").classList.toggle("idle-loop",enabled);
+  $("boards").classList.toggle("motion-paused",!enabled);
+  $("idle-motion").disabled=!!reducedMotion?.matches;
+  $("idle-motion").setAttribute("aria-pressed",String(enabled));
+  $("idle-motion").textContent=enabled?"Idle on":"Idle off";
 }
+reducedMotion?.addEventListener?.("change",syncIdleMotion);
 $("idle-motion").addEventListener("click",()=>{idleMotion=!idleMotion;syncIdleMotion();});
 syncIdleMotion();
 // Type colors are illustrative visual cues for the catalog's nominal move

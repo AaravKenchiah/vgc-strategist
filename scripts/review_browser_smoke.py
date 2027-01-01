@@ -116,6 +116,27 @@ def check_upload_recovery(page):
     expect(page.locator('input[name="side"][value="p2"]')).to_be_checked()
 
 
+def check_reduced_playback(page):
+    idle = page.locator("#idle-motion")
+    play = page.locator("#play-turns")
+    play.scroll_into_view_if_needed()
+    play.focus()
+    page.keyboard.press("Enter")
+    expect(play).to_have_attribute("aria-label", "Pause turns")
+    page.emulate_media(reduced_motion="reduce")
+    expect(idle).to_have_text("Idle off", timeout=2000)
+    expect(idle).to_have_attribute("aria-pressed", "false")
+    expect(idle).to_be_disabled()
+    expect(page.locator("#turn-position")).to_contain_text("Playing turn 1")
+    assert page.locator("#boards").evaluate("el => el.getAnimations({subtree:true}).length") == 0
+    page.keyboard.press("Enter")
+    expect(play).to_have_attribute("aria-label", "Play turns")
+    page.emulate_media(reduced_motion="no-preference")
+    expect(idle).to_be_enabled()
+    expect(idle).to_have_text("Idle on")
+    page.locator("#turn-buttons button").first.click()
+
+
 def check_viewport(browser, width: int, height: int):
     """Real DOM, HTTP and rendering checks in one isolated browser context."""
     context = browser.new_context(viewport={"width": width, "height": height})
@@ -217,6 +238,9 @@ def check_viewport(browser, width: int, height: int):
 
         stage = "timeline keyboard focus during playback"
         check_timeline_focus(page)
+
+        stage = "reduced motion during playback"
+        check_reduced_playback(page)
 
         stage = "idle toggle"
         idle = page.locator("#idle-motion")

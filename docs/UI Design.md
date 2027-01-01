@@ -206,6 +206,8 @@ A separate Idle on/off button stops that continuous decorative movement
 without stopping the replay. Fainted sprites fade and remain faintly visible;
 unknown sprites do not idle. The HUD stays fixed. Reduced-motion preferences
 suppress movement and projectile flight while retaining captions/static cues.
+While reduced motion is active, the idle control reads “Idle off” and is
+disabled. Returning to normal motion restores the previous idle choice.
 
 The existing local mechanics catalog exposes nominal move category, type and
 target mode for each logged move on either side. The presentation matches
