@@ -1248,3 +1248,11 @@ compared views of turns matched raw prefixes. The three historical checkpoints
 were absent, so historical coverage was not remeasured. Next, distinguish
 missing supported actions from enumeration limits before choosing a mechanics
 extension. No mechanics or historical selection changes.
+
+## Synthetic turn-five budget diagnosis
+
+[[Decision Coverage Audit]] now distinguishes preflight selection from
+engine and post-simulation limits. P2's minimum two-choice bound was
+33,750 against 20,000. P1 lacked a second choice. Both refusals matched
+raw prefixes. All six joint outputs per perspective matched the baseline.
+No caps, profile selection, simulation or historical protocol changed.
