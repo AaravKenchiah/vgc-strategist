@@ -28,8 +28,15 @@ class MechanicsTests(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
     def test_third_aura_sphere_after_two_protects(self):
+        self.check_third_after_protects("Aura Sphere", {"min": 0, "max": 123}, {"min": 94, "max": 170})
+
+    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
+    def test_third_dragon_pulse_after_two_protects(self):
+        self.check_third_after_protects("Dragon Pulse", {"min": 109, "max": 165}, {"min": 116, "max": 170})
+
+    def check_third_after_protects(self, move, direct, protected):
         prefix = LOG.split("|turn|1\n")[0].replace("Incineroar", "Lucario").replace("Arcanine", "Tyranitar")
-        prefix = self.packed_opening(prefix, ["aurasphere", "Protect"], ["Flamethrower", "Protect"])
+        prefix = self.packed_opening(prefix, [move.lower().replace(" ", ""), "Protect"], ["Flamethrower", "Protect"])
         prefix = prefix.replace("|turn|1", "|-unboost|p1a: Lucario|spa|2\n|-boost|p2a: Tyranitar|spd|2\n|turn|1")
 
         def opening(suffix):
@@ -42,14 +49,14 @@ class MechanicsTests(unittest.TestCase):
         self.assertEqual(len(joint["choices"]), 2)
         for choice in joint["choices"]:
             attack, ally = choice["your_actions"]
-            self.assertEqual((attack["move"], ally["move"]), ("Aura Sphere", "Protect"))
+            self.assertEqual((attack["move"], ally["move"]), (move, "Protect"))
             self.assertEqual(len(choice["responses"]), 2)
             for response in choice["responses"]:
                 self.assertEqual(response["feasible_move_orders"], [["p1b", "p2b", "p1a", "p2a"]])
                 self.assertEqual(response["opponent_actions"][1]["move"], "Protect")
                 hp = next(a["hp"] for a in response["remaining_hp"] if a["id"] == attack["target_slot"])
-                self.assertEqual(hp, {"min": 0, "max": 123} if attack["target_slot"] == "p2a"
-                                 else {"min": 94, "max": 170})
+                self.assertEqual(hp, direct if attack["target_slot"] == "p2a"
+                                 else protected)
 
     @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
     def test_aura_sphere_after_distinct_seed_bomb(self):

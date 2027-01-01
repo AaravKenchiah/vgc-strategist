@@ -1211,3 +1211,12 @@ suffix preserved the comparison. Tyranitar ended at 0–123 HP when targeted.
 Targeting Milotic instead retained ordinary Protect handling and 94–170 HP.
 The new path excludes recipients who attempted Protect. Tied orders and
 mismatched rows withheld the whole eligible comparison. See [[Stage Special Damage]].
+
+## Third Dragon Pulse after two successful Protects
+
+Both synthetic replay suffixes produced two verified Tyranitar lookups
+at −2 SpA and +2 SpD, one per opposing response. Tyranitar finished at
+109–165 HP when targeted. Targeting Milotic used ordinary protection
+handling and left 116–170 HP. Isolating the four guard outcomes confirmed
+separate move tables and preserved Aura Sphere in every branch.
+See [[Stage Special Damage]].

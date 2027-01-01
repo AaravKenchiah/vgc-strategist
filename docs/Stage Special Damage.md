@@ -100,12 +100,15 @@ for fainting and protection run before damage. The action uses preview
 indices scoped to this opening, exact slots and canonical forms. The engine
 builds at most one table per move and ordered slot pair within the opening.
 
-Only Aura Sphere can use position three. The two other occupants must
+For position three, the two other occupants must
 each have executed priority +4 Protect. Neither may be the recipient,
 even if its Protect failed. The first move can change only its own guard
 bit, so the second protector is equally able to act in both branches.
 Both must be free of paralysis. All four guard outcomes preserve the
-original HP and stage arrays. The execution markers reset for each order.
+original HP and stage arrays. Aura Sphere uses its table in all four
+branches. Dragon Pulse uses its separate table only when both guard bits
+confirm success. Otherwise it retains the ordinary adapter rolls.
+The execution markers reset for each order.
 For this case the engine requires exactly one candidate order and withholds
 the entire comparison on a tie or other ordering ambiguity. The earlier
 first and second position rules are unchanged.
