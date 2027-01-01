@@ -1220,3 +1220,14 @@ at −2 SpA and +2 SpD, one per opposing response. Tyranitar finished at
 handling and left 116–170 HP. Isolating the four guard outcomes confirmed
 separate move tables and preserved Aura Sphere in every branch.
 See [[Stage Special Damage]].
+
+## Public demo opening comparison
+
+The dedicated six-turn synthetic fixture in [[Public Demo]] supplies
+pre-turn team sheets and explicit move targets. Both perspectives now
+show a recorded pair and an alternative under one shared hypothetical
+response. The local upload fixture is unchanged. Two static builds matched
+byte for byte, including the original forest artwork. All 32 opening
+attack sets matched separately calculated ordinary and critical rolls.
+The static adapter preserves viewport height during turn navigation
+after reading the longer opening comparison. No deployment performed.

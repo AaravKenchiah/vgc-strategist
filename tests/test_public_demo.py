@@ -1,4 +1,6 @@
 """The public export must ship only the synthetic fixture and static UI."""
+import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,7 +12,7 @@ from src import export_public_demo as demo
 def fake_report(payload, model, mechanics=False):
     if model is not None or not mechanics or set(payload) != {"side", "format", "content"}:
         raise AssertionError("unexpected export input")
-    if payload["format"] != "log" or payload["content"] != (demo.WEB / "demo.log").read_text():
+    if payload["format"] != "log" or payload["content"] != (demo.WEB / "public-demo.log").read_text():
         raise AssertionError("only the bundled synthetic log may be analyzed")
     return {"perspective": payload["side"], "mechanics": {"available": True},
             "probability_model": {"available": False}}
@@ -43,13 +45,50 @@ class PublicDemoTests(unittest.TestCase):
             self.assertIn("<footer>Independent educational project · Completed battles only · "
                           "Precomputed synthetic replay · runs in your browser</footer>", index)
             self.assertNotIn("Replay analysis on the review server", index)
+            fixture = (output / "fixture.js").read_text()
             script = (output / "app.js").read_text()
-            self.assertIn('"p1":{"perspective":"p1"', script)
-            self.assertIn('"p2":{"perspective":"p2"', script)
+            self.assertIn('"p1":{"perspective":"p1"', fixture)
+            self.assertIn('"p2":{"perspective":"p2"', fixture)
             self.assertIn("const fetch = async", script)
             self.assertIn("input.content === fixture.log", script)
             self.assertNotIn("window.fetch(", script)
             self.assertNotIn("globalThis.fetch(", script)
+
+    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires pinned calculator")
+    def test_static_pair_is_reproducible_and_independent_of_turn_one_events(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first, second = Path(tmp) / "first", Path(tmp) / "second"
+            demo.build(first)
+            demo.build(second)
+            files = {"app.js", "fixture.js", "index.html", "style.css", "forest-arena.webp"}
+            for directory in (first, second):
+                self.assertEqual({p.name for p in directory.iterdir()}, files)
+            for name in files:
+                self.assertEqual((first / name).read_bytes(), (second / name).read_bytes(), name)
+            script = (first / "fixture.js").read_text()
+            fixture = json.loads(script.removeprefix("const syntheticReplay = ").removesuffix(";\n"))
+            prefix = fixture["log"].split("|turn|1\n")[0] + "|turn|1\n|win|Example One\n"
+            for side in ("p1", "p2"):
+                report = fixture["reports"][side]
+                self.assertEqual(report["turn_count"], 6)
+                joint = report["turns"][0]["mechanics"]["joint_scenarios"]
+                self.assertTrue(joint["available"])
+                self.assertEqual(joint["mode"], "replay-neutral-joint-v1")
+                self.assertTrue(joint["same_response_comparisons"])
+                earlier = demo.analyze({"side": side, "format": "log", "content": prefix}, None, mechanics=True)
+                self.assertEqual(joint, earlier["turns"][0]["mechanics"]["joint_scenarios"])
+                bounds = {}
+                for choice in joint["choices"]:
+                    move = choice["your_actions"][0]
+                    reply = choice["responses"][0]
+                    self.assertEqual(reply["opponent_actions"], joint["choices"][0]["responses"][0]["opponent_actions"])
+                    hp = reply["hp_exchange"]
+                    bounds[move["move"], move["target_slot"]] = (hp["min"], hp["max"])
+                if side == "p1":
+                    self.assertEqual(bounds, {("Fake Out", "p2a"): (21, 37), ("Fake Out", "p2b"): (-64, 3)})
+                else:
+                    self.assertEqual(bounds["Flamethrower", "p1b"], (-37, -21))
+                    self.assertEqual(bounds["Extreme Speed", "p1a"], (-37, -21))
 
     def test_export_refuses_existing_nonempty_directory(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -104,7 +143,7 @@ class PublicDemoTests(unittest.TestCase):
                 with self.subTest(changed=changed[-30:]):
                     web = Path(tmp) / "web"
                     web.mkdir(exist_ok=True)
-                    for name in ("index.html", "demo.log", "app.js", "forest-arena.webp"):
+                    for name in ("index.html", "public-demo.log", "app.js", "forest-arena.webp"):
                         (web / name).write_bytes((demo.WEB / name).read_bytes())
                     (web / "style.css").write_text(changed)
                     with patch.object(demo, "WEB", web), patch.object(demo, "analyze", side_effect=fake_report):

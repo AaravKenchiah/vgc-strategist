@@ -11,7 +11,7 @@ from pathlib import Path
 from src.review_web import WEB, analyze
 
 # Only these files may be published. Do not copy the web directory wholesale.
-OUTPUT_FILES = frozenset({"index.html", "app.js", "style.css", "forest-arena.webp"})
+OUTPUT_FILES = frozenset({"index.html", "app.js", "fixture.js", "style.css", "forest-arena.webp"})
 CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
     "connect-src 'none'; form-action 'none'; base-uri 'none'; "
@@ -27,6 +27,15 @@ NOTICE = (
 # Keep the existing app unchanged: synthetic mode already hides private input
 # controls, and release improvements automatically appear in the next export.
 ADAPTER = """
+// A shorter turn can otherwise clamp scrollY after reading the opening
+// comparison. Keep just enough document height to hold the current view.
+const holdViewport = () => {
+  document.body.style.minHeight = Math.ceil(scrollY + innerHeight) + "px";
+};
+const navigation = document.querySelector(".turn-nav");
+navigation.addEventListener("click", holdViewport, true);
+navigation.addEventListener("keydown", holdViewport, true);
+window.addEventListener("resize", () => { document.body.style.minHeight = ""; });
 const fetch = async (path, options = {}) => {
   const reply = (value, status = 200) => new Response(JSON.stringify(value), {
     status, headers: {"Content-Type": "application/json"}
@@ -63,7 +72,7 @@ def public_html(source: str) -> str:
                   '<meta name="referrer" content="no-referrer">'),
         ("<body>", '<body data-preview="synthetic">'),
         ('href="/style.css"', 'href="style.css"'),
-        ('src="/app.js"', 'src="app.js"'),
+        ('<script src="/app.js" defer></script>', '<script src="fixture.js" defer></script><script src="app.js" defer></script>'),
         ("VGC Strategist | Replay Review", "VGC Strategist | Public Demo"),
         ('<span class="topbar-title" aria-hidden="true">Replay review</span>',
          '<span class="topbar-title" aria-hidden="true">Public demo</span>'),
@@ -88,8 +97,8 @@ def build(output: Path) -> None:
         raise ValueError("Choose a new or empty output directory; existing files will not be overwritten.")
 
     # The fixture is generated exclusively from the repository's synthetic
-    # demo.log, never an environment variable, user-supplied input or dataset.
-    log = (WEB / "demo.log").read_text(encoding="utf-8")
+    # public-demo.log, never an environment variable, user-supplied input or dataset.
+    log = (WEB / "public-demo.log").read_text(encoding="utf-8")
     reports = {}
     for side in ("p1", "p2"):
         report = analyze({"side": side, "format": "log", "content": log}, None, mechanics=True)
@@ -107,7 +116,7 @@ def build(output: Path) -> None:
                          'url("/forest-arena.webp")', 'url("forest-arena.webp")')
     data = json.dumps({"log": log, "reports": reports}, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
     app = (
-        '(() => {\n"use strict";\nconst fixture = ' + data + ";\n"
+        '(() => {\n"use strict";\nconst fixture = syntheticReplay;\n'
         + ADAPTER + "\n"
         + (WEB / "app.js").read_text(encoding="utf-8")
         + "\n})();\n"
@@ -115,6 +124,7 @@ def build(output: Path) -> None:
     # All source and reports have passed the acceptance checks before writing.
     output.mkdir(parents=True, exist_ok=True)
     (output / "index.html").write_text(index, encoding="utf-8")
+    (output / "fixture.js").write_text("const syntheticReplay = " + data + ";\n", encoding="utf-8")
     (output / "app.js").write_text(app, encoding="utf-8")
     (output / "style.css").write_text(style, encoding="utf-8")
     shutil.copyfile(WEB / "forest-arena.webp", output / "forest-arena.webp")
