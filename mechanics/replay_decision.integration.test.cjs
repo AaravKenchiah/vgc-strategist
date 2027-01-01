@@ -1280,3 +1280,47 @@ test("Seed Bomb refuses replacement, unknown stages, build conflicts and unbound
   assert.equal(buildReplayJoint(turn,structuredClone(proof),"p1").available,false);
   assert.equal(buildReplayJoint(turn,proof,"p1",{mixed:true,imported:new Map()}).available,false);
 });
+
+test("second Aura Sphere requires a surviving Seed Bomb hit on the other pair",t=>{
+  const stage=require("./stage_special_damage.cjs");
+  const lookup=t.mock.method(stage,"lookupStageSpecialDamage");
+  const replay=specialOpening("Aura Sphere");
+  const {start}=replay.turns[0];
+  replay.sheets.p1[0].moves=["Aura Sphere"];
+  replay.sheets.p1[1]={species:"Leafeon",moves:["Seed Bomb"]};
+  start.p1b.species="Leafeon";
+  start.p2a.hp_fraction=0.01; // Every Seed Bomb here is a KO.
+  start.p2b.hp_fraction=0.2; // Some rolls KO, others leave a living target.
+  const result=analyze(replay)[0].joint_scenarios;
+  assert.ok(result.available,result.reason);
+  const {Pokemon,Move,Field,calculate}=require("@smogon/calc");
+  const {gen}=require("./review_catalog.cjs");
+  const mon=(name,boosts)=>new Pokemon(gen,name,{level:50,nature:"Serious",ability:"No Ability",boosts});
+  const rolls=(move,user,target)=>[...new Set([false,true].flatMap(isCrit=>
+    calculate(gen,user,target,new Move(gen,move,{isCrit}),new Field({gameType:"Doubles"})).damage))].sort((a,b)=>a-b);
+  const seed=rolls("Seed Bomb",mon("Leafeon"),mon("Incineroar"));
+  const aura=rolls("Aura Sphere",mon("Lucario",{spa:-2}),mon("Tyranitar",{spd:2}));
+  const hp=result.roster.find(r=>r.id==="p2b").hp;
+  const surviving=seed.filter(d=>d<hp);
+  assert.ok(surviving.length&&surviving.length<seed.length);
+  const distinct=result.choices.find(c=>c.your_actions[0].target_slot==="p2a"&&c.your_actions[1].target_slot==="p2b");
+  assert.equal(lookup.mock.callCount(),distinct.responses.length*surviving.length);
+  for(const call of lookup.mock.calls){
+    assert.deepEqual(call.arguments.slice(1,3),[-2,2]);
+    assert.equal(call.arguments[3].defender.slot,"p2a");
+    assert.deepEqual(call.result.rolls,aura);
+  }
+  lookup.mock.mockImplementation(()=>({available:true,rolls:[9999]}));
+  for(const change of [
+    r=>r.turns[0].start.p2b.hp_fraction=0.01,
+    r=>r.sheets.p1[0].moves=["Dragon Pulse"],
+    r=>r.sheets.p1[1].moves=["Dragon Claw"],
+  ]){
+    const other=structuredClone(replay);
+    change(other);
+    assert.ok(analyze(other)[0].joint_scenarios.available);
+  }
+  const refused=analyze(replay)[0].joint_scenarios;
+  assert.equal(refused.reason,"Opening Aura Sphere rolls could not be verified.");
+  assert.deepEqual(refused.choices,[]);
+});

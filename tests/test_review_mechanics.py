@@ -27,6 +27,35 @@ class MechanicsTests(unittest.TestCase):
         return prefix.replace("|start\n", "\n".join(packed) + "\n|start\n") + "|turn|1\n"
 
     @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
+    def test_aura_sphere_after_distinct_seed_bomb(self):
+        prefix = LOG.split("|turn|1\n")[0].replace("Incineroar", "Lucario").replace("Rillaboom", "Leafeon")
+        # Clip the later Flamethrower branches to keep all target pairs within budget.
+        prefix = prefix.replace("Arcanine", "Tyranitar").replace("Milotic", "Incineroar").replace("100/100", "1/100", 2)
+        prefix = self.packed_opening(prefix, ["aurasphere", "seedbomb"], ["Flamethrower", "Flamethrower"]).removesuffix("|turn|1\n")
+        prefix += "|-unboost|p1a: Lucario|spa|2\n|-boost|p2a: Tyranitar|spd|2\n"
+
+        def opening(extra="", suffix="|win|Example One\n"):
+            payload = {"format": "log", "content": prefix + extra + "|turn|1\n" + suffix, "side": "p1"}
+            return analyze(payload, None, mechanics=True)["turns"][0]["mechanics"]["joint_scenarios"]
+
+        joint = opening()
+        self.assertTrue(joint["available"], joint.get("reason"))
+        self.assertEqual(joint, opening(suffix="|move|p1b: Leafeon|Seed Bomb|p2a: Tyranitar\n|turn|2\n|win|Example Two\n"))
+        pair = next(c for c in joint["choices"] if [(a["move"], a["target_slot"]) for a in c["your_actions"]]
+                    == [("Aura Sphere", "p2a"), ("Seed Bomb", "p2b")])
+        self.assertTrue(pair["responses"])
+        for response in pair["responses"]:
+            self.assertEqual(response["feasible_move_orders"], [["p1b", "p1a", "p2a", "p2b"]])
+            hit = next(a for a in response["resolved_attacks"] if a["slot"] == "p1a")
+            self.assertEqual(hit["damage_outcomes"], [52, 60, 64, 304, 312, 316, 324, 328, 336, 340, 348, 352, 360, 364])
+        for event in ("|-item|p1b: Leafeon|Life Orb", "|-ability|p2b: Incineroar|Sap Sipper",
+                      "|-fieldstart|move: Gravity"):
+            self.assertFalse(opening(extra=event + "\n")["available"], event)
+        from src.replay_parser import ParseError
+        with self.assertRaisesRegex(ParseError, "ambiguous opening"):
+            opening(extra="|switch|p2b: New|Incineroar, L50|100/100\n")
+
+    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
     def test_aura_sphere_after_protect(self):
         expected = {
             "p2a": [16, 18, 19, 93, 94, 96, 97, 99, 100, 102, 103, 105, 106, 108, 109],

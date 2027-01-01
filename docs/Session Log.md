@@ -1167,3 +1167,13 @@ one lookup against Arcanine (−2 SpA, +2 SpD) after Protect failed and
 two against Clefable (−2 SpA, 0 SpD), both immune. Changing the current
 and future events preserved those lookups and the comparison. Tied orders
 where another attack intervenes remain excluded. See [[Stage Special Damage]].
+
+## Second Aura Sphere after Seed Bomb
+
+The synthetic replay with Leafeon and Lucario produced identical verified
+lookups for both suffixes. Across the supplied responses, 60 targeted
+Tyranitar at −2 SpA and +2 SpD and 68 targeted Incineroar at −2 and 0.
+The fixture uses low starting HP on both allies to bound later damage
+branches. A separate mixed-KO fixture verified only the 24 surviving
+distinct-target branches. No change to Dragon Pulse or later positions.
+See [[Stage Special Damage]].

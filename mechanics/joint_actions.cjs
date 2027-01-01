@@ -336,7 +336,14 @@ function profile(own,opp,scenario,budget){
         // bound is conservative; the damage-outcome evidence remains unchanged.
         let rolls=helped?a.helpedRolls:a.rolls;
         const afterProtect=index===1&&openingProtector!==null&&openingProtector!==a.actor;
-        if(scenario.opening&&!swaps.length&&(index===0||afterProtect)&&!helped&&a.priority===0&&
+        // Only one transition precedes this state. A strict HP decrease
+        // proves the pinned direct Seed Bomb actually hit on this branch.
+        // Its only effect here is damage to the fourth, still living occupant.
+        const prior=order[0];
+        const afterSeed=index===1&&a.move==="Aura Sphere"&&prior.move==="Seed Bomb"&&
+          prior.kind==="attack"&&prior.priority===0&&s.hp[prior.target]>0&&s.hp[prior.target]<hp0[prior.target]&&
+          new Set([prior.actor,prior.target,a.actor,a.target]).size===4;
+        if(scenario.opening&&!swaps.length&&(index===0||afterProtect||afterSeed)&&!helped&&a.priority===0&&
           (a.move==="Aura Sphere"||a.move==="Dragon Pulse")){
           const verified=require("./neutral_opening.cjs").firstSpecialRolls(scenario.opening,actors,a);
           if(verified!==undefined){
