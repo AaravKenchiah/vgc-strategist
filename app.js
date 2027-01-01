@@ -79,20 +79,25 @@ async function submitReplay(input) {
     if(data.mechanics?.team_matched)$("team-badge").textContent="Roster matched";
     else if(input.demo&&$("team-text").value?.trim())$("team-badge").textContent="Team not used in example";
   } catch (e) {
-    report = null; current = null; $("results").hidden = true; syncWorkspaceNav();
-    resetRosterBadge();
-    setStatus(e instanceof Error ? e.message : "Review unavailable.",true);
+    rejectReplay(e instanceof Error ? e.message : "Review unavailable.");
   } finally {
     loading(false);
     if(!report&&setupHadFocus&&setupFocus.isConnected!==false&&document.activeElement===document.body)setupFocus.focus();
   }
+}
+function rejectReplay(message){
+  closeSpeciesStats();
+  stopPlayback();
+  report = null; current = null; $("results").hidden = true; syncWorkspaceNav();
+  resetRosterBadge();
+  setStatus(message,true);
 }
 $("upload").addEventListener("submit",async e => {
   e.preventDefault();
   if(syntheticPreview)return;
   const file = $("file").files[0];
   if (!file) {setStatus("Choose a completed replay file first.",true);return;}
-  if (file.size > 8 * 1024 * 1024) {setStatus("Replay file exceeds the 8 MiB limit.",true);return;}
+  if (file.size > 8 * 1024 * 1024) {rejectReplay("Replay file exceeds the 8 MiB limit.");return;}
   const ext = file.name.toLowerCase().split(".").pop();
   const format = ext === "json" ? "json" : ["html","htm"].includes(ext) ? "html" : "log";
   try { await submitReplay({format,content:await file.text(),demo:false}); }
@@ -141,12 +146,16 @@ function clearPlaybackEffects(){
     activePlaybackEffect=null;
   }
 }
+const reducedMotion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
 function syncIdleMotion(){
-  $("boards").classList.toggle("idle-loop",idleMotion);
-  $("boards").classList.toggle("motion-paused",!idleMotion);
-  $("idle-motion").setAttribute("aria-pressed",String(idleMotion));
-  $("idle-motion").textContent=idleMotion?"Idle on":"Idle off";
+  const enabled=idleMotion&&!reducedMotion?.matches;
+  $("boards").classList.toggle("idle-loop",enabled);
+  $("boards").classList.toggle("motion-paused",!enabled);
+  $("idle-motion").disabled=!!reducedMotion?.matches;
+  $("idle-motion").setAttribute("aria-pressed",String(enabled));
+  $("idle-motion").textContent=enabled?"Idle on":"Idle off";
 }
+reducedMotion?.addEventListener?.("change",syncIdleMotion);
 $("idle-motion").addEventListener("click",()=>{idleMotion=!idleMotion;syncIdleMotion();});
 syncIdleMotion();
 // Type colors are illustrative visual cues for the catalog's nominal move
@@ -624,7 +633,7 @@ function matchesRecordedPair(profile,t,roster,own){
 // the pinned catalog; a new verified move must update this contract too.
 const intervalComparisonContract=(()=>{
 const directNames=new Set(["Aerial Ace","Aqua Jet","Aura Sphere","Bullet Punch","Dark Pulse","Dragon Claw","Dragon Pulse","Earth Power","Energy Ball","Extreme Speed","Fake Out","Feint","Fire Punch","Flamethrower","Flash Cannon","Focus Blast","Grassy Glide","High Horsepower","Hurricane","Hydro Pump","Ice Beam","Ice Punch","Ice Shard","Iron Head","Kowtow Cleave","Liquidation","Mach Punch","Moonblast","Play Rough","Poison Jab","Power Gem","Psychic","Quick Attack","Sacred Sword","Scald","Shadow Ball","Shadow Sneak","Sludge Bomb","Smart Strike","Stone Edge","Thunder","Thunder Punch","Thunderbolt","Vacuum Wave"]);
-const neutralNames=new Set(["Body Press","Foul Play","Psyshock","Weather Ball","Freeze-Dry","Rock Tomb","Mud Shot"]);
+const neutralNames=new Set(["Body Press","Foul Play","Psyshock","Weather Ball","Freeze-Dry","Seed Bomb","Rock Tomb","Mud Shot"]);
 const spreadNames=new Set(["Air Cutter","Blizzard","Dazzling Gleam","Electroweb","Heat Wave","Hyper Voice","Icy Wind","Muddy Water","Rock Slide"]);
 const MAX=Object.freeze({choices:16,profiles:64,hp:6000,ko:6});
 const object=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
