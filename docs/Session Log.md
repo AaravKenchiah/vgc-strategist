@@ -1238,3 +1238,13 @@ fixture byte for byte. Chromium reproduced a lingering 1,382 px body minimum
 after returning to the top on desktop. The adapter now releases that space
 on upward scroll. Root and subpath checks selected all six turns for both
 sides at 1440×900 and 390×844 with at most one pixel of vertical movement.
+
+## Decision audit — isolated target changes
+
+Added closed Aura Sphere and Dragon Pulse labels and counted direct target
+changes under the same response once per physical turn. [[Decision Coverage Audit]]
+records the separate public example views and refusal buckets. All seven
+compared views of turns matched raw prefixes. The three historical checkpoints
+were absent, so historical coverage was not remeasured. Next, distinguish
+missing supported actions from enumeration limits before choosing a mechanics
+extension. No mechanics or historical selection changes.

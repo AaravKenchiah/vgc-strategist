@@ -697,3 +697,44 @@ opposing targets now produce paired choices. The closed label `seed_bomb`
 tracks conditional, withheld and included turns. A pre-turn ability reveal
 instead produces `seed_bomb_opening_unverified` and no included Seed Bomb.
 The raw-prefix joint check matches. No historical checkpoint was rerun.
+
+## Which comparisons isolate a target change?
+
+`joint_same_response_retarget_turns` counts an integrated physical turn
+once if a validated comparison changes only the opposing target slot of one
+own direct attack. The actor, move, other action fields, partner action (if
+present) and hypothetical opposing response must match. Multiple responses
+or qualifying attacks still count once. `tracked_retarget_turns:<label>`
+counts once per tracked attack per turn. Untracked direct attacks contribute
+only to the overall count. The existing comparison validator runs first.
+
+`aura_sphere` and `dragon_pulse` now participate in all tracked counters.
+A conditional candidate may be absent from joint profiles. A joint profile
+may contain the move only on the opposing side or with no isolated target
+choice. Investigate those gaps separately from blocked or unsupported
+evidence. These overlapping counts cannot be subtracted to assign causes.
+The public profiles do not certify execution order or stage-table usage.
+
+### Synthetic acceptance example
+
+Run from the repository root with the pinned calculator installed.
+
+```sh
+VGC_TEST_MECHANICS=1 python -m unittest discover -s tests -p test_audit_replay_decisions.py
+```
+
+The [[Public Demo]] uses one six-turn replay. Each perspective has its own
+counter and raw-prefix checks. Never pool the two views as twelve turns.
+
+| View | Integrated turns | Same-response turns | Comparison rows | Isolated target-change turns |
+| --- | ---: | ---: | ---: | ---: |
+| P1 | 6 | 3 | 11 | 3 |
+| P2 | 6 | 4 | 33 | 1 |
+
+Both views have one refusal for an actor without a supported action. P1
+also has two turns with too few own choices. P2 has one scenario-budget
+refusal. These are distinct candidates for follow-up on action evidence
+and profile enumeration. Separate synthetic openings after two Protects
+exercise each Special move with one qualifying turn each. None of these
+counts measures accuracy, strategic value or historical prevalence.
+The historical command retains P1 only and the original exclusive cutoff.

@@ -1,5 +1,6 @@
 """Synthetic coverage and raw-log prefix tests; no private data required."""
 from collections import Counter
+from pathlib import Path
 from datetime import datetime,timezone
 import hashlib
 import os
@@ -136,6 +137,36 @@ class DecisionAuditTests(unittest.TestCase):
         self.assertEqual(counts["joint_dynamic_order_turns"],1)
         self.assertEqual(counts["conditional_support:Tailwind"],1)
         self.assertNotIn("private marker",str(counts))
+
+    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires pinned calculator")
+    def test_public_example_counts_each_perspective_separately(self):
+        log=(Path(__file__).resolve().parents[1]/"web/public-demo.log").read_text()
+        for side, turns, rows, retarget in (("p1",3,11,3),("p2",4,33,1)):
+            counts=Counter()
+            audit_one(log,counts,perspective=side)
+            self.assertEqual(counts["reviewed_turns"],6)
+            self.assertEqual(counts["integrated_turns"],6)
+            self.assertEqual(counts["joint_same_response_comparison_turns"],turns)
+            self.assertEqual(counts["joint_same_response_comparison_rows"],rows)
+            self.assertEqual(counts["joint_same_response_retarget_turns"],retarget)
+            self.assertEqual(counts["tracked_retarget_turns:fake_out"],int(side=="p1"))
+            self.assertEqual(counts["joint_unavailable:actor_has_no_supported_action"],1)
+            self.assertEqual(counts["prefix_checks_joint_available"],turns)
+            self.assertEqual(counts["prefix_checks_matched"],counts["prefix_checks_attempted"])
+            self.assertNotIn("Example One",str(counts))
+
+    def test_special_withholding_uses_only_exact_aliases(self):
+        actor={"actions":[{"kind":"attack","move":m,"status":"blocked"}
+                          for m in ("Aura Sphere","aurasphere","dragonpulse","Dragon Pulse private")],
+               "unsupported_moves":[{"move":"dragonpulse"},{"move":"Aura-Sphere"}],"reserve_evidence":[]}
+        counts=Counter()
+        count_turn({"action_evidence":{"available":True,"mode":"preturn-conditional-evidence","actors":[actor]},
+                    "joint_scenarios":{"available":False,"mode":"replay-neutral-joint-v1"}},counts)
+        self.assertEqual(counts["tracked_blocked_turns:aura_sphere"],1)
+        self.assertEqual(counts["tracked_withheld_turns:dragon_pulse"],1)
+        self.assertEqual(counts["tracked_unsupported_turns:dragon_pulse"],1)
+        self.assertEqual(counts["tracked_unsupported_turns:aura_sphere"],0)
+        self.assertNotIn("private",str(counts))
 
     def test_tracked_capability_turns_are_distinct_closed_counts(self):
         weather={"kind":"attack","move":"Weather Ball","status":"conditional","source":"team sheet"}
@@ -339,6 +370,22 @@ class DecisionAuditTests(unittest.TestCase):
         self.assertEqual(counts["joint_same_response_comparison_rows"],1)
         self.assertEqual(counts["joint_same_response_hp_exchange:strict_separation"],1)
         self.assertEqual(counts["joint_same_response_ko_exchange:overlap_or_touch"],1)
+        self.assertNotIn("PRIVATE",str(counts))
+        self.assertEqual(counts["joint_same_response_retarget_turns"],0)
+        changed=deepcopy(row)
+        left,right=changed["joint_scenarios"]["choices"]
+        for choice in (left,right):
+            choice["responses"][0]["opponent_actions"].append(action("p2b","Protect"))
+        right["your_actions"]=[action("p1a","Dragon Claw","p2b")]
+        left["your_actions"].append(action("p1b","Protect"))
+        right["your_actions"].append(action("p1b","Dragon Claw","p2a"))
+        counts=Counter()
+        count_turn(changed,counts)
+        self.assertEqual(counts["joint_same_response_retarget_turns"],0)
+        right["your_actions"][1]=action("p1b","Protect")
+        count_turn(changed,counts)
+        self.assertEqual(counts["joint_same_response_retarget_turns"],1)
+        self.assertNotIn("Dragon Claw",str(counts))
         self.assertNotIn("PRIVATE",str(counts))
         non_catalog=deepcopy(row)
         for c in non_catalog["joint_scenarios"]["choices"]:
