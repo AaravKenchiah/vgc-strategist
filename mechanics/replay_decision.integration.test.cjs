@@ -1350,23 +1350,25 @@ test(`second ${move} requires a surviving Seed Bomb hit on the other pair`,t=>{
   assert.deepEqual(refused.choices,[]);
 });
 
-test("third Aura Sphere verifies all four Protect outcomes only for the untouched pair",t=>{
+for(const [move,branches,immuneTarget] of [["Aura Sphere",4,"Chandelure"],["Dragon Pulse",1,"Clefable"]])
+test(`third ${move} verifies eligible Protect outcomes only for the untouched pair`,t=>{
   const stage=require("./stage_special_damage.cjs");
   const lookup=t.mock.method(stage,"lookupStageSpecialDamage");
-  const replay=specialOpening("Aura Sphere");
-  replay.sheets.p1[0].moves=["Aura Sphere"];
+  const replay=specialOpening(move);
+  replay.sheets.p1[0].moves=[move];
   replay.sheets.p1[1].moves=replay.sheets.p2[1].moves=["Protect"];
   const joint=r=>analyze(r)[0].joint_scenarios;
   const result=joint(replay);
   assert.ok(result.available,result.reason);
   const choice=result.choices.find(c=>c.your_actions[0].target_slot==="p2a");
-  assert.equal(lookup.mock.callCount(),4*choice.responses.length);
+  assert.equal(lookup.mock.callCount(),branches*choice.responses.length);
   const {gen}=require("./review_catalog.cjs");
   const {Pokemon,Move,Field,calculate}=require("@smogon/calc");
   const mon=(name,boosts)=>new Pokemon(gen,name,{level:50,nature:"Serious",ability:"No Ability",boosts});
   const rolls=[false,true].flatMap(isCrit=>calculate(gen,mon("Lucario",{spa:-2}),mon("Tyranitar",{spd:2}),
-    new Move(gen,"Aura Sphere",{isCrit}),new Field({gameType:"Doubles"})).damage);
+    new Move(gen,move,{isCrit}),new Field({gameType:"Doubles"})).damage);
   for(const c of lookup.mock.calls){
+    assert.equal(c.arguments[3].move,move);
     assert.deepEqual(c.arguments.slice(1,3),[-2,2]);
     assert.equal(c.arguments[3].defender.slot,"p2a");
     assert.deepEqual(c.result.rolls,[...new Set(rolls)].sort((a,b)=>a-b));
@@ -1381,12 +1383,13 @@ test("third Aura Sphere verifies all four Protect outcomes only for the untouche
     return other;
   };
   const count=lookup.mock.callCount();
-  const immune=joint(changeSpecies("p2a","Chandelure"));
+  const immune=joint(changeSpecies("p2a",immuneTarget));
   assert.ok(immune.available,immune.reason);
   assert.ok(lookup.mock.callCount()>count);
   for(const c of lookup.mock.calls.slice(count))assert.deepEqual(c.result.rolls,[0]);
   for(const change of [
-    r=>r.sheets.p1[0].moves=["Dragon Pulse"],
+    r=>r.sheets.p1[0].moves=["Flash Cannon"],
+    r=>delete r.turns[0].start.p2a.boosts.spd,
     r=>r.turns[0].start.p1b.status="par",
     r=>r.turns[0].start.p2a.observed.entry_turn=0,
     r=>r.sheets.p2[0].species="Tyranitar-Mega",
@@ -1406,5 +1409,29 @@ test("third Aura Sphere verifies all four Protect outcomes only for the untouche
     assert.equal(refused.available,false);
     assert.deepEqual(refused.choices,[]);
     assert.match(refused.reason,other===replay?/rolls could not be verified/:/ambiguous order/);
+  }
+});
+
+test("third Dragon Pulse requires both guard bits, independently of Aura Sphere",t=>{
+  const opening=require("./neutral_opening.cjs"),bind=opening.bindOpening;
+  const lookup=t.mock.method(require("./stage_special_damage.cjs"),"lookupStageSpecialDamage");
+  const replay=specialOpening("Dragon Pulse");
+  replay.sheets.p1[0].moves=["Dragon Pulse","Aura Sphere"];
+  replay.sheets.p1[1].moves=replay.sheets.p2[1].moves=["Protect"];
+  let guards;
+  t.mock.method(opening,"bindOpening",(input,...rest)=>{
+    for(const choice of [...input.own_choices,...input.opponent_choices])
+      for(const a of choice.actions)if(a.kind==="protect")a.success_outcomes=[guards[a.slot]];
+    return bind(input,...rest);
+  });
+  for(const p1b of [true,false])for(const p2b of [true,false]){
+    guards={p1b,p2b};
+    const before=lookup.mock.callCount();
+    const result=analyze(replay)[0].joint_scenarios;
+    assert.ok(result.available,result.reason);
+    const calls=lookup.mock.calls.slice(before);
+    const tables=new Set(calls.map(c=>c.arguments[0]));
+    assert.deepEqual([...tables].map(table=>table.move).sort(),
+      p1b&&p2b?["Aura Sphere","Dragon Pulse"]:["Aura Sphere"]);
   }
 });

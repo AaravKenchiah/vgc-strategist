@@ -173,7 +173,8 @@ move, occupants and agreement with independently calculated damage.
 Both moves qualify second after a single executed Protect or a nonlethal
 Seed Bomb hit between the other two occupants.
 Aura Sphere qualifies third only after both other occupants execute
-Protect in an unambiguous order. Other later actions and mixed builds retain the prior replay path.
+Protect in an unambiguous order. Dragon Pulse additionally requires both
+Protects to succeed. Other later actions and mixed builds retain the prior replay path.
 Snarl remains unsupported. Historical coverage was not remeasured.
 See [[Stage Special Damage]].
 
