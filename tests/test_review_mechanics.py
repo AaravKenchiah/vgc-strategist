@@ -28,10 +28,17 @@ class MechanicsTests(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
     def test_aura_sphere_after_distinct_seed_bomb(self):
+        self.check_after_seed("Aura Sphere", [52, 60, 64, 304, 312, 316, 324, 328, 336, 340, 348, 352, 360, 364])
+
+    @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires optional Node calculator")
+    def test_dragon_pulse_after_distinct_seed_bomb(self):
+        self.check_after_seed("Dragon Pulse", [10, 11, 12, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66])
+
+    def check_after_seed(self, move, expected):
         prefix = LOG.split("|turn|1\n")[0].replace("Incineroar", "Lucario").replace("Rillaboom", "Leafeon")
         # Clip the later Flamethrower branches to keep all target pairs within budget.
         prefix = prefix.replace("Arcanine", "Tyranitar").replace("Milotic", "Incineroar").replace("100/100", "1/100", 2)
-        prefix = self.packed_opening(prefix, ["aurasphere", "seedbomb"], ["Flamethrower", "Flamethrower"]).removesuffix("|turn|1\n")
+        prefix = self.packed_opening(prefix, [move.lower().replace(" ", ""), "seedbomb"], ["Flamethrower", "Flamethrower"]).removesuffix("|turn|1\n")
         prefix += "|-unboost|p1a: Lucario|spa|2\n|-boost|p2a: Tyranitar|spd|2\n"
 
         def opening(extra="", suffix="|win|Example One\n"):
@@ -42,12 +49,12 @@ class MechanicsTests(unittest.TestCase):
         self.assertTrue(joint["available"], joint.get("reason"))
         self.assertEqual(joint, opening(suffix="|move|p1b: Leafeon|Seed Bomb|p2a: Tyranitar\n|turn|2\n|win|Example Two\n"))
         pair = next(c for c in joint["choices"] if [(a["move"], a["target_slot"]) for a in c["your_actions"]]
-                    == [("Aura Sphere", "p2a"), ("Seed Bomb", "p2b")])
+                    == [(move, "p2a"), ("Seed Bomb", "p2b")])
         self.assertTrue(pair["responses"])
         for response in pair["responses"]:
             self.assertEqual(response["feasible_move_orders"], [["p1b", "p1a", "p2a", "p2b"]])
             hit = next(a for a in response["resolved_attacks"] if a["slot"] == "p1a")
-            self.assertEqual(hit["damage_outcomes"], [52, 60, 64, 304, 312, 316, 324, 328, 336, 340, 348, 352, 360, 364])
+            self.assertEqual(hit["damage_outcomes"], expected)
         for event in ("|-item|p1b: Leafeon|Life Orb", "|-ability|p2b: Incineroar|Sap Sipper",
                       "|-fieldstart|move: Gravity"):
             self.assertFalse(opening(extra=event + "\n")["available"], event)
