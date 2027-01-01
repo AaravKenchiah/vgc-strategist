@@ -27,6 +27,19 @@ NOTICE = (
 # Keep the existing app unchanged: synthetic mode already hides private input
 # controls, and release improvements automatically appear in the next export.
 ADAPTER = """
+// A shorter turn can otherwise clamp scrollY after reading the opening
+// comparison. Keep just enough document height to hold the current view.
+const holdViewport = () => {
+  document.body.style.minHeight = scrollY > 0 ? Math.ceil(scrollY + innerHeight) + "px" : "";
+};
+const navigation = document.querySelector(".turn-nav");
+navigation.addEventListener("click", holdViewport, true);
+navigation.addEventListener("keydown", holdViewport, true);
+window.addEventListener("resize", () => { document.body.style.minHeight = ""; });
+// Release the temporary space as the reader scrolls back up.
+window.addEventListener("scroll", () => {
+  if (Math.ceil(scrollY + innerHeight) < parseFloat(document.body.style.minHeight)) holdViewport();
+}, {passive: true});
 const fetch = async (path, options = {}) => {
   const reply = (value, status = 200) => new Response(JSON.stringify(value), {
     status, headers: {"Content-Type": "application/json"}
@@ -88,8 +101,8 @@ def build(output: Path) -> None:
         raise ValueError("Choose a new or empty output directory; existing files will not be overwritten.")
 
     # The fixture is generated exclusively from the repository's synthetic
-    # demo.log, never an environment variable, user-supplied input or dataset.
-    log = (WEB / "demo.log").read_text(encoding="utf-8")
+    # public-demo.log, never an environment variable, user-supplied input or dataset.
+    log = (WEB / "public-demo.log").read_text(encoding="utf-8")
     reports = {}
     for side in ("p1", "p2"):
         report = analyze({"side": side, "format": "log", "content": log}, None, mechanics=True)
