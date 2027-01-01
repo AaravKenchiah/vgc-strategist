@@ -170,9 +170,8 @@ Keyboard focus now follows automatic turn changes when the selected timeline but
 **Stage-indexed special damage** — A first scheduled Aura Sphere or Dragon Pulse on a
 verified neutral opening uses a branded stage row after checking the
 move, occupants and agreement with independently calculated damage.
-Both moves also qualify second after a single executed Protect.
-Aura Sphere also qualifies when one of the other two occupants hits the other with Seed Bomb
-without a KO.
+Both moves qualify second after a single executed Protect or a nonlethal
+Seed Bomb hit between the other two occupants.
 Other later actions and mixed builds retain the prior replay path.
 Snarl remains unsupported. Historical coverage was not remeasured.
 See [[Stage Special Damage]].

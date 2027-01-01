@@ -1177,3 +1177,12 @@ The fixture uses low starting HP on both allies to bound later damage
 branches. A separate mixed-KO fixture verified only the 24 surviving
 distinct-target branches. No change to Dragon Pulse or later positions.
 See [[Stage Special Damage]].
+
+## Second Dragon Pulse after Seed Bomb
+
+The existing four-occupant check now permits Dragon Pulse under the same
+conditions as Aura Sphere. In the mixed-KO fixture, only 24 surviving
+branches used the table. Clefable remained immune. Both synthetic replay
+suffixes produced 60 Tyranitar lookups at −2 SpA and +2 SpD and 68
+Incineroar lookups at −2 and 0. Item, ability and Gravity controls produced
+none. See [[Stage Special Damage]].

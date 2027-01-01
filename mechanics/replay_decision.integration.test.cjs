@@ -1281,12 +1281,13 @@ test("Seed Bomb refuses replacement, unknown stages, build conflicts and unbound
   assert.equal(buildReplayJoint(turn,proof,"p1",{mixed:true,imported:new Map()}).available,false);
 });
 
-test("second Aura Sphere requires a surviving Seed Bomb hit on the other pair",t=>{
+for(const move of ["Aura Sphere","Dragon Pulse"])
+test(`second ${move} requires a surviving Seed Bomb hit on the other pair`,t=>{
   const stage=require("./stage_special_damage.cjs");
   const lookup=t.mock.method(stage,"lookupStageSpecialDamage");
-  const replay=specialOpening("Aura Sphere");
+  const replay=specialOpening(move);
   const {start}=replay.turns[0];
-  replay.sheets.p1[0].moves=["Aura Sphere"];
+  replay.sheets.p1[0].moves=[move];
   replay.sheets.p1[1]={species:"Leafeon",moves:["Seed Bomb"]};
   start.p1b.species="Leafeon";
   start.p2a.hp_fraction=0.01; // Every Seed Bomb here is a KO.
@@ -1299,7 +1300,7 @@ test("second Aura Sphere requires a surviving Seed Bomb hit on the other pair",t
   const rolls=(move,user,target)=>[...new Set([false,true].flatMap(isCrit=>
     calculate(gen,user,target,new Move(gen,move,{isCrit}),new Field({gameType:"Doubles"})).damage))].sort((a,b)=>a-b);
   const seed=rolls("Seed Bomb",mon("Leafeon"),mon("Incineroar"));
-  const aura=rolls("Aura Sphere",mon("Lucario",{spa:-2}),mon("Tyranitar",{spd:2}));
+  const expected=rolls(move,mon("Lucario",{spa:-2}),mon("Tyranitar",{spd:2}));
   const hp=result.roster.find(r=>r.id==="p2b").hp;
   const surviving=seed.filter(d=>d<hp);
   assert.ok(surviving.length&&surviving.length<seed.length);
@@ -1308,19 +1309,43 @@ test("second Aura Sphere requires a surviving Seed Bomb hit on the other pair",t
   for(const call of lookup.mock.calls){
     assert.deepEqual(call.arguments.slice(1,3),[-2,2]);
     assert.equal(call.arguments[3].defender.slot,"p2a");
-    assert.deepEqual(call.result.rolls,aura);
+    assert.equal(call.arguments[3].move,move);
+    assert.deepEqual(call.result.rolls,expected);
+  }
+  if(move==="Dragon Pulse"){
+    const fairy=structuredClone(replay);
+    fairy.turns[0].start.p2a.species=fairy.sheets.p2[0].species="Clefable";
+    const before=lookup.mock.callCount();
+    assert.ok(analyze(fairy)[0].joint_scenarios.available);
+    const immune=lookup.mock.calls.slice(before);
+    assert.ok(immune.length);
+    for(const c of immune){
+      assert.equal(c.arguments[3].defender.species,"Clefable");
+      assert.deepEqual(c.result.rolls,[0]);
+    }
   }
   lookup.mock.mockImplementation(()=>({available:true,rolls:[9999]}));
   for(const change of [
     r=>r.turns[0].start.p2b.hp_fraction=0.01,
-    r=>r.sheets.p1[0].moves=["Dragon Pulse"],
+    r=>r.sheets.p1[0].moves=["Flash Cannon"],
     r=>r.sheets.p1[1].moves=["Dragon Claw"],
   ]){
     const other=structuredClone(replay);
     change(other);
     assert.ok(analyze(other)[0].joint_scenarios.available);
   }
+  for(const change of [
+    r=>delete r.turns[0].start.p1a.boosts.spa,
+    r=>r.turns[0].start.p2a.observed.entry_turn=0,
+    r=>r.turns[0].start_context.weather="RainDance",
+  ]){
+    const other=structuredClone(replay);
+    change(other);
+    const before=lookup.mock.callCount();
+    assert.equal(analyze(other)[0].joint_scenarios.available,false);
+    assert.equal(lookup.mock.callCount(),before);
+  }
   const refused=analyze(replay)[0].joint_scenarios;
-  assert.equal(refused.reason,"Opening Aura Sphere rolls could not be verified.");
+  assert.equal(refused.reason,`Opening ${move} rolls could not be verified.`);
   assert.deepEqual(refused.choices,[]);
 });

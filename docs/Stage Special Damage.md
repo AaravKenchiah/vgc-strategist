@@ -88,7 +88,7 @@ or field. A successful guard blocks damage to its user before lookup.
 Failure exposes the user and either outcome leaves its partner exposed.
 The execution marker belongs to one order.
 
-Aura Sphere alone can also use position two after a sole neutral Seed Bomb
+Both moves can also use position two after a sole neutral Seed Bomb
 between the other two occupants. The existing opening checks pin the
 80 BP noncontact Grass bullet without secondary effects. With a single
 prior transition, lower but positive HP on that target proves a hit and
