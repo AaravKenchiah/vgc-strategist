@@ -1186,3 +1186,11 @@ branches used the table. Clefable remained immune. Both synthetic replay
 suffixes produced 60 Tyranitar lookups at −2 SpA and +2 SpD and 68
 Incineroar lookups at −2 and 0. Item, ability and Gravity controls produced
 none. See [[Stage Special Damage]].
+
+## Idle control under reduced motion
+
+Chromium at 1440×900 and 390×844 showed “Idle on” while reduced motion
+suppressed battlefield animations. The toggle now reports the effective
+state and preserves the user's choice. The browser smoke changes the
+preference during keyboard playback and checks the control, animation
+count and pause behavior. See [[UI Design]].
