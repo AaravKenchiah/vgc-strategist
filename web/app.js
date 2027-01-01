@@ -873,7 +873,9 @@ function jointCoachExample(joint,own,t){
         {label:second.own.labels.join(" + ")+(anchored?" (included alternative)":""),text:metrics(right)}],
       scope:(anchored?"Two recorded moves and explicit target slots match one included pre-turn pair on unchanged slot identities. Both envelopes are hypothetical, not the actual replay outcome. ":"")+
         "One included opposing response, under "+assumptions+". "+(anchored?"Alternative":"Pairs")+" selected in report order, preferring a one-slot change, not by outcomes. Net = opposing loss minus your loss. Envelopes are not probabilities, a ranking, or a prediction of the opponent's choice."+separationScope(first,second,left,right)+paralysisScope([...first.own.actions,...second.own.actions,...opponent.actions])+tailwindScope([...first.own.actions,...second.own.actions,...opponent.actions]),
-      question:"What changes when comparing these two pairs against the same opposing response? Consider other included responses and unresolved legal choices before judging the turn.",target:"joint-panel"};
+      question:anchored?"How do the HP and KO ranges change if the opponent responds the same way?":
+        "Neither pair is confirmed as your recorded play. How do their HP and KO ranges differ?",
+      target:"joint-panel"};
   }
   const first=choices[0];if(!first)return null;
   const hp=first.choice.across_supplied_responses?.hp_exchange,ko=first.choice.across_supplied_responses?.ko_exchange;

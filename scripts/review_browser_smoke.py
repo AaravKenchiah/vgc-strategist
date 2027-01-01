@@ -470,9 +470,9 @@ def recorded_pair_log(explicit_target=True):
 """
 
 
-def check_recorded_pair_coaching(browser):
+def check_recorded_pair_coaching(browser, width, height):
     """Actual uploaded synthetic replay -> mechanics producer -> rendered coach."""
-    context = browser.new_context(viewport={"width": 390, "height": 844})
+    context = browser.new_context(viewport={"width": width, "height": height})
     page = context.new_page()
     page.set_default_timeout(15_000)
     errors, external = [], []
@@ -523,7 +523,11 @@ def check_recorded_pair_coaching(browser):
             expect(page.locator("#coach-example-section")).to_be_visible()
             title = page.locator("#coach-example-title")
             contrast = page.locator("#coach-contrast")
+            question = page.locator("#coach-question")
+            expect(question).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             if explicit:
+                expect(question).not_to_contain_text("Neither pair is confirmed")
                 expect(title).to_have_text("Recorded pair vs supported pair")
                 expect(page.locator("#coach-example")).to_contain_text(
                     "Shared hypothetical opposing response")
@@ -542,7 +546,8 @@ def check_recorded_pair_coaching(browser):
             else:
                 # Removing one logged target does not erase pre-turn options,
                 # but must remove the asserted recorded anchor.
-                expect(title).not_to_have_text("Recorded pair vs supported pair")
+                expect(question).to_contain_text("Neither pair is confirmed as your recorded play.", timeout=2000)
+                expect(title).to_have_text("Same-response paired comparison")
                 expect(contrast).not_to_contain_text("recorded move/target slots")
         assert not errors and not external, f"pair coaching browser errors: {errors}, {external}"
         print("Recorded-pair coaching: actual synthetic upload and pre-turn shared response, "
@@ -557,8 +562,8 @@ def main():
         try:
             for width, height in ((1440, 900), (390, 844)):
                 check_viewport(browser, width, height)
+                check_recorded_pair_coaching(browser, width, height)
             check_synthetic_preview(browser)
-            check_recorded_pair_coaching(browser)
         finally:
             browser.close()
 

@@ -1194,3 +1194,11 @@ suppressed battlefield animations. The toggle now reports the effective
 state and preserves the user's choice. The browser smoke changes the
 preference during keyboard playback and checks the control, animation
 count and pause behavior. See [[UI Design]].
+
+## Coach wording for unconfirmed pairs
+
+When the coach can compare two hypothetical pairs but cannot identify
+either as the recorded play, the visible prompt now says so. The existing
+shared-response and target checks still determine which rows appear.
+Chromium at 1440×900 and 390×844 showed the distinction with and without
+a logged Fake Out target. Neither fixture caused horizontal page overflow.
