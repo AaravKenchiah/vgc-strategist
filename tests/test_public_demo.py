@@ -45,10 +45,10 @@ class PublicDemoTests(unittest.TestCase):
             self.assertIn("<footer>Independent educational project · Completed battles only · "
                           "Precomputed synthetic replay · runs in your browser</footer>", index)
             self.assertNotIn("Replay analysis on the review server", index)
-            fixture = (output / "fixture.js").read_text()
+            self.assertEqual(index.count("<script"), 1)
             script = (output / "app.js").read_text()
-            self.assertIn('"p1":{"perspective":"p1"', fixture)
-            self.assertIn('"p2":{"perspective":"p2"', fixture)
+            self.assertIn('"p1":{"perspective":"p1"', script)
+            self.assertIn('"p2":{"perspective":"p2"', script)
             self.assertIn("const fetch = async", script)
             self.assertIn("input.content === fixture.log", script)
             self.assertNotIn("window.fetch(", script)
@@ -60,13 +60,13 @@ class PublicDemoTests(unittest.TestCase):
             first, second = Path(tmp) / "first", Path(tmp) / "second"
             demo.build(first)
             demo.build(second)
-            files = {"app.js", "fixture.js", "index.html", "style.css", "forest-arena.webp"}
+            files = {"app.js", "index.html", "style.css", "forest-arena.webp"}
             for directory in (first, second):
                 self.assertEqual({p.name for p in directory.iterdir()}, files)
             for name in files:
                 self.assertEqual((first / name).read_bytes(), (second / name).read_bytes(), name)
-            script = (first / "fixture.js").read_text()
-            fixture = json.loads(script.removeprefix("const syntheticReplay = ").removesuffix(";\n"))
+            script = (first / "app.js").read_text()
+            fixture = json.JSONDecoder().raw_decode(script.split("const fixture = ", 1)[1])[0]
             prefix = fixture["log"].split("|turn|1\n")[0] + "|turn|1\n|win|Example One\n"
             for side in ("p1", "p2"):
                 report = fixture["reports"][side]

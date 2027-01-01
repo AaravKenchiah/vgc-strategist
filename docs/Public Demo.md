@@ -38,8 +38,9 @@ python3 -m src.export_public_demo public-demo-dist
 Use a new or empty output directory. Point a free static host at
 `public-demo-dist` (project root is the repo root; no framework/server function,
 environment variable, database, secret, storage volume or model required).
-The output contains exactly five files, `index.html`, `app.js`, `fixture.js`, `style.css`,
-and `forest-arena.webp`. The forest is the original generated environment
+The output contains exactly four files, `index.html`, `app.js`, `style.css`,
+and `forest-arena.webp`. Publication adds only an empty `.nojekyll`.
+The forest is the original generated environment
 described in [[UI Design]], not game artwork or a sprite. The build neither
 copies source directories wholesale nor reads an authorized private sprite
 pack, recorded replay collection, user team or model artifact. The source
@@ -62,7 +63,8 @@ The existing frontend uses a lexical, in-memory request adapter that answers
 only the exact bundled synthetic fixture and an empty sprite manifest. No
 request is sent to the private server. The HTML labels the public scope,
 marks hidden private controls inert, and enforces a Content Security Policy
-that disallows network connections and form submissions. The generated `fixture.js` holds the synthetic log and both reports. The existing
+that disallows network connections and form submissions. The generated
+`app.js` embeds the synthetic log and both reports as compact JSON. The existing
 frontend source is included unchanged, so updates flow into rebuilt previews.
 The builder fails closed if a required shared HTML marker changes or the output
 directory is not empty. There are no remote fonts, tracking scripts, or

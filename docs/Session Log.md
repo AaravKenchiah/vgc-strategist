@@ -1231,3 +1231,10 @@ byte for byte, including the original forest artwork. All 32 opening
 attack sets matched separately calculated ordinary and critical rolls.
 The static adapter preserves viewport height during turn navigation
 after reading the longer opening comparison. No deployment performed.
+
+PR #74 correction: restored the four-file export. Publication adds only
+an empty `.nojekyll`. The embedded replay and reports matched the previous
+fixture byte for byte. Chromium reproduced a lingering 1,382 px body minimum
+after returning to the top on desktop. The adapter now releases that space
+on upward scroll. Root and subpath checks selected all six turns for both
+sides at 1440×900 and 390×844 with at most one pixel of vertical movement.
