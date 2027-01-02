@@ -406,3 +406,9 @@ navigation and roster match. The player can choose a perspective without
 resubmitting the old replay. Only Analyze submits the replacement. Changing
 perspective on an existing review still works until a new file is selected.
 A file read that finishes after its selection has changed is ignored.
+
+Before a review starts, the latest selection or replay request takes
+precedence over pending example fetches, response text and file reads.
+A late completion cannot clear a replacement, submit stale contents or
+overwrite a newer message. The example clears the file only when its text
+is ready to submit. Reviews already sent retain the existing control lock.

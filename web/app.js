@@ -26,8 +26,12 @@ function loading(flag, reviewing = false) {
   document.querySelectorAll('input[name="side"],#file,#team-text,#team-file,#team-name,#team-select,#team-preview,#team-save,#team-delete,#team-clear').forEach(n => n.disabled = flag);
 }
 const getSide = () => document.querySelector('input[name="side"]:checked').value;
+// File and example reads happen before the review locks the controls.
+// Only the latest replay selection or request may complete that handoff.
+let replayIntent = 0;
 async function submitReplay(input) {
   if (busy || (syntheticPreview && !input.demo)) return;
+  ++replayIntent; // includes perspective changes on an existing review
   // Disabling a focused form control can move focus to the document body.
   // Remember setup focus before loading so closing it cannot strand users.
   const setup=$("setup-disclosure"),setupFocus=document.activeElement,setupHadFocus=setup.contains(setupFocus);
@@ -73,6 +77,7 @@ function rejectReplay(message){
 // Perspective changes reanalyze current. Retire it when a replacement is
 // chosen, before any new file contents are read or submitted.
 if(!syntheticPreview)$("file").addEventListener("change",()=>{
+  ++replayIntent;
   if(!$("file").files.length)return;
   clearReplay();
   setStatus("");
@@ -80,6 +85,7 @@ if(!syntheticPreview)$("file").addEventListener("change",()=>{
 $("upload").addEventListener("submit",async e => {
   e.preventDefault();
   if(syntheticPreview)return;
+  const intent=++replayIntent;
   const file = $("file").files[0];
   if (!file) {setStatus("Choose a completed replay file first.",true);return;}
   if (file.size > 8 * 1024 * 1024) {rejectReplay("Replay file exceeds the 8 MiB limit.");return;}
@@ -87,15 +93,25 @@ $("upload").addEventListener("submit",async e => {
   const format = ext === "json" ? "json" : ["html","htm"].includes(ext) ? "html" : "log";
   try {
     const content=await file.text();
-    if($("file").files[0]===file)await submitReplay({format,content,demo:false});
+    if(intent===replayIntent&&$("file").files[0]===file)await submitReplay({format,content,demo:false});
   } catch {
-    if($("file").files[0]===file)rejectReplay("Could not read this file.");
+    if(intent===replayIntent&&$("file").files[0]===file)rejectReplay("Could not read this file.");
   }
 });
 async function loadDemo(){
   if (busy) return;
-  try {const r=await fetch("/demo.log");if(!r.ok)throw new Error();$("file").value="";await submitReplay({format:"log",content:await r.text(),demo:true});}
-  catch{setStatus("Example unavailable.",true);}
+  const intent=++replayIntent;
+  try {
+    const r=await fetch("/demo.log");
+    if(intent!==replayIntent)return;
+    if(!r.ok)throw new Error();
+    const content=await r.text();
+    if(intent!==replayIntent||busy)return;
+    $("file").value="";
+    await submitReplay({format:"log",content,demo:true});
+  } catch {
+    if(intent===replayIntent)setStatus("Example unavailable.",true);
+  }
 }
 $("demo").addEventListener("click",loadDemo);
 $("new-replay").addEventListener("click",()=>{

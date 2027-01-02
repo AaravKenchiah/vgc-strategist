@@ -1282,3 +1282,11 @@ clears that review on file selection. The browser regression holds the
 review request and verifies the old result stays hidden, setup remains
 available and only Analyze submits the newly selected file and perspective.
 The synthetic-only preview retains its existing upload restriction.
+
+## Replay selection during delayed reads
+
+In local Chromium at 390×844 and 1440×900, a delayed startup example
+fetch cleared a replacement file. Holding only the body left the filename
+visible. Both paths submitted the stale example once. Repeating either
+delay after the [[UI Design]] change preserved the file with zero stale
+review requests. The guard covers pre-submission reads only.
