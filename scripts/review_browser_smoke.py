@@ -146,6 +146,60 @@ def check_replacement_perspective(page):
         page.unroute(url)
 
 
+def check_superseded_reads(page):
+    """Delay real loopback fetches and reads without changing their payloads."""
+    page.locator("#new-replay").click()
+    page.evaluate("""() => {
+      const send = window.fetch, read = File.prototype.text;
+      const hold = (phase, value) => new Promise((resolve, reject) => {
+        window.releaseRead = fail => fail ? reject(new Error("late read")) : resolve(value);
+        document.body.dataset.held = phase;
+      });
+      window.reviewPosts = 0;
+      window.fetch = async (...args) => {
+        if (args[0] === "/api/review") window.reviewPosts++;
+        const response = await send(...args);
+        if (args[0] !== "/demo.log") return response;
+        if (window.delayRead === "fetch") return hold("fetch", response);
+        const text = response.text.bind(response);
+        response.text = async () => hold("body", await text());
+        return response;
+      };
+      File.prototype.text = async function() { return hold("file", await read.call(this)); };
+    }""")
+    file = page.locator("#file")
+    replacement = DEMO.with_name("public-demo.log")
+    for phase in ("fetch", "body", "file"):
+        for fail in (False, True):
+            page.evaluate("phase => { window.delayRead = phase; delete document.body.dataset.held; }", phase)
+            page.locator("#analyze" if phase == "file" else "#demo").click()
+            expect(page.locator("body")).to_have_attribute("data-held", phase)
+            name = f"{phase}-{fail}.log"
+            file.set_input_files({"name": name, "mimeType": "text/plain", "buffer": replacement.read_bytes()})
+            page.evaluate("fail => { window.releaseRead(fail); }", fail)
+            assert file.evaluate("el => el.files[0]?.name") == name, (phase, fail)
+            assert page.evaluate("window.reviewPosts") == 0, (phase, fail)
+            assert page.locator("#status").text_content() == "", (phase, fail)
+            expect(page.locator("#results")).to_be_hidden()
+    page.locator("label").filter(has=page.locator('input[name="side"][value="p2"]')).click()
+    assert page.evaluate("window.reviewPosts") == 0
+
+    # A newer demo request supersedes a pending upload even while the file
+    # object stays selected. A late file result must not erase its error.
+    for fail in (False, True):
+        page.evaluate("delete document.body.dataset.held")
+        page.locator("#analyze").click()
+        expect(page.locator("body")).to_have_attribute("data-held", "file")
+        page.evaluate("() => { window.finishFile = window.releaseRead; }")
+        page.locator("#demo").click()
+        expect(page.locator("body")).to_have_attribute("data-held", "body")
+        page.evaluate("window.releaseRead(true)")
+        expect(page.locator("#status.error")).to_have_text("Example unavailable.")
+        page.evaluate("fail => window.finishFile(fail)", fail)
+        expect(page.locator("#status.error")).to_have_text("Example unavailable.")
+        assert page.evaluate("window.reviewPosts") == 0
+
+
 def check_reduced_playback(page):
     idle = page.locator("#idle-motion")
     play = page.locator("#play-turns")
@@ -350,6 +404,8 @@ def check_viewport(browser, width: int, height: int):
         check_upload_recovery(page)
         stage = "replace file and change perspective before submitting"
         check_replacement_perspective(page)
+        stage = "ignore superseded demo and upload reads"
+        check_superseded_reads(page)
 
         stage = "browser resource and console errors"
         assert not external_requests, f"Unexpected external requests: {external_requests}"
