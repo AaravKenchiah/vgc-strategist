@@ -729,12 +729,11 @@ counter and raw-prefix checks. Never pool the two views as twelve turns.
 | View | Integrated turns | Same-response turns | Comparison rows | Isolated target-change turns |
 | --- | ---: | ---: | ---: | ---: |
 | P1 | 6 | 3 | 11 | 3 |
-| P2 | 6 | 4 | 33 | 1 |
+| P2 | 6 | 5 | 34 | 1 |
 
 Both views have one refusal for an actor without a supported action. P1
-also has two turns with too few own choices. P2 has one scenario-budget
-refusal. These are distinct candidates for follow-up on action evidence
-and profile enumeration. Separate synthetic openings after two Protects
+also has two turns with too few own choices. P2 now includes a turn-five switch versus
+attack comparison under a single response. Separate synthetic openings after two Protects
 exercise each Special move with one qualifying turn each. None of these
 counts measures accuracy, strategic value or historical prevalence.
 The historical command retains P1 only and the original exclusive cutoff.
@@ -749,7 +748,7 @@ add subcounts to the total. The stages distinguish the replay selector
 post-simulation replay check (`replay_transitions`). Unknown text remains
 unclassified.
 
-On the tracked synthetic example, P2 turn 5 fails at `selection_bound`.
+Before the order-aware bound, synthetic P2 turn 5 failed at `selection_bound`.
 There are 24 own profiles and one shared Rock Slide / Protect response.
 Removing spread profiles leaves no response. The cheapest two choices
 each switch one slot. With one order apiece, the selector sorts the
@@ -764,7 +763,25 @@ plus the final product again for outcome collection.
 A local trace of `profileBound` and exhaustive pair sums found the same
 minimum of 33,750 across the 120 fallback pairs and all 276 possible
 pairs. The replay cap is 20,000. These are bounds, not observed transition
-counts. Simulation never starts. Runtime state caching cannot affect this
-decision. A future change would need a proven tighter bound accounting for
-execution order and guard branches, including failed Protect. P1 instead
-has only one own choice. Both directions withhold all profiles.
+counts. P1 still has only one own choice.
+
+### Refining the work bound
+
+After all prior selections fail, the same neutral bounded selector may
+recheck its existing pool against a sole Rock Slide / Protect response.
+See [[Replay Decision Scenarios]] for the preconditions. A local independent
+enumeration counted incoming edges before merging HP states, then charged
+one final visit per state including the guard bit. Exactly one pair fit
+among all 276 pairs and the same pair fit among the 120 sampled pairs.
+
+| P2 choice | Protect | Rock Slide | Flamethrower | Dragon Claw | Final visits | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 20, switch partner | 2 | 648 | 3,888 | — | 3,888 | 8,426 |
+| 22, attack with both | 2 | 612 | 3,672 | 3,672 | 612 | 8,570 |
+
+The simulator charged 16,996 transitions. Both choices target P1B with
+Flamethrower. On failed Protect at most 41 HP remain, and Dragon Claw
+does at least 64 damage. Its incoming transitions are still charged even
+when they reach identical HP. On success both attacks are blocked.
+Lowering the attacker's Special Attack by one stage before turn five
+restores the budget refusal in the synthetic control.
