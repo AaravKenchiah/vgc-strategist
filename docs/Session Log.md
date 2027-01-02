@@ -1273,3 +1273,12 @@ on every run. Baseline milliseconds were 551, 429, 413, 408, 423. Candidate
 milliseconds were 658, 429, 773, 504, 787. Candidate median increased from
 423 to 658 ms with the extra simulation. No errors or timeout changes.
 These local timings do not establish a deployed latency bound.
+
+## Replacement replay and perspective
+
+In Chromium at 390×844 and 1440×900, changing perspective after choosing
+a replacement sent the old replay once and closed setup. The full app now
+clears that review on file selection. The browser regression holds the
+review request and verifies the old result stays hidden, setup remains
+available and only Analyze submits the newly selected file and perspective.
+The synthetic-only preview retains its existing upload restriction.
