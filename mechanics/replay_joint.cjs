@@ -150,6 +150,45 @@ function profileBound(p,q,board,roster){
   for(const n of branches){product*=n;prefixSum+=product;}
   return orders*(prefixSum+product);
 }
+// Internal, already constructed neutral profiles only. Protect executes first,
+// then Rock Slide into two living slots, then one or two plain direct attacks
+// into the protector. A switch resolves before all moves. No speed effects,
+// paralysis, guard removal, flinch or intervening state changes are allowed.
+function protectedWork(p,q,board,roster){
+  if(p.actions.length!==2||q.actions.length!==2||board.size!==4)return;
+  const guard=q.actions.find(a=>a.kind==="protect"&&a.move==="Protect");
+  const slide=q.actions.find(a=>a.kind==="attack"&&a.move==="Rock Slide");
+  const hits=p.actions.filter(a=>a.kind!=="switch");
+  if(!guard||!slide||!hits.length||guard.effective_priority!==4||slide.effective_priority!==0||
+     !guard.success_outcomes.includes(true)||!guard.success_outcomes.includes(false)||
+     !hits.every(a=>a.kind==="attack"&&["Flamethrower","Dragon Claw"].includes(a.move)&&
+       a.effective_priority===0&&a.target_slot===guard.slot))return;
+  const speed=a=>board.get(a.slot).speed.min;
+  if([...board.values()].some(a=>a.paralyzed||a.speed.min!==a.speed.max))return;
+  hits.sort((a,b)=>speed(b)-speed(a));
+  if(speed(slide)<=speed(hits[0])||hits.length===2&&speed(hits[0])===speed(hits[1]))return;
+  let spread=1;
+  for(const a of p.actions){
+    if(!slide.target_slots.includes(a.slot))return;
+    const id=a.kind==="switch"?a.entrant_id:a.slot;
+    const rolls=slide.damage_by_target[id];
+    if(!rolls?.length||Math.max(...rolls)>=roster.get(id).hp)return;
+    spread*=new Set(rolls).size; // includes zero (miss or immunity)
+  }
+  // Two Protect edges. Per spread outcome: two spread edges, one blocked
+  // edge per hit, and one blocked final. On failure the largest possible
+  // remaining HP bounds both clipped roll count and successor state count.
+  let work=2+hits.length+1,states=1,hp=board.get(guard.slot).hp;
+  for(const hit of hits){
+    const rolls=hit.damage_by_target[guard.slot];
+    if(!rolls?.length)return;
+    const edges=states*new Set(rolls.map(d=>Math.max(0,hp-d))).size;
+    work+=edges; // charge every incoming edge before merging equal HP
+    hp=Math.max(0,hp-Math.min(...rolls));
+    states=Math.min(edges,hp+1);
+  }
+  return 2+spread*(work+states);
+}
 function workBound(own,opp,board,roster){
   let n=0;for(const p of own)for(const q of opp){n+=profileBound(p,q,board,roster);if(n>TRANSITION_CAP)return n;}
   return n;
@@ -396,6 +435,12 @@ function buildReplayJoint(turn,actionEvidence,perspective,options={}){
     }
     if(!selected){
       selected=selectBudgetedProfiles(allOwn,allOpp,(p,q)=>profileBound(p,q,board,rosterById),TRANSITION_CAP);
+      // Preserve every previous selection. Refine the same bounded pool only
+      // after refusal, with one shared response (at most 16 extra bounds).
+      if(!selected&&!mixed&&allOpp.length===1&&!context.field_effects.includes("Trick Room")){
+        selected=selectBudgetedProfiles(allOwn,allOpp,(p,q)=>
+          protectedWork(p,q,board,rosterById)??profileBound(p,q,board,rosterById),TRANSITION_CAP);
+      }
       if(selected)budgetFallback="bounded_diverse";
     }
     if(!selected)return unavailable("Conditional damage branches exceed the bounded per-turn scenario budget; no partial result.");

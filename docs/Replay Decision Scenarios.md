@@ -69,6 +69,22 @@ expands by side balance and action-signature diversity subject to the same
 evaluated against the same included opponent profiles; no outcome, inferred
 likelihood or utility ranking is used. Omitted profiles remain unevaluated.
 
+If that selection fails with one opposing profile, the neutral adapter
+can refine at most 16 costs in the same pool. It requires Protect first,
+Rock Slide into two surviving slots next, then one or two Flamethrower
+or Dragon Claw attacks into the protector. Switches resolve first. The
+bound uses the actual entrant rolls. Ties among attacks, Trick Room,
+paralysis or possible Rock Slide KOs retain the original bound.
+
+For each distinct spread HP pair, successful Protect leaves one path.
+On failure let H be the maximum remaining HP. Clipping a fixed roll set
+at a smaller HP can only merge values. Multiply the number of incoming
+states by the distinct successor count at H to bound **edges**. Reduce H
+by the minimum damage, floored at zero. Only the protector's HP varies
+within this failure branch, so at most H + 1 integer states survive.
+Charge final visits separately for both guard values. No simulated branch
+is removed. See [[Decision Coverage Audit]] for the worked example.
+
 An additional optional imported-vs-neutral result uses complete matched
 level-50 active player builds (nature and all six Stat Points) only when
 supported static held items/abilities and observed context permit it.

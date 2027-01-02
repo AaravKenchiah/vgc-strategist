@@ -141,11 +141,11 @@ class DecisionAuditTests(unittest.TestCase):
     @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires pinned calculator")
     def test_public_example_counts_each_perspective_separately(self):
         log=(Path(__file__).resolve().parents[1]/"web/public-demo.log").read_text()
-        for side, turns, rows, retarget in (("p1",3,11,3),("p2",4,33,1)):
+        for side, turns, rows, retarget in (("p1",3,11,3),("p2",5,34,1)):
             counts=Counter()
             audit_one(log,counts,perspective=side)
-            self.assertEqual(counts["joint_unavailable:scenario_budget"],int(side=="p2"))
-            self.assertEqual(counts["joint_budget_stage:selection_bound"],int(side=="p2"))
+            self.assertEqual(counts["joint_unavailable:scenario_budget"],0)
+            self.assertEqual(counts["joint_budget_stage:selection_bound"],0)
             self.assertEqual(counts["reviewed_turns"],6)
             self.assertEqual(counts["integrated_turns"],6)
             self.assertEqual(counts["joint_same_response_comparison_turns"],turns)
@@ -158,7 +158,7 @@ class DecisionAuditTests(unittest.TestCase):
             self.assertNotIn("Example One",str(counts))
 
     @unittest.skipUnless(os.getenv("VGC_TEST_MECHANICS") == "1", "requires pinned calculator")
-    def test_public_turn_five_refuses_before_simulation_without_suffix(self):
+    def test_public_turn_five_protect_budget_without_suffix(self):
         from src.audit_replay_decisions import review, attach_mechanics
         log=(Path(__file__).resolve().parents[1]/"web/public-demo.log").read_text()
         for side,own,other in (("p1",1,24),("p2",24,1)):
@@ -167,19 +167,42 @@ class DecisionAuditTests(unittest.TestCase):
             turn=report["turns"][4]
             joint=turn["mechanics"]["joint_scenarios"]
             self.assertEqual(turn["turn"],5)
-            self.assertFalse(joint["available"])
-            self.assertEqual(joint["choices"],[])
-            self.assertEqual(joint["enumeration"],dict(own_total=own,opponent_total=other,
-                own_included=0,opponent_included=0,omitted_own=own,omitted_opponent=other))
+            if side=="p1":
+                self.assertFalse(joint["available"])
+                self.assertEqual(joint["choices"],[])
+                self.assertEqual(joint["enumeration"],dict(own_total=own,opponent_total=other,
+                    own_included=0,opponent_included=0,omitted_own=own,omitted_opponent=other))
+            else:
+                self.assertTrue(joint["available"],joint.get("reason"))
+                self.assertEqual(joint["enumeration"],dict(own_total=own,opponent_total=other,
+                    own_included=2,opponent_included=1,omitted_own=22,omitted_opponent=0,
+                    budget_fallback="bounded_diverse"))
+                self.assertEqual(joint["transitions"],16996)
+                self.assertEqual([c["choice_id"] for c in joint["choices"]],["p2-choice-20","p2-choice-22"])
+                self.assertEqual([c["responses"][0]["distinct_hp_outcomes"] for c in joint["choices"]],[3888,612])
             counts=Counter()
             count_turn(turn["mechanics"],counts)
             check_prefix(log,turn,counts,perspective=side)
             self.assertEqual(counts["prefix_checks_matched"],1)
-            self.assertEqual(counts["joint_budget_stage:selection_bound"],int(side=="p2"))
+            self.assertEqual(counts["joint_budget_stage:selection_bound"],0)
             self.assertEqual(counts["joint_unavailable:fewer_than_two_own_choices"],int(side=="p1"))
+
+        # A smaller opening hit leaves more distinct HP branches. Keep the
+        # original preflight refusal and verify it independently of the suffix.
+        altered=log.replace("|turn|5", "|-unboost|p2a: Arcanine|spa|1\n|turn|5")
+        report=review(altered,"p2")
+        attach_mechanics(report,altered)
+        turn=report["turns"][4]
+        counts=Counter()
+        count_turn(turn["mechanics"],counts)
+        check_prefix(altered,turn,counts,perspective="p2")
+        self.assertEqual(counts["prefix_checks_matched"],1)
+        self.assertEqual(counts["joint_budget_stage:selection_bound"],1)
+        self.assertEqual(turn["mechanics"]["joint_scenarios"]["choices"],[])
 
     def test_budget_stages_are_exact_closed_subcounts(self):
         for reason,stage in (
+            ("Conditional damage branches exceed the bounded per-turn scenario budget; no partial result.","selection_bound"),
             ("Too many paired profiles; narrow the supplied choices.","profile_pairs"),
             ("Scenario exceeded transition budget; no partial results.","engine_transitions"),
             ("Scenario exceeded state budget; no partial results.","intermediate_states"),

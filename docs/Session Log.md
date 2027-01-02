@@ -1256,3 +1256,20 @@ engine and post-simulation limits. P2's minimum two-choice bound was
 33,750 against 20,000. P1 lacked a second choice. Both refusals matched
 raw prefixes. All six joint outputs per perspective matched the baseline.
 No caps, profile selection, simulation or historical protocol changed.
+
+## Public synthetic P2 turn five — Protect work bound
+
+The unchanged selector now fits one additional same-response comparison
+after refining the failed work estimate for a sole Protect and Rock Slide
+response. [[Decision Coverage Audit]] shows all 16,996 transitions and
+[[Replay Decision Scenarios]] explains the bound. All other 11 perspective
+and turn mechanics records matched integration 963b76f byte for byte under
+sorted JSON. The comparison is conditional on the existing neutral
+assumptions. No historical or accuracy measurement.
+
+Five alternating local P2 six-turn model-off `review_web.analyze` calls
+per version, fresh Node process each time, verified all six mechanics rows
+on every run. Baseline milliseconds were 551, 429, 413, 408, 423. Candidate
+milliseconds were 658, 429, 773, 504, 787. Candidate median increased from
+423 to 658 ms with the extra simulation. No errors or timeout changes.
+These local timings do not establish a deployed latency bound.

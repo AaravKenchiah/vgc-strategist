@@ -1231,3 +1231,79 @@ test("Rock Tomb is withheld from mixed builds and standalone direct sensitivity"
   const sensitivity=buildOpponentSensitivity(t,e,"p1",imported);assert.equal(sensitivity.available,true,sensitivity.reason);
   assert.ok(sensitivity.comparisons.every(c=>c.move!=="Rock Tomb"));
 });
+
+test("sole Rock Slide and Protect response: charge edges before merging HP",()=>{
+  const run=(change=()=>{})=>{
+    const t=base();
+    t.start={p1a:mon("Garchomp"),p1b:mon("Rillaboom"),p2a:mon("Arcanine",.7),p2b:mon("Dragonite")};
+    const source="earlier observed reserve";
+    const e=evidence([
+      actor("p1a","Garchomp",[{kind:"attack",move:"Rock Slide",target_slots:["p2a","p2b"],status:"conditional",source:"team sheet"}]),
+      actor("p1b","Rillaboom",[protect("p1b")]),
+      actor("p2a","Arcanine",[attack("Flamethrower","p1b")]),
+      {...actor("p2b","Dragonite",[attack("Dragon Claw","p1b"),
+        {kind:"switch",entrant_species:"Milotic",source,status:"conditional"}]),
+        reserve_evidence:[{species:"Milotic",hp_fraction:1,last_seen_turn:1,switched_out_turn:1,last_known_status:null,source}]}]);
+    change(t,e.actors);
+    return buildReplayJoint(t,e,"p2");
+  };
+  const result=run();
+  assert.ok(result.available,result.reason);
+  // Independent doubles calculations and Cartesian HP oracle, including
+  // misses, ordinary and critical rolls, both guards and clipped overkill.
+  function rolls(from,to,move){
+    const damage=[false,true].flatMap(isCrit=>calculate(gen,neutral(from),neutral(to),
+      new Move(gen,move,{isCrit}),new Field({gameType:"Doubles"})).damage);
+    if(move==="Rock Slide")damage.push(0);
+    return [...new Set(damage)].sort((a,b)=>a-b);
+  }
+  let work=0;
+  for(const choice of result.choices){
+    const switched=choice.your_actions.some(a=>a.kind==="switch"),r=choice.responses[0];
+    const target=switched?"Milotic":"Dragonite";
+    const left=rolls("Garchomp","Arcanine","Rock Slide"),right=rolls("Garchomp",target,"Rock Slide");
+    const fire=rolls("Arcanine","Rillaboom","Flamethrower"),claw=rolls("Dragonite","Rillaboom","Dragon Claw");
+    for(const a of r.resolved_attacks){
+      if(a.slot==="p1a")assert.deepEqual(a.damage_outcomes_by_living_target_count[2],a.target_slot==="p2a"?left:right);
+      else assert.deepEqual(a.damage_outcomes,a.slot==="p2a"?fire:claw);
+    }
+    const final=new Set(),exchange=[];
+    work+=2;
+    for(const guard of [false,true])for(const x of left)for(const y of right){
+      work++;
+      let hp=new Set([175]);
+      for(const damage of switched?[fire]:[fire,claw]){
+        const next=new Set();
+        for(const h of hp){
+          const successors=new Set(damage.map(d=>guard?h:Math.max(0,h-d)));
+          work+=successors.size;
+          for(const value of successors)next.add(value);
+        }
+        hp=next;
+      }
+      work+=hp.size;
+      for(const h of hp){final.add([x,y,h].join());exchange.push(175-h-x-y);}
+    }
+    assert.equal(r.distinct_hp_outcomes,final.size);
+    assert.deepEqual(r.hp_exchange,{min:Math.min(...exchange),max:Math.max(...exchange)});
+    assert.deepEqual(r.ko_exchange,{min:0,max:1});
+  }
+  assert.equal(work,16996);
+  assert.equal(result.transitions,work);
+  // A Fairy immunity or smaller first hit cannot justify the same HP collapse.
+  for(const change of [
+    (t,a)=>{t.start.p1b.species=a[1].species="Clefable";},
+    t=>t.start.p2a.boosts.spa=-1,
+    t=>t.start_context.field_effects.push("Trick Room"),
+    t=>t.start.p2a.hp_fraction=.5,
+    t=>t.start.p2a.status="par",
+    (t,a)=>{t.start.p1a.species=a[0].species="Arcanine";}
+  ]){
+    const refused=run(change);
+    assert.equal(refused.available,false);
+    assert.match(refused.reason,/bounded per-turn scenario budget/);
+    assert.deepEqual(refused.choices,[]);
+  }
+  assert.match(run(t=>delete t.start.p2a.boosts.spe).reason,/stages/);
+  assert.match(run((t,a)=>{a[0].actions[0].target_slots=["p2a"];}).reason,/no supported/);
+});
