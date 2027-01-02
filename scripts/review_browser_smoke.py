@@ -116,6 +116,36 @@ def check_upload_recovery(page):
     expect(page.locator('input[name="side"][value="p2"]')).to_be_checked()
 
 
+def check_replacement_perspective(page):
+    """A newly selected file must not inherit the previous review request."""
+    page.locator("#new-replay").click()
+    replacement = DEMO.with_name("public-demo.log")
+    pending = []
+    url = BASE + "/api/review"
+    page.route(url, lambda route: pending.append(route))
+    try:
+        page.locator("#file").set_input_files(replacement)
+        page.locator("label").filter(has=page.locator('input[name="side"][value="p1"]')).click()
+        expect(page.locator("#results")).to_be_hidden(timeout=1000)
+        expect(page.locator("#workspace-nav")).to_be_hidden()
+        expect(page.locator("#setup-disclosure")).to_have_attribute("open", "")
+        assert not pending, "Perspective change submitted the previous replay"
+        with page.expect_request(url):
+            page.locator("#analyze").click()
+        expect(page.locator("#analyze")).to_be_disabled()
+        expect(page.locator("#results")).to_be_hidden()
+        assert len(pending) == 1
+        request = pending[0].request.post_data_json
+        assert request["content"] == replacement.read_text() and request["side"] == "p1"
+        pending[0].continue_()
+        expect(page.locator("#status")).to_have_text("Replay analyzed.", timeout=60_000)
+        expect(page.locator("#outcome")).to_have_text("Defeat")
+        expect(page.locator("#turn-position")).to_contain_text("Turn 1")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    finally:
+        page.unroute(url)
+
+
 def check_reduced_playback(page):
     idle = page.locator("#idle-motion")
     play = page.locator("#play-turns")
@@ -318,6 +348,8 @@ def check_viewport(browser, width: int, height: int):
 
         stage = "oversized replay recovery"
         check_upload_recovery(page)
+        stage = "replace file and change perspective before submitting"
+        check_replacement_perspective(page)
 
         stage = "browser resource and console errors"
         assert not external_requests, f"Unexpected external requests: {external_requests}"

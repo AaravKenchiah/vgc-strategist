@@ -60,13 +60,23 @@ async function submitReplay(input) {
     if(!report&&setupHadFocus&&setupFocus.isConnected!==false&&document.activeElement===document.body)setupFocus.focus();
   }
 }
-function rejectReplay(message){
+function clearReplay(){
   closeSpeciesStats();
   stopPlayback();
   report = null; current = null; $("results").hidden = true; syncWorkspaceNav();
   resetRosterBadge();
+}
+function rejectReplay(message){
+  clearReplay();
   setStatus(message,true);
 }
+// Perspective changes reanalyze current. Retire it when a replacement is
+// chosen, before any new file contents are read or submitted.
+if(!syntheticPreview)$("file").addEventListener("change",()=>{
+  if(!$("file").files.length)return;
+  clearReplay();
+  setStatus("");
+});
 $("upload").addEventListener("submit",async e => {
   e.preventDefault();
   if(syntheticPreview)return;
@@ -75,8 +85,12 @@ $("upload").addEventListener("submit",async e => {
   if (file.size > 8 * 1024 * 1024) {rejectReplay("Replay file exceeds the 8 MiB limit.");return;}
   const ext = file.name.toLowerCase().split(".").pop();
   const format = ext === "json" ? "json" : ["html","htm"].includes(ext) ? "html" : "log";
-  try { await submitReplay({format,content:await file.text(),demo:false}); }
-  catch {setStatus("Could not read this file.",true);}
+  try {
+    const content=await file.text();
+    if($("file").files[0]===file)await submitReplay({format,content,demo:false});
+  } catch {
+    if($("file").files[0]===file)rejectReplay("Could not read this file.");
+  }
 });
 async function loadDemo(){
   if (busy) return;

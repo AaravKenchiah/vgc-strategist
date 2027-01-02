@@ -398,3 +398,11 @@ an older turn. Keep focus on Play, evidence or other controls if the user
 has moved there. Use the existing horizontal strip scroll and suppress
 automatic page scrolling on focus. This preserves the compact layout and
 the single tab stop described in [[Browser Smoke]].
+
+### Choosing a replacement replay
+
+In the full app, selecting a new file clears the previous result, its
+navigation and roster match. The player can choose a perspective without
+resubmitting the old replay. Only Analyze submits the replacement. Changing
+perspective on an existing review still works until a new file is selected.
+A file read that finishes after its selection has changed is ignored.
